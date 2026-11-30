@@ -42,7 +42,7 @@
 /login, /signup, /callback     Auth
 /invite/[token]                邀請接受流程
 
-(platform) — 平台管理員
+(platform) — 平台管理員（每一頁都自己先驗平台管理員身分，不只靠版面）
   /platform/dashboard          統計儀表板（6 KpiCard）
   /platform/tenants            租戶管理（邀請 / 暫停 / 啟用）
   /platform/tenants/[id]       單一租戶 drill-in

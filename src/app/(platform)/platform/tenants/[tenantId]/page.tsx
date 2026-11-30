@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, Calendar, ClipboardList, ExternalLink, Package, Users } from 'lucide-react'
+import { requirePlatformAdmin } from '@/lib/auth/get-session'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { Card, CardContent } from '@/components/ui/card'
 import { buttonVariants } from '@/components/ui/button'
@@ -12,6 +13,9 @@ export default async function PlatformTenantDetailPage({
 }: {
   params: Promise<{ tenantId: string }>
 }) {
+  // 版面的檢查在站內換頁時不會重跑，所以頁面自己要先驗身分，再用最高權限連線查資料
+  // （下方各區塊要等這裡通過才會執行）
+  await requirePlatformAdmin()
   const { tenantId } = await params
   const admin = createSupabaseAdminClient()
 
