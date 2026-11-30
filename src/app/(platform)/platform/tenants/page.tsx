@@ -1,11 +1,15 @@
 import { Suspense } from 'react'
+import { requirePlatformAdmin } from '@/lib/auth/get-session'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { Kicker } from '@/components/ui/kicker'
 import { SectionHead } from '@/components/ui/section-head'
 import InviteCoachForm from './invite-coach-form'
 import TenantsTable from './tenants-table'
 
-export default function TenantsListPage() {
+export default async function TenantsListPage() {
+  // 版面的檢查在站內換頁時不會重跑，所以頁面自己要先驗身分，再用最高權限連線查資料
+  // （下方的 TenantsList 要等這裡通過才會執行）
+  await requirePlatformAdmin()
   return (
     <div className="space-y-7">
       <header>
