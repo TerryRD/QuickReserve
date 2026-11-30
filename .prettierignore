@@ -5,3 +5,4 @@ supabase/.temp
 .superpowers
 *.md
 claudeDesign
+src/app/fonts-cjk.css
