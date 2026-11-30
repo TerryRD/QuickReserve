@@ -66,6 +66,7 @@ jobs:
           tests/e2e/customer.spec.ts
           tests/e2e/flows.spec.ts
           tests/e2e/platform.spec.ts
+          tests/e2e/platform-access.spec.ts
 
       - name: Upload Playwright report on failure
         if: failure()
