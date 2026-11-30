@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { notifyGroupAutoCancel } from '@/lib/notify-booking'
+import { rejectUnauthorizedCron } from '@/lib/cron-auth'
 
 export async function GET(request: Request) {
-  const auth = request.headers.get('authorization')
-  if (auth !== `Bearer ${process.env.CRON_SECRET}`) {
-    return new NextResponse('Unauthorized', { status: 401 })
-  }
+  const unauthorized = rejectUnauthorizedCron(request)
+  if (unauthorized) return unauthorized
 
   const admin = createSupabaseAdminClient()
   const now = new Date()

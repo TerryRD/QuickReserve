@@ -6,6 +6,7 @@ import { isExclusionViolation } from '@/lib/conflicts'
 import { publicSlotsTag } from '@/lib/cache-tags'
 import { fetchActiveTemplate, fetchUnavailableEvents } from '@/lib/availability-server'
 import { effectiveAvailability } from '@/lib/availability'
+import { rejectUnauthorizedCron } from '@/lib/cron-auth'
 
 const MATERIALIZE_DAYS = 90
 
@@ -17,10 +18,8 @@ const MATERIALIZE_DAYS = 90
  * Conflicts (with other slots) are silently skipped.
  */
 export async function GET(request: Request) {
-  const auth = request.headers.get('authorization')
-  if (auth !== `Bearer ${process.env.CRON_SECRET}`) {
-    return new NextResponse('Unauthorized', { status: 401 })
-  }
+  const unauthorized = rejectUnauthorizedCron(request)
+  if (unauthorized) return unauthorized
 
   const admin = createSupabaseAdminClient()
   const now = new Date()

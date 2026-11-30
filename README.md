@@ -142,7 +142,7 @@ npm run dev      # http://localhost:3000
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret key（server-only） | **是** |
 | `SUPABASE_PROJECT_REF` | Supabase project ref | 否 |
 | `NEXT_PUBLIC_APP_URL` | 應用 base URL | 否 |
-| `CRON_SECRET` | Vercel Cron 認證 token | **是** |
+| `CRON_SECRET` | Vercel Cron 認證 token；沒設或是空字串時，所有排程路由一律回 401 | **是** |
 | `LOG_LEVEL` | `info` / `debug` / `error` | 否 |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Web Push 公鑰 | 否 |
 | `VAPID_PRIVATE_KEY` | Web Push 私鑰 | **是** |
@@ -392,7 +392,7 @@ Cron 排程：**Vercel Hobby plan 只支援 daily**（`0 0 * * *`），所以 au
 
 ### 排程架構
 
-`/api/cron/checkin-reminder` 由 **Supabase pg_cron**（`* * * * *`，每分鐘）透過 `pg_net.http_post` 呼叫，繞開 Vercel Hobby 的每日 cron 限制。Route 沿用既有 `CRON_SECRET` Bearer 驗證。
+`/api/cron/checkin-reminder` 由 **Supabase pg_cron**（`* * * * *`，每分鐘）透過 `pg_net` 的 `net.http_get` 呼叫，繞開 Vercel Hobby 的每日 cron 限制。Route 沿用既有 `CRON_SECRET` Bearer 驗證。6 支排程路由（`/api/cron/*`）共用 `src/lib/cron-auth.ts` 的同一套檢查；環境沒設密鑰時一律拒絕，不會放行任何呼叫。
 
 pg_cron 所需的 Vault secrets：`app_base_url`（應用 base URL）、`cron_secret`（與 `CRON_SECRET` env var 同值）。
 
