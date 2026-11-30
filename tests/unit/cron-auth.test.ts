@@ -23,16 +23,14 @@ describe('rejectUnauthorizedCron', () => {
   })
 
   describe('沒設 CRON_SECRET', () => {
-    it.each([
-      ['Bearer undefined'],
-      ['Bearer '],
-      ['Bearer'],
-      ['Bearer some-guess'],
-    ])('帶 %j → 401', (header) => {
-      vi.stubEnv('CRON_SECRET', undefined)
-      expect(process.env.CRON_SECRET).toBeUndefined()
-      expect401(rejectUnauthorizedCron(req(header)))
-    })
+    it.each([['Bearer undefined'], ['Bearer '], ['Bearer'], ['Bearer some-guess']])(
+      '帶 %j → 401',
+      (header) => {
+        vi.stubEnv('CRON_SECRET', undefined)
+        expect(process.env.CRON_SECRET).toBeUndefined()
+        expect401(rejectUnauthorizedCron(req(header)))
+      },
+    )
 
     it('沒帶標頭 → 401', () => {
       vi.stubEnv('CRON_SECRET', undefined)
