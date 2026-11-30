@@ -90,8 +90,8 @@
 
 <h1>預約流程第 2 階段示意圖：教練端 M7～M12</h1>
 <p class="lead">取消、改期、成班、請假在教練端會看到的畫面。版面、文字、顏色依現有畫面與程式繪製；藍色外框是這次新增的東西。學員端 M1～M6 由 QR-C 另一份檔案提供。</p>
-<p class="lead"><b>目前狀態：草稿。</b>demo 資料停在 6 月、沒有未來的預約，所以很多狀態截不到實機畫面。每張都標了依據：<span class="hasshot">有實機截圖</span> 表示版型對照過截圖；<span class="noshot">這個狀態沒有實機截圖</span> 表示依程式的實際版面與文字畫的，補截圖後要再對一次。</p>
-<div class="legend"><span><span class="newtxt">藍框</span>＝新增或改動</span><span>截圖資料夾：<code>D:\terry\VSProject\dispatch\audits\2026-11-30-QR-P2-shots\</code></span><span>最下方有 5 題要請 terry 選</span></div>
+<p class="lead"><b>目前狀態：已依 terry 2026/11/30 的回覆定稿</b>（5 題的決定列在最下方）。demo 資料停在 6 月、沒有未來的預約，所以很多狀態截不到實機畫面。每張都標了依據：<span class="hasshot">有實機截圖</span> 表示版型對照過截圖；<span class="noshot">這個狀態沒有實機截圖</span> 表示依程式的實際版面與文字畫的，補截圖後要再對一次。</p>
+<div class="legend"><span><span class="newtxt">藍框</span>＝新增或改動</span><span>截圖資料夾：<code>D:\terry\VSProject\dispatch\audits\2026-11-30-QR-P2-shots\</code></span><span>最下方是 terry 選定的 5 題</span></div>
 
 <!-- ===== M7 ===== -->
 <section class="mock"><header><span class="num">M7</span><h2>預約管理清單</h2></header>
@@ -118,17 +118,12 @@
 </div></div>
 </div>
 
-<p class="state" style="margin-top:18px">④ 按鈕的四種組合　⑤ 助教看別人的時段</p>
+<p class="state" style="margin-top:18px">④ 按鈕的組合　⑤ 助教看別人的時段</p>
 <div class="grid g2">
-  <div class="screen"><p class="state">開課前、還在取消期限內 <small>（Owner 或這個時段的助教）</small></p>
+  <div class="screen"><p class="state">開課前 <small>（Owner 或這個時段的助教；不論有沒有過取消期限都一樣）</small></p>
     <div class="card"><div class="row1"><div><span class="name">張小安</span> <span class="pill p-ok">已確認</span><div class="meta">一對一重訓 · 60 分　12/03（四）19:00–20:00</div></div>
-    <div class="acts"><span class="btn">取消</span><span class="btn new">代改期</span><span class="lnk">明細</span></div></div></div></div>
-  <div class="screen"><p class="state">過了取消期限、還沒開課 <small>（Owner）</small></p>
-    <div class="card"><div class="row1"><div><span class="name">張小安</span> <span class="pill p-ok">已確認</span><div class="meta">一對一重訓 · 60 分　今天 19:00–20:00</div></div>
-    <div class="acts"><span class="btn">取消</span><span class="btn">代改期</span><span class="btn warn new">學員臨時取消</span><span class="lnk">明細</span></div></div></div></div>
-  <div class="screen"><p class="state">過了取消期限、還沒開課 <small>（這個時段的助教：沒有「學員臨時取消」）</small></p>
-    <div class="card"><div class="row1"><div><span class="name">張小安</span> <span class="pill p-ok">已確認</span><div class="meta">一對一重訓 · 60 分　今天 19:00–20:00</div></div>
-    <div class="acts"><span class="btn">取消</span><span class="btn">代改期</span><span class="lnk">明細</span></div></div></div></div>
+    <div class="acts"><span class="btn">取消</span><span class="btn new">代改期</span><span class="lnk">明細</span></div></div></div>
+    <div class="hint">「學員臨時取消」不放在清單上，只在明細頁（M8 ④）。</div></div>
   <div class="screen"><p class="state">已經開課 <small>（任何人：只剩明細）</small></p>
     <div class="card"><div class="row1"><div><span class="name">張小安</span> <span class="pill p-ok">已確認</span><div class="meta">一對一重訓 · 60 分　今天 14:00–15:00</div></div>
     <div class="acts"><span class="lnk">明細</span></div></div></div></div>
@@ -136,17 +131,17 @@
     <div class="card"><div class="row1"><div><span class="name">小美</span> <span class="pill p-ok">已確認</span> <span class="pill p-pend new">請假申請</span><div class="meta">核心團課 · 60 分　12/05（六）10:00–11:00 · 王教練的時段　<span class="unformed new">尚未成班（1/2）</span></div></div>
     <div class="acts"><span class="lnk">明細</span></div></div></div></div>
   <div class="screen phone"><p class="state">手機寬度 <small>（按鈕排到下一行）</small> <span class="noshot">沒有實機截圖</span></p>
-    <div class="card"><span class="name">張小安</span> <span class="pill p-ok">已確認</span> <span class="pill p-pend">請假申請</span><div class="meta">一對一重訓 · 60 分<br>今天 19:00–20:00</div>
-    <div class="acts" style="justify-content:flex-start;margin-top:10px"><span class="btn pri">處理請假</span><span class="btn">取消</span><span class="btn">代改期</span><span class="btn warn">學員臨時取消</span><span class="lnk">明細</span></div></div></div>
+    <div class="card"><span class="name">張小安</span> <span class="pill p-ok">已確認</span> <span class="pill p-pend">請假申請</span><div class="meta">一對一重訓 · 60 分<br>12/03（四）19:00–20:00</div>
+    <div class="acts" style="justify-content:flex-start;margin-top:10px"><span class="btn pri">處理請假</span><span class="btn">取消</span><span class="btn">代改期</span><span class="lnk">明細</span></div></div></div>
 </div>
-<div class="burden"><b>使用者多做幾步、多懂什麼</b>不用多做任何步驟。多看到一顆「請假申請」標記和一個篩選。唯一要多懂的是「取消」（會退回 1 堂）和「學員臨時取消」（不退回）的差別——所以後者用不同顏色，而且只有 Owner 在過了取消期限後才看得到。</div>
+<div class="burden"><b>使用者多做幾步、多懂什麼</b>不用多做任何步驟。多看到一顆「請假申請」標記和一個篩選；卡片上最多三顆按鈕。不退回堂數的「學員臨時取消」不放在清單，避免和「取消」按錯。</div>
 </section>
 
 <!-- ===== M8 ===== -->
 <section class="mock"><header><span class="num">M8</span><h2>教練端預約明細頁：處理請假申請</h2></header>
 <p class="src">依據：<span class="hasshot">有實機截圖</span> <code>p2-T4-現況明細-owner-0-1280.png</code>（頁面骨架：返回、標題、預約資料、歷程）；依 <code>src/app/(tenant)/bookings/[bookingId]/page.tsx</code>。<span class="noshot">請假區塊是新的；已確認預約的按鈕列沒有實機截圖</span></p>
 <div class="grid g2">
-  <div><p class="state">① 請假申請審核中：選一種處理方式 <small>（本圖用「單選＋送出」，見第 2 題）</small></p>
+  <div><p class="state">① 請假申請審核中：選一種處理方式，按一次送出</p>
   <div class="screen">
     <div class="back">← 預約管理</div><p class="ptitle">張小安 <span class="pill p-ok">已確認</span> <span class="pill p-pend">請假申請</span></p><p class="psub">一對一重訓 · 60 分 · 2026/12/03（四）19:00–20:00</p>
     <div class="sec new"><h4>請假申請 <span class="pill p-pend">審核中</span></h4>
@@ -174,8 +169,8 @@
       <div class="sec new"><h4>請假申請 <span class="pill p-off">不同意</span></h4>
       <dl class="kv"><dt>處理說明</dt><dd>這週時段都滿了，請照原時間來上課</dd></dl></div>
       <div class="gray">其他結果的標籤：<b>同意退回</b>、<b>已撤回</b>（學員自己撤回）、<b>已失效</b>。開課前沒處理、由系統判定的，寫成「不同意（教練在開課前沒有處理）」。六種名稱與學員端相同。</div></div>
-    <p class="state" style="margin-top:14px">④ 頁面最下方的按鈕組 <small>（規則與 M7 清單相同）</small></p>
-    <div class="screen"><div class="acts" style="justify-content:flex-start"><span class="btn">取消</span><span class="btn new">代改期</span><span class="btn warn new">學員臨時取消</span></div><div class="hint">「學員臨時取消」只有 Owner、而且過了取消期限到開課前才出現；開課後整列不顯示。</div></div>
+    <p class="state" style="margin-top:14px">④ 頁面最下方的按鈕組 <small>（「學員臨時取消」只在這一頁有）</small></p>
+    <div class="screen"><div class="acts" style="justify-content:flex-start"><span class="btn">取消</span><span class="btn new">代改期</span><span class="btn warn new">學員臨時取消</span></div><div class="hint">「取消」「代改期」開課前都有。「學員臨時取消」只有 Owner、而且過了取消期限到開課前才出現。開課後整列不顯示。</div></div>
   </div>
 </div>
 <div class="burden"><b>使用者多做幾步、多懂什麼</b>處理一筆請假：選一個、（不同意時）寫一句說明、按送出，共 2～3 步，都在同一頁完成，不用跳到別的畫面。要懂的只有三個選項各自的結果，選項下方直接用一句話寫出來。</div>
@@ -200,7 +195,7 @@
 <section class="mock"><header><span class="num">M10</span><h2>代改期畫面（新）</h2></header>
 <p class="src">依據：<span class="hasshot">有實機截圖</span> <code>p2-T4-現況明細-owner-0-1280.png</code>（當版型：返回連結、標題、白色區塊）；時段的呈現參考 <code>p2-C7-公開頁-demo-wang-coach-1280.png</code>。<span class="noshot">這是新畫面，沒有實機截圖</span>　入口有三個：預約明細頁、預約管理清單的卡片、行事曆時段視窗的學員名單，都到同一頁。</p>
 <div class="grid g2">
-  <div><p class="state">電腦 <small>（本圖用「依日期列出的清單」，見第 3 題）</small></p>
+  <div><p class="state">電腦 <small>（時段依日期列成清單）</small></p>
   <div class="screen new">
     <div class="back">← 預約明細</div><p class="ptitle">代改期</p><p class="psub">幫學員把這筆預約改到另一個時段</p>
     <div class="sec"><dl class="kv"><dt>學員</dt><dd>張小安</dd><dt>服務</dt><dd>一對一重訓 · 60 分</dd><dt>原時段</dt><dd>12/03（四）19:00–20:00 · 王教練</dd></dl></div>
@@ -246,11 +241,15 @@
       <div class="stu new"><span>小安 <span class="pill p-off">學員臨時取消</span><div class="hint" style="margin:0">仍佔 1 個名額</div></span><span><span class="lnk">明細</span></span></div>
       <div class="dfoot"><span class="btn new">關閉時段</span></div></div>
     <div class="hint">尚未成班時那一列顯示「尚未成班（1/2）」，括號是有效人數／開班人數；成班後只寫「已成班」，人數看上面的「已佔名額」。</div></div>
-  <div><p class="state">⑤ 助教看別人的時段 <small>（只能看）</small></p>
+  <div><p class="state">⑤ 助教看別人的時段 <small>（看得到名字，沒有按鈕）</small></p>
     <div class="dlg"><h4>核心團課</h4>
       <div class="prow"><span>時間</span><span>12/06 10:00–11:00</span></div><div class="prow"><span>負責成員</span><span>王教練</span></div><div class="prow"><span>已佔名額</span><span>3 / 4</span></div><div class="prow new"><span>成班</span><span class="formed">已成班</span></div>
+      <div class="lab new" style="display:inline-block">學員名單</div>
+      <div class="stu new"><span>阿傑 <span class="pill p-ok">已確認</span></span></div>
+      <div class="stu new"><span>小美 <span class="pill p-ok">已確認</span> <span class="pill p-pend">請假申請</span></span></div>
+      <div class="stu new"><span>小安 <span class="pill p-off">學員臨時取消</span></span></div>
       <div class="amber">這是其他成員的時段，您只能檢視。</div></div>
-    <div class="hint">不列學員名單、沒有按鈕。現況這裡會顯示一位學員的名字，要不要保留見第 4 題。</div></div>
+    <div class="hint">沒有「明細」「代改期」「關閉時段」。</div></div>
 </div>
 <p class="state" style="margin-top:18px">④「關閉時段」</p>
 <div class="grid g3">
@@ -274,10 +273,9 @@
         <div class="item"><div>小美 · 核心團課<small>12/05（六）10:00 的課 · 沒有指定想改去的時段</small></div><span class="btn pri">處理</span></div></div></div>
       <div class="dash"><div>待確認預約 <span>0 筆</span></div><div class="dbody"><div class="empty">沒有待確認<br>所有預約都已處理</div></div></div>
       <div class="hint">「處理」連到那筆預約的明細頁（M8）。助教只會看到自己時段的申請。</div></div></div>
-  <div><p class="state">沒有申請 <small>（兩種畫法，見第 5 題）</small></p>
-    <div class="screen"><p class="state">(a) 顯示空狀態</p>
-      <div class="dash new"><div>待處理的請假申請 <span>0 筆</span></div><div class="dbody"><div class="empty">沒有待處理的請假申請</div></div></div>
-      <p class="state" style="margin-top:12px">(b) 沒有申請時整塊不顯示 <small>（右欄和現在一樣）</small></p>
+  <div><p class="state">沒有申請 <small>（這一塊一直都在，顯示空狀態）</small></p>
+    <div class="screen">
+      <div class="dash new"><div>待處理的請假申請 <span>0 筆</span></div><div class="dbody"><div class="empty">目前沒有請假申請</div></div></div>
       <div class="dash"><div>待確認預約 <span>0 筆</span></div><div class="dbody"><div class="empty">沒有待確認<br>所有預約都已處理</div></div></div></div>
     <p class="state" style="margin-top:14px">讀取失敗時</p>
     <div class="screen"><div class="dash new"><div>待處理的請假申請</div><div class="dbody"><div class="empty">目前無法取得請假申請，請稍後再試</div></div></div><div class="hint">不會顯示成「0 筆」，免得教練以為沒有申請。</div></div></div>
@@ -286,16 +284,16 @@
 </section>
 
 <!-- ===== 要 terry 選的題目 ===== -->
-<section class="q"><h2>要請 terry 選的 5 題</h2>
+<section class="q"><h2>terry 的決定（2026/11/30）</h2>
 <table>
-<tr><th style="width:26%">題目</th><th>選項</th><th style="width:30%">建議與理由</th></tr>
-<tr><td><b>1. 清單卡片上要不要放「學員臨時取消」</b>（M7）</td><td>(1) 清單與明細頁都放（原計畫）<br>(2) 只放在明細頁，清單卡片最多三顆：取消、代改期、明細</td><td><span class="rec">建議 (2)</span>。這個動作不退回堂數、很少用，放在清單上容易和「取消」按錯；手機上四顆按鈕也擠。代價是要多點一次「明細」。</td></tr>
-<tr><td><b>2. 處理請假的三個動作怎麼排</b>（M8）</td><td>(1) 單選＋處理說明＋一顆「送出處理」（本圖畫法）<br>(2) 三顆按鈕各自跳出確認視窗</td><td><span class="rec">建議 (1)</span>。每個選項下面直接寫結果，說明欄只有一個；不會出現三顆並排、按錯就送出的情況。</td></tr>
-<tr><td><b>3. 代改期怎麼選時段</b>（M10）</td><td>(1) 依日期列出的清單（本圖畫法）<br>(2) 和學員公開頁一樣：月曆＋當天時段</td><td><span class="rec">建議 (1)</span>。教練是幫特定學員找最近的空檔，清單一眼看完、少點一次日期；時段很多的教練可以之後再加月份切換。</td></tr>
-<tr><td><b>4. 助教看別人的時段時，要不要看到學員名字</b>（M11 ⑤）</td><td>(1) 不顯示名單（本圖畫法）<br>(2) 顯示名字，但沒有任何按鈕（現況會顯示一位名字）</td><td><span class="rec">建議 (2)</span>，維持現況能看到的資訊，不因為改版而少看到東西；助教互相代班時也需要知道是誰的課。請 terry 決定。</td></tr>
-<tr><td><b>5. 儀表板沒有請假申請時</b>（M12）</td><td>(a) 顯示「沒有待處理的請假申請」<br>(b) 整塊不顯示</td><td><span class="rec">建議 (b)</span>。請假不是每天都有，常駐一塊空白卡片只會把「今日預約」「待確認」擠下去。</td></tr>
+<tr><th style="width:34%">題目</th><th>決定</th><th style="width:26%">畫在哪裡</th></tr>
+<tr><td>1. 清單卡片上要不要放「學員臨時取消」</td><td><span class="rec">只放在明細頁</span>。清單卡片最多三顆：取消、代改期、明細（有請假時多「處理請假」）。</td><td>M7 ④、M8 ④</td></tr>
+<tr><td>2. 處理請假的三個動作怎麼排</td><td><span class="rec">單選＋處理說明＋一顆「送出處理」</span></td><td>M8 ①②</td></tr>
+<tr><td>3. 代改期怎麼選時段</td><td><span class="rec">依日期列出的清單</span></td><td>M10</td></tr>
+<tr><td>4. 助教看別人的時段時，要不要看到學員名字</td><td><span class="rec">顯示名字，但沒有任何按鈕</span></td><td>M11 ⑤</td></tr>
+<tr><td>5. 儀表板沒有請假申請時</td><td><span class="rec">顯示空狀態「目前沒有請假申請」</span>，不隱藏整塊（我原本建議隱藏，terry 選顯示）。</td><td>M12</td></tr>
 </table>
-<p class="hint" style="margin-top:12px">另外兩件事不是選擇題，但請 terry 知道：(一) 團班成班資訊的寫法「尚未成班（1/2）」「已成班」要和學員端一致，正在和 QR-C 對齊；(二) 標了「沒有實機截圖」的狀態，等補截到實機畫面後我會再逐張對過。</p>
+<p class="hint" style="margin-top:12px">共用的寫法已和學員端（QR-C 的 <code>p2-student-M1-M6.html</code>）對齊：請假標記、「尚未成班（1/2）」「已成班」、六種請假狀態名稱、按鈕用語、示意用的人物與課程。標了「沒有實機截圖」的狀態，等補截到實機畫面後會再逐張對過。</p>
 </section>
 
 </div></body></html>
