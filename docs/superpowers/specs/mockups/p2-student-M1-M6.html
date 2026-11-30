@@ -1584,9 +1584,10 @@
           用示範帳號在正式站截的現有畫面（<code>D:\terry\VSProject\dispatch\audits\2026-11-30-QR-P2-shots\</code>），加上現有程式的版面——我的預約卡片（<code>my-bookings-content.tsx</code>）、預約明細頁（<code>my-bookings/[bookingId]/page.tsx</code>）、取消對話框（<code>cancel-reason-dialog.tsx</code>）、預約確認頁（<code>book/[slotId]/page.tsx</code>、<code>book-form.tsx</code>）、購課紀錄（<code>[tenantSlug]/purchases/page.tsx</code>）。
         </p>
         <p class="note">
-          <b>截圖的缺口：</b>示範帳號的資料停在 6
-          月，正式站現在沒有「未來的已確認預約」「有時段的公開頁」「可用的堂數」。所以「已確認的卡片與按鈕」「取消對話框」「預約確認頁」這幾個現有畫面<b>沒有截到實機圖</b>，下面是照程式畫的，顏色與字型是近似值。要不要造測試資料補截，已請
-          terry 在看板決定。
+          <b>截圖怎麼來的：</b>示範帳號的資料停在 6 月，所以 terry 同意後，11/30
+          用現有的測試工具在正式站建了一個測試店家來截「已確認的卡片與按鈕」「取消對話框」「明細頁」等畫面，截完已整個刪掉（查過殘留
+          0
+          筆）。<b>還是沒截到的只有預約確認頁（M5）</b>：測試工具做不出「還沒預約、但有堂數」的狀態，那一頁是照程式畫的，顏色與字型是近似值。
         </p>
         <p class="note">
           <b>示意用的資料：</b>租戶「動能體適能」；學員 張小安；「一對一重訓」60
@@ -1603,10 +1604,8 @@
         <div class="eyebrow">M1 · 學員 ·「我的預約」卡片</div>
         <h2>卡片上只出現「現在能做的事」，不能做的直接寫原因</h2>
         <p class="note">
-          卡片的版型不變（左邊日期、右邊內容、最下面一排按鈕）。改的只有三處：團體課多一行成班資訊；不能自己取消時，「改期」「取消預約」換成「請假申請」加一句原因；送過請假申請的顯示進度。<span
-            class="noshot"
-            >沒有實機截圖</span
-          >（①～⑦ 的「已確認」卡片）
+          卡片的版型不變（左邊日期、右邊內容、最下面一排按鈕）。改的只有三處：團體課多一行成班資訊；不能自己取消時，「改期」「取消預約」換成「請假申請」加一句原因；送過請假申請的顯示進度。（現有卡片的樣子見截圖
+          <code>p2-C1-測試店家…png</code>）
         </p>
         <div class="scroll">
           <div class="m" style="width: 720px">
@@ -1834,9 +1833,7 @@
         </p>
         <div class="pair">
           <div>
-            <div class="cap">
-              ① 已確認、可以自己取消與改期 <span class="noshot">沒有實機截圖</span>
-            </div>
+            <div class="cap">① 已確認、可以自己取消與改期（依截圖 p2-C4-已確認明細）</div>
             <div class="m phone">
               <div class="cpage">
                 <div class="back">← 我的預約</div>
@@ -2182,10 +2179,8 @@
         <p class="note">
           現在這個對話框有兩種說明：期限內寫「會退回 1 堂」，過了期限寫紅字「現在取消不會退回」。第
           2
-          階段過了期限就不能自己取消（改送請假申請），所以紅字版本不會再出現，只剩下面這一種。其餘（原因選項、補充說明、按鈕）都不動。<span
-            class="noshot"
-            >沒有實機截圖</span
-          >
+          階段過了期限就不能自己取消（改送請假申請），所以紅字版本不會再出現，只剩下面這一種。其餘（原因選項、補充說明、按鈕）都不動。（依截圖
+          <code>p2-C6-取消對話框(期限內)…png</code>）
         </p>
         <div class="pair">
           <div>
@@ -2200,14 +2195,14 @@
                   <div style="display: flex; flex-direction: column; gap: 8px">
                     <div class="lbl">取消原因＊</div>
                     <div class="pills">
-                      <span class="on">✓ 臨時有事</span><span>身體不適</span><span>行程衝突</span
-                      ><span>其他</span>
+                      <span class="on">✓ 生病</span><span>工作</span><span>交通</span
+                      ><span>天氣</span><span>其他</span>
                     </div>
                   </div>
                   <div style="display: flex; flex-direction: column; gap: 6px">
                     <div class="lbl">補充說明<span>（選填）</span></div>
                     <div class="ta">&nbsp;</div>
-                    <div class="cnt">0 / 200</div>
+                    <div class="cnt">0 / 480</div>
                   </div>
                   <div class="desc" style="font-size: 12px">教練會看到你選的原因。</div>
                   <div class="foot">
@@ -2239,7 +2234,8 @@
         </div>
         <ul class="pts">
           <li>
-            取消原因的選項是資料庫裡設定的，上圖的四個是示意，實際以設定為準。字數上限同樣以現有程式為準。
+            取消原因的五個選項與字數上限，是 11/30
+            正式站截圖上的實際內容（選項存在資料庫的設定裡）。
           </li>
           <li>
             團體課「人數剛好等於開班人數」時也一樣：卡片上沒有「取消預約」。萬一學員開著舊畫面按了，會看到「這堂課目前剛好達到開班人數，取消或改期需要教練同意。請改送請假申請」，對話框留著不關。
