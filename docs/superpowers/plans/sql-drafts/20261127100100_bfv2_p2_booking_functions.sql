@@ -29,6 +29,11 @@
 --   F. 人數不足自動取消：改看「有沒有成過班」，成過班就不再自動取消；挑時段的判斷搬進資料庫
 --      （新增 auto_cancel_unformed_slots，排程改呼叫它）。
 --   G. 確認 confirm_booking、簽到 checkin_booking：只改時段狀態的算法／簽到時讓審核中的請假申請失效。
+--   H. 替之後的「代課」功能預留呼叫點（2026-11-30 併入，terry 同意只審一次）：
+--      新增一支空殼函式 void_pending_substitution（什麼都不做、不碰任何資料表），
+--      並在 cancel_booking、late_cancel_booking、reschedule_booking_core、checkin_booking、
+--      auto_cancel_group_slot、close_slot 各加一行呼叫它。第 2 階段的行為完全不變。
+--      代課上線時只換掉這支空殼的內容，不必再改這 6 支（另 2 支在 20261127100200）。
 --
 -- 新增的錯誤代碼（畫面訊息對照寫在 src/lib/booking-rpc-errors.ts，一律中文白話）：
 --   PAST_CANCEL_DEADLINE、GROUP_MIN_LOCKED、PENDING_CANNOT_RESCHEDULE、PURCHASE_EXPIRES_BEFORE_CLASS、
@@ -292,6 +297,43 @@ as $$
 $$;
 
 revoke execute on function public.void_pending_leave(uuid, text) from public, anon, authenticated;
+
+-- 讓這個時段（或這筆預約）等待中的代課申請失效——【第 2 階段先放空殼，什麼都不做】
+--   代課功能（規格 2026-11-30-substitute-coach-design.md §7、§10.1）排在第 2 階段之後上線。
+--   先在這裡把「呼叫點」放進下面 8 支函式，代課上線時就不必再改這 8 支：
+--     本檔：cancel_booking、late_cancel_booking、reschedule_booking_core、checkin_booking、
+--           auto_cancel_group_slot、close_slot
+--     20261127100200：submit_leave_request、resolve_leave_request
+--   空殼完全不碰代課的資料表（那時還不存在），所以第 2 階段的行為與沒有這一行完全相同。
+--   代課上線時，代課的函式檔會用 create or replace 把同名函式換成真的內容。
+--   ★ 寫成「不存在才建立」：代課上線後即使重跑本檔，也不會把真的內容蓋回空殼。
+--   參數：p_slot_id 時段；p_booking_id 這次動到的預約（整個時段關閉時給 null）；
+--         p_cause 原因代碼（booking_cancelled／booking_rescheduled／slot_closed／leave_requested／checked_in）。
+do $do$
+begin
+  if to_regprocedure('public.void_pending_substitution(uuid, uuid, text)') is null then
+    execute $fn$
+      create function public.void_pending_substitution(
+        p_slot_id uuid,
+        p_booking_id uuid,
+        p_cause text
+      )
+      returns void
+      language plpgsql
+      security definer
+      set search_path = public
+      as $body$
+      begin
+        -- 空殼（預約流程 v2 第 2 階段）：代課功能尚未上線，這裡什麼都不做。
+        return;
+      end;
+      $body$
+    $fn$;
+  end if;
+end;
+$do$;
+
+revoke execute on function public.void_pending_substitution(uuid, uuid, text) from public, anon, authenticated;
 
 -- ============================================================================
 -- 1. book_with_purchase
@@ -644,6 +686,7 @@ begin
   returning * into v_booking;
 
   perform public.void_pending_leave(p_booking_id, 'booking_cancelled');
+  perform public.void_pending_substitution(v_booking.slot_id, p_booking_id, 'booking_cancelled');
   perform public.refresh_slot_status(v_booking.slot_id);
 
   perform public.log_activity(
@@ -739,6 +782,7 @@ begin
   returning * into v_booking;
 
   perform public.void_pending_leave(p_booking_id, 'booking_cancelled');
+  perform public.void_pending_substitution(v_booking.slot_id, p_booking_id, 'booking_cancelled');
   -- 名額不釋出：slot_taken_count 仍把這筆算進去，時段狀態通常不變
   perform public.refresh_slot_status(v_booking.slot_id);
 
@@ -968,6 +1012,7 @@ begin
 
   -- 舊預約若還有審核中的請假申請 → 失效（同意請假改期時，申請已先改成同意，不會被這裡動到）
   perform public.void_pending_leave(p_old_booking_id, 'booking_rescheduled');
+  perform public.void_pending_substitution(v_old.slot_id, p_old_booking_id, 'booking_rescheduled');
 
   v_formed := public.mark_slot_formed(p_new_slot_id);
   perform public.refresh_slot_status(v_old.slot_id);
@@ -1090,6 +1135,7 @@ begin
   returning id, bookings.checked_in_at into booking_id, checked_in_at;
 
   perform public.void_pending_leave(p_booking_id, 'checked_in');
+  perform public.void_pending_substitution(v_booking.slot_id, p_booking_id, 'checked_in');
 
   perform public.log_activity(
     v_booking.tenant_id, 'booking', p_booking_id, p_booking_id, v_booking.customer_id,
@@ -1192,6 +1238,9 @@ begin
   update public.availability_slots
      set status = 'cancelled', updated_at = now()
    where id = p_slot_id;
+
+  -- 整個時段關閉：這個時段等待中的代課申請失效（不分哪一筆預約）
+  perform public.void_pending_substitution(p_slot_id, null, 'slot_closed');
 
   perform public.log_activity(
     v_slot.tenant_id, 'slot', p_slot_id, null, null,
@@ -1360,6 +1409,9 @@ begin
      set status = 'cancelled', updated_at = now()
    where id = p_slot_id;
 
+  -- 整個時段關閉：這個時段等待中的代課申請失效（不分哪一筆預約）
+  perform public.void_pending_substitution(p_slot_id, null, 'slot_closed');
+
   perform public.log_activity(
     v_slot.tenant_id, 'slot', p_slot_id, null, null,
     'slot.closed', auth.uid(), v_actor_role, v_reason,
@@ -1419,6 +1471,7 @@ select f.tenant_id, 'slot', f.id, null, null,
 -- drop function if exists public.late_cancel_booking(uuid, text);
 -- drop function if exists public.reschedule_booking_core(uuid, uuid, text, text, boolean, text);
 -- drop function if exists public.void_pending_leave(uuid, text);
+-- drop function if exists public.void_pending_substitution(uuid, uuid, text);  -- 只在代課還沒上線時才刪（上線後它是真的內容）
 -- drop function if exists public.refund_class(uuid, text, uuid);
 -- drop function if exists public.platform_setting_int(text);
 -- drop function if exists public.mark_slot_formed(uuid);
