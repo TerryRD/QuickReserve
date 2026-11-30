@@ -1,0 +1,1560 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>活動報名示意圖 E1～E8</title>
+    <style>
+      :root {
+        --bg: #fafafa;
+        --card: #fff;
+        --line: #e5e5e5;
+        --ink: #0a0a0a;
+        --mute: #737373;
+        --yellow: #ffe600;
+        --new: #2563eb;
+        --soft: #f2f2f2;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 28px 16px 80px;
+        background: #efefec;
+        color: var(--ink);
+        font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+        line-height: 1.55;
+        font-size: 14px;
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 24px;
+        margin: 0 0 6px;
+      }
+      h2 {
+        font-size: 19px;
+        margin: 0;
+      }
+      .lead {
+        color: #444;
+        margin: 0 0 6px;
+        max-width: 880px;
+      }
+      .mock {
+        background: #fff;
+        border: 1px solid #d6d6d2;
+        border-radius: 16px;
+        padding: 20px;
+        margin-top: 28px;
+      }
+      .mock > header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 8px 12px;
+        margin-bottom: 6px;
+      }
+      .num {
+        font:
+          700 12px/1 ui-monospace,
+          monospace;
+        background: var(--ink);
+        color: #fff;
+        border-radius: 6px;
+        padding: 5px 8px;
+        letter-spacing: 0.06em;
+      }
+      .src {
+        font-size: 12.5px;
+        color: #555;
+        margin: 2px 0;
+      }
+      .src code {
+        font-size: 12px;
+        background: #f1f1ee;
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
+      .tag {
+        display: inline-block;
+        font-size: 11.5px;
+        font-weight: 700;
+        border-radius: 5px;
+        padding: 1px 7px;
+      }
+      .t-new {
+        color: #1e3a8a;
+        background: #dbeafe;
+        border: 1px solid #93c5fd;
+      }
+      .t-q {
+        color: #92400e;
+        background: #fef3c7;
+        border: 1px solid #fcd34d;
+      }
+      .burden {
+        margin: 14px 0 0;
+        padding: 10px 14px;
+        border-left: 4px solid var(--yellow);
+        background: #fffbe0;
+        border-radius: 0 8px 8px 0;
+        font-size: 13.5px;
+      }
+      .burden b {
+        display: block;
+        font-size: 12px;
+        color: #6b5a00;
+        margin-bottom: 2px;
+      }
+      .grid {
+        display: grid;
+        gap: 16px;
+        margin-top: 14px;
+      }
+      .g2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .g3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      @media (max-width: 860px) {
+        .g2,
+        .g3 {
+          grid-template-columns: 1fr;
+        }
+      }
+      .state {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #333;
+        margin: 0 0 6px;
+      }
+      .state small {
+        font-weight: 400;
+        color: #666;
+      }
+      .screen {
+        overflow-x: auto;
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .phone {
+        max-width: 390px;
+      }
+      .ptitle {
+        font-size: 20px;
+        font-weight: 700;
+        margin: 0;
+      }
+      .psub {
+        color: var(--mute);
+        font-size: 13px;
+        margin: 2px 0 12px;
+      }
+      .kick {
+        font:
+          11px ui-monospace,
+          monospace;
+        letter-spacing: 0.18em;
+        color: #666;
+        text-transform: uppercase;
+      }
+      .disp {
+        font-family: Anton, Impact, 'Arial Narrow Bold', 'Noto Sans TC', sans-serif;
+        font-weight: 900;
+        letter-spacing: -0.01em;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 16px 18px;
+        margin-bottom: 10px;
+      }
+      .row1 {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        align-items: flex-start;
+      }
+      .pill {
+        display: inline-block;
+        border-radius: 99px;
+        padding: 1px 8px;
+        font-size: 10.5px;
+        font-weight: 600;
+        vertical-align: middle;
+        white-space: nowrap;
+      }
+      .p-ok {
+        background: #d1fae5;
+        color: #065f46;
+      }
+      .p-pend {
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .p-off {
+        background: #f1f5f9;
+        color: #64748b;
+      }
+      .p-blue {
+        background: #dbeafe;
+        color: #1e40af;
+      }
+      .ypill {
+        background: var(--yellow);
+        color: #0a0a0a;
+        border-radius: 99px;
+        padding: 2px 10px;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .meta {
+        color: var(--mute);
+        font-size: 13px;
+        margin-top: 6px;
+      }
+      .btn {
+        display: inline-block;
+        border: 1px solid #d4d4d4;
+        background: #fff;
+        border-radius: 8px;
+        padding: 5px 11px;
+        font-size: 12.5px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .btn.pri {
+        background: var(--ink);
+        color: #fff;
+        border-color: var(--ink);
+      }
+      .btn.yel {
+        background: var(--yellow);
+        border-color: var(--yellow);
+        font-weight: 700;
+      }
+      .btn.big {
+        padding: 10px 18px;
+        font-size: 14px;
+        border-radius: 99px;
+      }
+      .btn.dis {
+        opacity: 0.45;
+      }
+      .btn.red {
+        background: #e11d48;
+        color: #fff;
+        border-color: #e11d48;
+      }
+      .lnk {
+        font-size: 12px;
+        color: #64748b;
+        text-decoration: underline;
+        padding: 0 4px;
+        white-space: nowrap;
+      }
+      .acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .sec {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 16px 18px;
+        margin-bottom: 12px;
+      }
+      .sec h4 {
+        margin: 0 0 10px;
+        font-size: 13.5px;
+      }
+      .sec h4 small {
+        font-weight: 400;
+        color: var(--mute);
+      }
+      .lab {
+        font-size: 13px;
+        font-weight: 600;
+        margin: 10px 0 4px;
+      }
+      .lab small {
+        font-weight: 400;
+        color: var(--mute);
+      }
+      .inp {
+        border: 1px solid #d4d4d4;
+        border-radius: 8px;
+        padding: 7px 10px;
+        font-size: 13.5px;
+        background: #fff;
+        min-height: 34px;
+      }
+      .inp.ph {
+        color: #a3a3a3;
+      }
+      .inp.lock {
+        background: #f5f5f5;
+        color: #737373;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      @media (max-width: 520px) {
+        .two {
+          grid-template-columns: 1fr;
+        }
+      }
+      .hint {
+        font-size: 12px;
+        color: var(--mute);
+        margin-top: 4px;
+      }
+      .opt {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 7px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        margin-bottom: 6px;
+        font-size: 13.5px;
+        background: #fff;
+      }
+      .opt::before {
+        content: '';
+        flex: none;
+        width: 14px;
+        height: 14px;
+        border: 1.5px solid #a3a3a3;
+        border-radius: 50%;
+      }
+      .opt.on {
+        border-color: var(--ink);
+      }
+      .opt.on::before {
+        border: 4.5px solid var(--ink);
+      }
+      .opt.box::before {
+        border-radius: 3px;
+      }
+      .opt.box.on::before {
+        background: var(--ink);
+        border: 1.5px solid var(--ink);
+      }
+      .info {
+        border: 1px solid #bfdbfe;
+        background: #eff6ff;
+        color: #1e3a8a;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 12.5px;
+        margin-top: 8px;
+      }
+      .amber {
+        border: 1px solid #fcd34d;
+        background: #fffbeb;
+        color: #92400e;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 12.5px;
+        margin-top: 8px;
+      }
+      .gray {
+        background: #f5f5f5;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 12.5px;
+        color: #525252;
+        margin-top: 8px;
+      }
+      .okbox {
+        border: 1px solid #86efac;
+        background: #f0fdf4;
+        color: #14532d;
+        border-radius: 12px;
+        padding: 12px 14px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .q {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        background: #fff;
+      }
+      .q .top {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        align-items: center;
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+      .chip {
+        display: inline-block;
+        border: 1px solid #cbd5e1;
+        border-radius: 99px;
+        padding: 2px 10px;
+        font-size: 12px;
+        margin: 3px 4px 0 0;
+        background: #fff;
+      }
+      .chip.on {
+        background: var(--ink);
+        color: #fff;
+        border-color: var(--ink);
+      }
+      .bank {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px 14px;
+      }
+      .bank dl {
+        display: grid;
+        grid-template-columns: 72px 1fr auto;
+        gap: 6px 10px;
+        margin: 0;
+        font-size: 14px;
+        align-items: center;
+      }
+      .bank dt {
+        color: var(--mute);
+        font-size: 13px;
+      }
+      .bank dd {
+        margin: 0;
+        font-weight: 600;
+      }
+      .mono {
+        font-family: ui-monospace, Consolas, monospace;
+        letter-spacing: 0.04em;
+      }
+      .five {
+        display: flex;
+        gap: 6px;
+      }
+      .five span {
+        width: 38px;
+        height: 44px;
+        border: 1.5px solid #a3a3a3;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font:
+          700 18px ui-monospace,
+          monospace;
+        background: #fff;
+      }
+      .hero {
+        background: #fff;
+        border-bottom: 1px solid var(--line);
+        margin: -16px -16px 14px;
+        padding: 18px 16px;
+        border-radius: 12px 12px 0 0;
+      }
+      .hero h3 {
+        font-size: 30px;
+        line-height: 1.05;
+        margin: 6px 0 8px;
+      }
+      .under {
+        box-shadow: inset 0 -8px 0 var(--yellow);
+      }
+      .facts {
+        display: grid;
+        grid-template-columns: 64px 1fr;
+        gap: 4px 10px;
+        font-size: 14px;
+        margin: 0;
+      }
+      .facts dt {
+        color: var(--mute);
+      }
+      .facts dd {
+        margin: 0;
+      }
+      .evcard {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 16px 18px;
+        position: relative;
+        overflow: hidden;
+      }
+      .evcard .big {
+        position: absolute;
+        right: 14px;
+        top: 6px;
+        font-size: 54px;
+        color: #ededed;
+        line-height: 1;
+      }
+      .price {
+        font-size: 20px;
+        box-shadow: inset 0 -5px 0 var(--yellow);
+      }
+      table.list {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      table.list th,
+      table.list td {
+        padding: 8px 10px;
+        border-bottom: 1px solid #f0f0f0;
+        text-align: left;
+        vertical-align: middle;
+      }
+      table.list th {
+        font-size: 11.5px;
+        color: #666;
+        background: #fafafa;
+        font-weight: 600;
+      }
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      @media (max-width: 520px) {
+        .kpis {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+      .kpi {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px 12px;
+      }
+      .kpi b {
+        display: block;
+        font-size: 22px;
+      }
+      .kpi span {
+        font-size: 11.5px;
+        color: var(--mute);
+      }
+      .new {
+        outline: 2px solid var(--new);
+        outline-offset: 2px;
+        border-radius: 10px;
+      }
+      .qtab {
+        background: #fff;
+        border: 1px solid #d6d6d2;
+        border-radius: 16px;
+        padding: 20px;
+        margin-top: 28px;
+      }
+      .qtab table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+        margin-top: 8px;
+      }
+      .qtab th,
+      .qtab td {
+        border-top: 1px solid var(--line);
+        padding: 9px 8px;
+        text-align: left;
+        vertical-align: top;
+      }
+      .qtab th {
+        font-size: 12px;
+        color: #666;
+      }
+      .rec {
+        color: #166534;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>活動報名示意圖 E1～E8</h1>
+      <p class="lead">
+        教練辦一次性的團體活動，任何人不用註冊就能報名；費用可以「報名後轉帳、回來填末 5
+        碼」或「當天現場付款」。規格：<code>docs/superpowers/specs/2026-11-30-event-signup-design.md</code>。
+      </p>
+      <p class="lead">
+        <b>目前狀態：草稿，全部是新畫面，還沒有實作。</b
+        >版型依現有實際畫面繪製——公開頁（<code>p2-C7-公開頁-demo-wang-coach-1280.png</code>、<code>-390.png</code>）、教練端清單與明細（<code>p2-T1</code>、<code>p2-T4</code>）、儀表板（<code>p2-T10</code>）、對話框（<code>p2-T6</code>），截圖在
+        <code>D:\terry\VSProject\dispatch\audits\2026-11-30-QR-P2-shots\</code
+        >。字型與顏色是近似。標了 <span class="tag t-q">待決定</span> 的地方對應規格 §18
+        的題目，圖上先照我的建議畫。
+      </p>
+
+      <!-- E1 -->
+      <section class="mock">
+        <header>
+          <span class="num">E1</span>
+          <h2>教練端「活動」清單</h2>
+          <span class="tag t-new">新畫面</span>
+        </header>
+        <p class="src">
+          版型依「預約管理」清單（<code>p2-T1-測試店家…-1280.png</code>）：標題、圓角篩選、白色卡片、右側按鈕。側欄多一項「活動」，放在「預約管理」之後。
+        </p>
+        <div class="grid g2">
+          <div class="screen">
+            <div class="row1">
+              <div>
+                <p class="ptitle">活動</p>
+                <p class="psub">辦一次性的團體活動，開放大家報名</p>
+              </div>
+              <span class="btn pri">＋ 新增活動</span>
+            </div>
+            <div class="acts" style="margin-bottom: 12px">
+              <span class="chip on">進行中</span><span class="chip">草稿</span
+              ><span class="chip">已結束</span><span class="chip">已取消</span>
+            </div>
+            <div class="card">
+              <div class="row1">
+                <div>
+                  <b style="font-size: 15px">新春桌球體驗營</b>
+                  <span class="pill p-ok">開放報名</span> <span class="pill p-pend">待核對 2</span>
+                  <div class="meta">
+                    2026/12/20（日）10:00–12:00　報名 7 / 12　NT$ 500・報名後轉帳
+                  </div>
+                </div>
+                <div class="acts">
+                  <span class="btn">複製連結</span><span class="btn pri">名單</span
+                  ><span class="lnk">編輯</span>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="row1">
+                <div>
+                  <b style="font-size: 15px">親子桌球日</b> <span class="pill p-off">額滿</span>
+                  <div class="meta">
+                    2026/12/27（日）14:00–16:00　報名 10 / 10　NT$ 300・現場付款
+                  </div>
+                </div>
+                <div class="acts">
+                  <span class="btn">複製連結</span><span class="btn pri">名單</span
+                  ><span class="lnk">編輯</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="screen">
+            <p class="state">還沒有活動時</p>
+            <div class="card" style="text-align: center; padding: 34px 18px">
+              <div style="color: #737373">還沒有活動</div>
+              <div class="hint">建立一場活動，把連結貼到群組就能開始收報名。</div>
+              <div style="margin-top: 12px"><span class="btn pri">＋ 新增活動</span></div>
+            </div>
+            <p class="state" style="margin-top: 14px">讀取失敗時</p>
+            <div class="card" style="text-align: center; color: #737373">
+              目前無法取得活動資料，請稍後再試
+            </div>
+          </div>
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b
+          >教練一眼看到每場報了幾個、有幾筆等他對帳。「複製連結」一按就能貼到
+          LINE，不用進到活動裡找。
+        </div>
+      </section>
+
+      <!-- E2 -->
+      <section class="mock">
+        <header>
+          <span class="num">E2</span>
+          <h2>建立／編輯活動</h2>
+          <span class="tag t-new">新畫面</span>
+        </header>
+        <p class="src">
+          版型依教練端明細頁（<code>p2-T4-已確認明細-1280.png</code>）：返回連結、標題、一段一張白色區塊。題目編輯的「新增／移除」寫法沿用作息模板編輯器。
+        </p>
+        <div class="grid g2">
+          <div class="screen">
+            <div class="lnk" style="text-decoration: none; padding: 0">← 活動</div>
+            <p class="ptitle">新增活動</p>
+            <p class="psub">填好名稱和時間就可以開放報名，其他都有預設值</p>
+            <div class="sec">
+              <h4>① 基本資料</h4>
+              <div class="lab">活動名稱＊</div>
+              <div class="inp">新春桌球體驗營</div>
+              <div class="two">
+                <div>
+                  <div class="lab">開始＊</div>
+                  <div class="inp">2026/12/20　10:00</div>
+                </div>
+                <div>
+                  <div class="lab">結束＊</div>
+                  <div class="inp">2026/12/20　12:00</div>
+                </div>
+              </div>
+              <div class="two">
+                <div>
+                  <div class="lab">名額上限＊</div>
+                  <div class="inp">12</div>
+                </div>
+                <div>
+                  <div class="lab">地點 <small>（選填）</small></div>
+                  <div class="inp">市民運動中心 3 樓</div>
+                </div>
+              </div>
+              <div class="lab">說明 <small>（選填）</small></div>
+              <div class="inp" style="min-height: 58px">適合沒打過桌球的朋友，球拍現場提供。</div>
+              <div class="lab">報名截止 <small>（選填，沒填就是活動開始時）</small></div>
+              <div class="inp ph">沒有另外設定</div>
+            </div>
+            <div class="sec">
+              <h4>② 費用與付款</h4>
+              <div class="lab">每人費用（元）＊ <small>填 0 就是免費</small></div>
+              <div class="inp">500</div>
+              <div class="lab">怎麼付款＊</div>
+              <div class="opt on">
+                <div>
+                  <b>報名後轉帳</b>
+                  <div class="hint">報名完會看到你的收款帳號，轉帳後回來填帳號末 5 碼</div>
+                </div>
+              </div>
+              <div class="opt">
+                <div>
+                  <b>活動當天現場付款</b>
+                  <div class="hint">報名就算數，當天你收到錢再按「已收款」</div>
+                </div>
+              </div>
+              <div class="lab">名額保留多久 <span class="tag t-q">待決定 Q1</span></div>
+              <div class="acts">
+                <span class="chip">6 小時</span><span class="chip">12 小時</span
+                ><span class="chip on">24 小時</span><span class="chip">48 小時</span
+                ><span class="chip">72 小時</span>
+              </div>
+              <div class="hint">超過時間還沒填末 5 碼，名額會自動讓給別人。</div>
+              <div class="gray">
+                收款帳號：台灣銀行（004）・帳號末 4 碼 5678・戶名 王小明　<span class="lnk"
+                  >修改</span
+                >
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="screen">
+              <div class="sec">
+                <h4>③ 報名表單 <small>報名的人要填什麼</small></h4>
+                <div class="q" style="background: #fafafa">
+                  <div class="top">
+                    <span>姓名、電話</span><span class="pill p-off">固定欄位</span>
+                  </div>
+                  <div class="hint">每場活動都會問，不能拿掉。</div>
+                </div>
+                <div class="q new">
+                  <div class="top">
+                    <span>1.　葷食或素食？</span
+                    ><span
+                      ><span class="lnk">上移</span><span class="lnk">下移</span
+                      ><span class="lnk">移除</span></span
+                    >
+                  </div>
+                  <div class="acts" style="margin-top: 8px">
+                    <span class="chip on">單選</span><span class="chip">多選</span
+                    ><span class="chip">文字</span><span class="chip">數字</span>　<span
+                      class="opt box on"
+                      style="margin: 0; padding: 3px 8px; border: 0; background: none"
+                      >必填</span
+                    >
+                  </div>
+                  <div class="lab">選項</div>
+                  <div class="two">
+                    <div class="inp">葷</div>
+                    <div class="inp">素</div>
+                  </div>
+                  <div class="lnk" style="display: inline-block; margin-top: 6px">＋ 新增選項</div>
+                </div>
+                <div class="q">
+                  <div class="top">
+                    <span>2.　打桌球幾年了？</span
+                    ><span
+                      ><span class="lnk">上移</span><span class="lnk">下移</span
+                      ><span class="lnk">移除</span></span
+                    >
+                  </div>
+                  <div class="acts" style="margin-top: 8px">
+                    <span class="chip">單選</span><span class="chip">多選</span
+                    ><span class="chip">文字</span><span class="chip on">數字</span>　<span
+                      class="opt box"
+                      style="margin: 0; padding: 3px 8px; border: 0; background: none"
+                      >必填</span
+                    >
+                  </div>
+                </div>
+                <span class="btn">＋ 新增題目</span>
+                <div class="hint">最多 10 題。只問辦活動真的需要的資料。</div>
+              </div>
+              <div class="acts" style="justify-content: flex-end">
+                <span class="btn">儲存草稿</span><span class="btn pri">開放報名</span>
+              </div>
+            </div>
+            <p class="state" style="margin-top: 14px">還沒設定收款帳號時選「報名後轉帳」</p>
+            <div class="screen">
+              <div class="amber">
+                還沒有設定收款帳號，所以還不能開放轉帳的活動。<span class="lnk">現在去設定</span
+                >（只有 Owner 可以設定）
+              </div>
+            </div>
+            <p class="state" style="margin-top: 14px">已經有人報名之後再進來編輯</p>
+            <div class="screen">
+              <div class="lab" style="margin-top: 0">每人費用（元）</div>
+              <div class="inp lock">500</div>
+              <div class="hint">已經有人報名，費用與付款方式不能再改。</div>
+              <div class="gray">
+                題目只能改文字、加題目、加選項；要拿掉的題目改成「停用」，已收到的回答會保留。
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b>最少只要填名稱與時間、按「開放報名」，共 3
+          個動作。題目編輯只有四種題型與「必填」一個開關，沒有分頁、跳題、上傳。要懂的新東西只有「名額保留多久」，下面直接用一句話解釋。
+        </div>
+      </section>
+
+      <!-- E3 -->
+      <section class="mock">
+        <header>
+          <span class="num">E3</span>
+          <h2>收款帳號設定（只有 Owner）</h2>
+          <span class="tag t-new">新畫面</span>
+        </header>
+        <p class="src">
+          放在教練設定頁上方的分頁（公開頁／通知／作息／重複）多一項「收款」。版型依設定頁的區塊。
+        </p>
+        <div class="grid g2">
+          <div class="screen">
+            <div class="kick">SETTINGS · 教練設定</div>
+            <p class="ptitle" style="margin-top: 4px">收款帳號</p>
+            <p class="psub">報名「轉帳付款」活動的人，報名完成後會看到這個帳號</p>
+            <div class="acts" style="margin-bottom: 12px">
+              <span class="chip">公開頁</span><span class="chip">通知</span
+              ><span class="chip">作息</span><span class="chip">重複</span
+              ><span class="chip on new">收款</span>
+            </div>
+            <div class="sec">
+              <div class="two">
+                <div>
+                  <div class="lab" style="margin-top: 0">銀行名稱＊</div>
+                  <div class="inp">台灣銀行</div>
+                </div>
+                <div>
+                  <div class="lab" style="margin-top: 0">銀行代碼＊ <small>3 碼</small></div>
+                  <div class="inp">004</div>
+                </div>
+              </div>
+              <div class="lab">帳號＊ <small>只填數字</small></div>
+              <div class="inp mono">012345675678</div>
+              <div class="lab">戶名＊</div>
+              <div class="inp">王小明</div>
+              <div class="hint">最後修改：王教練・2026/11/30 14:20</div>
+              <div class="acts" style="justify-content: flex-end; margin-top: 10px">
+                <span class="btn pri">儲存</span>
+              </div>
+            </div>
+          </div>
+          <div class="screen">
+            <p class="state">助教看到的</p>
+            <div class="gray">
+              分頁上沒有「收款」這一項。在活動編輯頁只看得到「收款帳號：台灣銀行（004）・帳號末 4 碼
+              5678」，不能修改。
+            </div>
+            <div class="info">
+              這個帳號不會出現在公開頁或活動頁，只有報名了轉帳活動的人在自己的報名結果頁看得到。
+            </div>
+          </div>
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b>設定一次、4
+          個欄位，之後每場活動自動帶入，不用每次把帳號貼到群組。
+        </div>
+      </section>
+
+      <!-- E4 -->
+      <section class="mock">
+        <header>
+          <span class="num">E4</span>
+          <h2>公開頁多一個「活動」區塊</h2>
+          <span class="tag t-new">改現有畫面</span>
+        </header>
+        <p class="src">
+          依
+          <code>p2-C7-公開頁-demo-wang-coach-1280.png</code
+          >、<code>-390.png</code>：區塊小標、中文＋英文大標（黃底線）、右上編號的白色卡片、黃底線的價錢。放在「服務
+          SERVICES（SECTION / 03）」之前；沒有開放報名的活動時，整個區塊不顯示。
+        </p>
+        <div class="grid g2">
+          <div class="screen new">
+            <div class="kick">SECTION / 02</div>
+            <div style="font-size: 30px; margin: 2px 0 4px">
+              活動 <span class="disp under">EVENTS</span>
+            </div>
+            <div class="hint" style="margin-bottom: 12px">不用註冊，填姓名電話就能報名。</div>
+            <div class="grid g2" style="margin-top: 0">
+              <div class="evcard">
+                <span class="disp big">01</span>
+                <div class="kick">— EVENT / 01</div>
+                <div style="font-size: 17px; font-weight: 700; margin: 6px 0 2px">
+                  新春桌球體驗營
+                </div>
+                <div class="meta" style="margin: 0">
+                  12/20（日）10:00–12:00<br />市民運動中心 3 樓
+                </div>
+                <div
+                  class="row1"
+                  style="
+                    margin-top: 12px;
+                    border-top: 1px dashed #ddd;
+                    padding-top: 10px;
+                    align-items: center;
+                  "
+                >
+                  <span class="kick">剩 5 個名額</span><span class="disp price">NT$ 500</span>
+                </div>
+              </div>
+              <div class="evcard">
+                <span class="disp big">02</span>
+                <div class="kick">— EVENT / 02</div>
+                <div style="font-size: 17px; font-weight: 700; margin: 6px 0 2px">親子桌球日</div>
+                <div class="meta" style="margin: 0">12/27（日）14:00–16:00</div>
+                <div
+                  class="row1"
+                  style="
+                    margin-top: 12px;
+                    border-top: 1px dashed #ddd;
+                    padding-top: 10px;
+                    align-items: center;
+                  "
+                >
+                  <span class="kick">額滿</span><span class="disp price">NT$ 300</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="screen phone new">
+            <p class="state">手機 <small>（卡片上下排，和服務卡片一樣）</small></p>
+            <div class="kick">SECTION / 02</div>
+            <div style="font-size: 26px; margin: 2px 0 10px">
+              活動 <span class="disp under">EVENTS</span>
+            </div>
+            <div class="evcard" style="margin-bottom: 10px">
+              <span class="disp big">01</span>
+              <div class="kick">— EVENT / 01</div>
+              <div style="font-size: 17px; font-weight: 700; margin: 6px 0 2px">新春桌球體驗營</div>
+              <div class="meta" style="margin: 0">12/20（日）10:00–12:00</div>
+              <div
+                class="row1"
+                style="
+                  margin-top: 12px;
+                  border-top: 1px dashed #ddd;
+                  padding-top: 10px;
+                  align-items: center;
+                "
+              >
+                <span class="kick">剩 5 個名額</span><span class="disp price">NT$ 500</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b
+          >原本的學員不用多做任何事，公開頁多一塊可以點。大部分報名者會直接從教練貼的連結進活動頁，不經過這裡。
+        </div>
+      </section>
+
+      <!-- E5 -->
+      <section class="mock">
+        <header>
+          <span class="num">E5</span>
+          <h2>活動頁＋報名表單（一頁）</h2>
+          <span class="tag t-new">新畫面</span>
+        </header>
+        <p class="src">
+          上半部依公開頁的開頭（黃色標籤、大標、教練名），下半部表單的欄位樣式依購買申請表單與登入頁。網址：<code
+            >/demo-wang-coach/events/〈活動代碼〉</code
+          >
+        </p>
+        <div class="grid g2">
+          <div class="screen">
+            <div class="hero">
+              <span class="ypill">☆ EVENT</span>
+              <span class="kick" style="text-transform: none">/demo-wang-coach</span>
+              <h3>新春桌球體驗營</h3>
+              <div style="font-size: 14px; margin-bottom: 10px">
+                王教練 <span class="kick">—— 教練 / COACH</span>
+              </div>
+              <dl class="facts">
+                <dt>時間</dt>
+                <dd>2026/12/20（日）10:00–12:00</dd>
+                <dt>地點</dt>
+                <dd>市民運動中心 3 樓</dd>
+                <dt>費用</dt>
+                <dd><b>NT$ 500</b>／人・報名後轉帳</dd>
+                <dt>名額</dt>
+                <dd>剩 5 個（共 12 個）</dd>
+              </dl>
+              <p style="margin: 10px 0 0; color: #404040">適合沒打過桌球的朋友，球拍現場提供。</p>
+            </div>
+            <div class="sec">
+              <h4>我要報名</h4>
+              <div class="two">
+                <div>
+                  <div class="lab" style="margin-top: 0">姓名＊</div>
+                  <div class="inp ph">你的名字</div>
+                </div>
+                <div>
+                  <div class="lab" style="margin-top: 0">手機＊</div>
+                  <div class="inp ph">0912345678</div>
+                </div>
+              </div>
+              <div class="lab">報名人數＊ <span class="tag t-q">待決定 Q5</span></div>
+              <div class="acts">
+                <span class="chip on">1 位</span><span class="chip">2 位</span
+                ><span class="chip">3 位</span><span class="chip">4 位</span
+                ><span class="chip">5 位</span>
+              </div>
+              <div class="lab">葷食或素食？＊</div>
+              <div class="opt on">葷</div>
+              <div class="opt">素</div>
+              <div class="lab">打桌球幾年了？</div>
+              <div class="inp ph">填數字</div>
+              <div class="gray">
+                應付金額：<b>NT$ 500</b>。送出後會看到收款帳號，名額替你保留 24 小時。
+              </div>
+              <div style="margin-top: 12px"><span class="btn yel big">送出報名　→</span></div>
+              <div class="hint">你填的資料只提供給主辦的教練，用於這場活動的聯絡與核對付款。</div>
+            </div>
+            <div class="hint">已經報名過了？ <span class="lnk">查詢我的報名</span></div>
+          </div>
+          <div>
+            <div class="screen phone">
+              <p class="state">手機</p>
+              <div class="hero">
+                <span class="ypill">☆ EVENT</span>
+                <h3 style="font-size: 26px">新春桌球體驗營</h3>
+                <dl class="facts">
+                  <dt>時間</dt>
+                  <dd>12/20（日）10:00–12:00</dd>
+                  <dt>費用</dt>
+                  <dd><b>NT$ 500</b>・報名後轉帳</dd>
+                  <dt>名額</dt>
+                  <dd>剩 5 個</dd>
+                </dl>
+              </div>
+              <div class="sec">
+                <h4>我要報名</h4>
+                <div class="lab" style="margin-top: 0">姓名＊</div>
+                <div class="inp ph">你的名字</div>
+                <div class="lab">手機＊</div>
+                <div class="inp ph">0912345678</div>
+                <div class="lab">葷食或素食？＊</div>
+                <div class="opt">葷</div>
+                <div class="opt">素</div>
+                <div style="margin-top: 12px">
+                  <span class="btn yel big" style="display: block; text-align: center"
+                    >送出報名　→</span
+                  >
+                </div>
+              </div>
+            </div>
+            <p class="state" style="margin-top: 14px">
+              不能報名的幾種樣子 <small>（活動資訊照樣顯示，表單換成一句話）</small>
+            </p>
+            <div class="screen">
+              <div class="gray">
+                <b>額滿</b>　這場活動已經額滿。<span class="lnk">查詢我的報名</span>
+              </div>
+              <div class="gray"><b>報名已截止</b>　<span class="lnk">查詢我的報名</span></div>
+              <div class="amber"><b>這場活動已取消</b>　原因：場地臨時整修。</div>
+              <div class="gray">
+                填到一半被搶走最後一個名額：留在表單、內容都在，上方顯示「剛剛額滿了」。
+              </div>
+              <div class="gray">
+                電話重複：「這支電話已經報名過了」＋<span class="lnk">查詢我的報名</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b>打開連結 → 填表 →
+          送出，一頁完成，不用註冊、不用記密碼。送出前就先講清楚要付多少、名額保留多久。
+        </div>
+      </section>
+
+      <!-- E6 -->
+      <section class="mock">
+        <header>
+          <span class="num">E6</span>
+          <h2>報名結果頁（送出後同一頁變成這樣）</h2>
+          <span class="tag t-new">新畫面</span>
+        </header>
+        <p class="src">
+          網址換成這筆報名專屬的連結，重新整理或之後再打開都是這一頁。收款帳號只在這裡出現。
+        </p>
+        <div class="grid g2">
+          <div>
+            <p class="state">轉帳版 ①：剛送出</p>
+            <div class="screen">
+              <div class="okbox">報名已收到，還差一步：轉帳並回來填末 5 碼</div>
+              <div class="amber">
+                <b>名額替你保留到 12/02（三）21:14</b>。超過時間沒填末 5 碼，名額會讓給別人。
+              </div>
+              <div class="lab">① 轉帳到這個帳號</div>
+              <div class="bank">
+                <dl>
+                  <dt>銀行</dt>
+                  <dd>台灣銀行（004）</dd>
+                  <span></span>
+                  <dt>帳號</dt>
+                  <dd class="mono">0123 4567 5678</dd>
+                  <span class="btn">複製</span>
+                  <dt>戶名</dt>
+                  <dd>王小明</dd>
+                  <span></span>
+                  <dt>金額</dt>
+                  <dd>NT$ 500</dd>
+                  <span class="btn">複製</span>
+                  <dt>備註</dt>
+                  <dd>請寫 <b>張小安</b> <span class="tag t-q">待決定 Q6</span></dd>
+                  <span></span>
+                </dl>
+              </div>
+              <div class="lab">② 轉完之後，填你轉出帳號的末 5 碼</div>
+              <div class="acts">
+                <div class="five">
+                  <span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span><span>&nbsp;</span
+                  ><span>&nbsp;</span>
+                </div>
+                <span class="btn pri big">送出</span>
+              </div>
+              <div class="hint">
+                末 5 碼是「你自己」帳號的最後 5 個數字，教練用它來確認是你轉的。
+              </div>
+              <div class="gray">
+                之後要回來填，請打開這一頁（建議現在加入書籤或截圖）。　<span class="lnk"
+                  >複製這一頁的連結</span
+                >
+              </div>
+              <div class="hint">
+                新春桌球體驗營・12/20（日）10:00・張小安・0912-345-678　　<span class="lnk"
+                  >取消報名</span
+                >
+                <span class="tag t-q">待決定 Q10</span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="state">轉帳版 ②：填完末 5 碼</p>
+            <div class="screen">
+              <div class="okbox">已收到末 5 碼 12345，等教練核對</div>
+              <div class="gray">
+                名額已經替你留住，不會再被釋出。教練核對後這一頁會顯示「已收款」。　<span
+                  class="lnk"
+                  >末 5 碼填錯了，重填</span
+                >
+              </div>
+            </div>
+            <p class="state" style="margin-top: 12px">轉帳版 ③：教練按了已收款</p>
+            <div class="screen">
+              <div class="okbox">已收款，報名完成 ✓</div>
+              <div class="meta">新春桌球體驗營・2026/12/20（日）10:00–12:00・市民運動中心 3 樓</div>
+            </div>
+            <p class="state" style="margin-top: 12px">現場付款版</p>
+            <div class="screen new">
+              <div class="okbox">報名成功 ✓</div>
+              <div class="amber" style="font-size: 14px">
+                當天請準備 <b>NT$ 300</b>，現場付給教練。
+              </div>
+              <div class="meta">親子桌球日・2026/12/27（日）14:00–16:00</div>
+              <div class="gray">之後要查看或取消，請打開這一頁（建議加入書籤或截圖）。</div>
+            </div>
+            <p class="state" style="margin-top: 12px">其他狀態</p>
+            <div class="screen">
+              <div class="gray">
+                <b>名額已釋出</b>　超過保留時間沒有填末 5 碼。<br />還有名額時：下面仍有末 5
+                碼欄位，填了就恢復報名。<br />已額滿時：「目前已額滿。如果你已經轉帳，請直接聯絡教練」＋教練的電話與
+                LINE。
+              </div>
+              <div class="amber">
+                <b>這場活動已取消</b>　原因：場地臨時整修。如果你已經付款，請聯絡教練。
+              </div>
+              <div class="gray"><b>免費活動</b>：只有「報名成功 ✓」與活動資訊。</div>
+            </div>
+          </div>
+        </div>
+        <div class="grid g2">
+          <div class="screen phone">
+            <p class="state">手機：轉帳版</p>
+            <div class="okbox" style="font-size: 13.5px">
+              報名已收到，還差一步：轉帳並回來填末 5 碼
+            </div>
+            <div class="amber"><b>保留到 12/02（三）21:14</b></div>
+            <div class="bank" style="margin-top: 8px">
+              <dl>
+                <dt>銀行</dt>
+                <dd>台灣銀行（004）</dd>
+                <span></span>
+                <dt>帳號</dt>
+                <dd class="mono">012345675678</dd>
+                <span class="btn">複製</span>
+                <dt>金額</dt>
+                <dd>NT$ 500</dd>
+                <span></span>
+                <dt>備註</dt>
+                <dd>請寫 張小安</dd>
+                <span></span>
+              </dl>
+            </div>
+            <div class="lab">轉出帳號的末 5 碼</div>
+            <div class="five">
+              <span>1</span><span>2</span><span>3</span><span>&nbsp;</span><span>&nbsp;</span>
+            </div>
+            <div style="margin-top: 10px">
+              <span class="btn pri big" style="display: block; text-align: center">送出</span>
+            </div>
+          </div>
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b>現場付款：送出就結束。轉帳：多「去轉帳」和「回來填 5
+          個數字」兩步，三件要懂的事（保留到幾點、備註寫什麼、末 5
+          碼是什麼）都直接寫在這一頁，不用問教練。系統目前沒辦法通知報名者，所以「教練確認收款了」要他自己回這一頁才看得到（規格
+          §18 Q9）。
+        </div>
+      </section>
+
+      <!-- E7 -->
+      <section class="mock">
+        <header>
+          <span class="num">E7</span>
+          <h2>查詢我的報名（弄丟連結時）</h2>
+          <span class="tag t-new">新畫面</span> <span class="tag t-q">待決定 Q4</span>
+        </header>
+        <p class="src">
+          在活動頁按「查詢我的報名」展開的小表單。對話框樣式依
+          <code>p2-T6-教練取消對話框-1280.png</code>。
+        </p>
+        <div class="grid g3">
+          <div class="screen">
+            <div class="sec" style="margin: 0">
+              <h4>查詢我的報名</h4>
+              <div class="lab" style="margin-top: 0">報名時填的手機＊</div>
+              <div class="inp ph">0912345678</div>
+              <div class="lab">報名時填的姓名＊</div>
+              <div class="inp ph">你的名字</div>
+              <div class="acts" style="justify-content: flex-end; margin-top: 12px">
+                <span class="btn">返回</span><span class="btn pri">查詢</span>
+              </div>
+            </div>
+          </div>
+          <div class="screen">
+            <p class="state">查到了</p>
+            <div class="gray">直接帶到那筆報名的結果頁（E6）。</div>
+            <p class="state" style="margin-top: 12px">查不到</p>
+            <div class="gray">
+              「找不到符合的報名，請確認手機和姓名與報名時填的一樣。」<br />手機對、姓名錯，和完全沒報名，顯示同一句話。
+            </div>
+          </div>
+          <div class="screen">
+            <p class="state">查太多次</p>
+            <div class="gray">「查詢太頻繁，請稍後再試」</div>
+          </div>
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b
+          >有連結的人完全用不到這一頁。弄丟連結的人填兩個欄位就能找回來，不用去問教練。
+        </div>
+      </section>
+
+      <!-- E8 -->
+      <section class="mock">
+        <header>
+          <span class="num">E8</span>
+          <h2>教練端名單與核對收款</h2>
+          <span class="tag t-new">新畫面</span>
+        </header>
+        <p class="src">
+          上方統計依儀表板的四張統計卡（<code>p2-T10-有待確認-1280.png</code>），狀態標籤的顏色沿用預約管理（待確認琥珀、已確認綠、已取消灰）。
+        </p>
+        <div class="screen">
+          <div class="lnk" style="text-decoration: none; padding: 0">← 活動</div>
+          <div class="row1">
+            <div>
+              <p class="ptitle">新春桌球體驗營 <span class="pill p-ok">開放報名</span></p>
+              <p class="psub">2026/12/20（日）10:00–12:00・NT$ 500・報名後轉帳</p>
+            </div>
+            <div class="acts">
+              <span class="btn">複製連結</span><span class="btn">複製全部電話</span
+              ><span class="btn">停止報名</span><span class="lnk">編輯</span>
+            </div>
+          </div>
+          <div class="kpis">
+            <div class="kpi"><b>7 / 12</b><span>已佔名額</span></div>
+            <div class="kpi" style="border-color: #fcd34d">
+              <b>2</b><span>待核對（已填末 5 碼）</span>
+            </div>
+            <div class="kpi"><b>3</b><span>已收款・NT$ 1,500</span></div>
+            <div class="kpi"><b>2</b><span>待付款（保留中）</span></div>
+          </div>
+          <div class="acts" style="margin-bottom: 10px">
+            <span class="chip on">全部 9</span><span class="chip">待核對 2</span
+            ><span class="chip">待付款 2</span><span class="chip">已收款 3</span
+            ><span class="chip">逾期釋出 1</span><span class="chip">已取消 1</span>
+          </div>
+          <table class="list">
+            <tr>
+              <th>姓名</th>
+              <th>手機</th>
+              <th>葷食或素食？</th>
+              <th>幾年</th>
+              <th>末 5 碼</th>
+              <th>狀態</th>
+              <th></th>
+            </tr>
+            <tr>
+              <td><b>張小安</b></td>
+              <td class="mono">0912-345-678</td>
+              <td>葷</td>
+              <td>0</td>
+              <td class="mono"><b>12345</b></td>
+              <td>
+                <span class="pill p-pend">待核對</span>
+                <div class="hint">11/30 21:40 填</div>
+              </td>
+              <td>
+                <div class="acts">
+                  <span class="btn pri">已收款</span><span class="lnk">更多</span>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td><b>李大同</b></td>
+              <td class="mono">0933-222-111</td>
+              <td>素</td>
+              <td>3</td>
+              <td class="mono"><b>67890</b></td>
+              <td>
+                <span class="pill p-pend">待核對</span>
+                <div class="hint">11/30 22:05 填</div>
+              </td>
+              <td>
+                <div class="acts">
+                  <span class="btn pri">已收款</span><span class="lnk">更多</span>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td>陳美玲</td>
+              <td class="mono">0955-888-777</td>
+              <td>葷</td>
+              <td>—</td>
+              <td class="mono">54321</td>
+              <td>
+                <span class="pill p-ok">已收款</span>
+                <div class="hint">王教練・11/30 20:10</div>
+              </td>
+              <td><span class="lnk">更多</span></td>
+            </tr>
+            <tr>
+              <td>林志明</td>
+              <td class="mono">0966-123-123</td>
+              <td>葷</td>
+              <td>1</td>
+              <td>—</td>
+              <td>
+                <span class="pill p-blue">待付款</span>
+                <div class="hint">保留到 12/01 19:30</div>
+              </td>
+              <td>
+                <div class="acts"><span class="btn">已收款</span><span class="lnk">更多</span></div>
+              </td>
+            </tr>
+            <tr style="color: #9ca3af">
+              <td>王小華</td>
+              <td class="mono">0977-000-999</td>
+              <td>素</td>
+              <td>—</td>
+              <td>—</td>
+              <td><span class="pill p-off">逾期釋出</span></td>
+              <td>
+                <div class="acts"><span class="btn">恢復報名</span></div>
+              </td>
+            </tr>
+          </table>
+          <div class="hint" style="margin-top: 8px">
+            待核對的排最上面。「更多」裡有：請他重填末 5
+            碼、取消報名（要填原因）、取消已收款（按錯時用）。
+          </div>
+        </div>
+        <div class="grid g2">
+          <div class="screen phone">
+            <p class="state">手機 <small>（一筆一張卡片）</small></p>
+            <div class="card">
+              <div class="row1">
+                <div>
+                  <b style="font-size: 15px">張小安</b> <span class="pill p-pend">待核對</span>
+                  <div class="meta mono">0912-345-678</div>
+                </div>
+                <span class="btn pri">已收款</span>
+              </div>
+              <div class="gray">
+                末 5 碼 <b class="mono" style="font-size: 15px">12345</b>・應收 NT$ 500
+              </div>
+              <div class="hint">葷食或素食？葷　／　幾年：0　　<span class="lnk">更多</span></div>
+            </div>
+            <div class="card">
+              <div class="row1">
+                <div>
+                  <b style="font-size: 15px">林志明</b> <span class="pill p-blue">待付款</span>
+                  <div class="meta mono">0966-123-123</div>
+                </div>
+                <span class="btn">已收款</span>
+              </div>
+              <div class="hint">保留到 12/01 19:30　　<span class="lnk">更多</span></div>
+            </div>
+          </div>
+          <div>
+            <p class="state">現場付款的活動 <small>（當天收到錢再按）</small></p>
+            <div class="screen">
+              <table class="list">
+                <tr>
+                  <th>姓名</th>
+                  <th>手機</th>
+                  <th>狀態</th>
+                  <th></th>
+                </tr>
+                <tr>
+                  <td><b>吳佩珊</b></td>
+                  <td class="mono">0911-222-333</td>
+                  <td><span class="pill p-blue">現場付款・未收</span></td>
+                  <td><span class="btn pri">已收款</span></td>
+                </tr>
+                <tr>
+                  <td>黃建國</td>
+                  <td class="mono">0922-444-555</td>
+                  <td><span class="pill p-ok">已收款</span></td>
+                  <td><span class="lnk">更多</span></td>
+                </tr>
+              </table>
+            </div>
+            <p class="state" style="margin-top: 12px">取消活動時</p>
+            <div class="screen">
+              <div class="sec" style="margin: 0">
+                <h4>確定要取消這場活動嗎？</h4>
+                <div class="amber">
+                  <b>系統不會通知已報名的 7 個人。</b>請自己聯絡他們；已收的款項也請自行退回。
+                </div>
+                <div class="lab">取消原因＊ <small>（報名的人打開報名頁會看到）</small></div>
+                <div class="inp ph">&nbsp;</div>
+                <div class="acts" style="justify-content: flex-end; margin-top: 12px">
+                  <span class="btn">返回</span><span class="btn">複製全部電話</span
+                  ><span class="btn red">取消活動</span>
+                </div>
+              </div>
+            </div>
+            <p class="state" style="margin-top: 12px">
+              助教看到的 <span class="tag t-q">待決定 Q12</span>
+            </p>
+            <div class="screen">
+              <div class="gray">
+                照建議的選項：看得到名單與狀態（當天點名用），沒有「已收款」「取消報名」「編輯」等按鈕。
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b>對帳：打開名單 → 看銀行明細對末 5 碼 →
+          按一下「已收款」。一頁看完誰報了、誰付了、收了多少，不用翻 LINE
+          找轉帳截圖。要懂四個狀態：待付款、待核對、已收款、逾期釋出。
+        </div>
+      </section>
+
+      <!-- 題目 -->
+      <section class="qtab">
+        <h2>圖上先照建議畫、要請 terry 決定的地方</h2>
+        <p class="hint">完整的 17 題（含選項與理由）在規格 §18。下面只列會改變畫面的。</p>
+        <table>
+          <tr>
+            <th style="width: 8%">題號</th>
+            <th style="width: 30%">題目</th>
+            <th>圖上的畫法（我的建議）</th>
+            <th style="width: 26%">出現在</th>
+          </tr>
+          <tr>
+            <td>Q1 ★</td>
+            <td>轉帳的名額保留多久</td>
+            <td><span class="rec">每場可選，預設 24 小時</span></td>
+            <td>E2 ②、E5、E6</td>
+          </tr>
+          <tr>
+            <td>Q4 ★</td>
+            <td>沒有帳號的人怎麼找回報名</td>
+            <td><span class="rec">報名連結＋用手機和姓名查詢</span></td>
+            <td>E5、E7</td>
+          </tr>
+          <tr>
+            <td>Q5 ★</td>
+            <td>能不能一次報多人</td>
+            <td><span class="rec">表單多一格「報名人數」1～5 位</span>，金額乘人數</td>
+            <td>E5</td>
+          </tr>
+          <tr>
+            <td>Q6</td>
+            <td>轉帳備註寫什麼</td>
+            <td><span class="rec">報名時填的姓名</span></td>
+            <td>E6</td>
+          </tr>
+          <tr>
+            <td>Q10 ★</td>
+            <td>取消與退費</td>
+            <td>
+              <span class="rec">還沒付款的可以自己取消</span>；已填末 5
+              碼或已收款的請聯絡教練；退不退由教練決定
+            </td>
+            <td>E6、E8</td>
+          </tr>
+          <tr>
+            <td>Q12 ★</td>
+            <td>助教能做什麼</td>
+            <td><span class="rec">只能看名單</span>，不能建立活動、不能按已收款</td>
+            <td>E3、E8</td>
+          </tr>
+          <tr>
+            <td>Q9</td>
+            <td>要不要加寄信通知報名者</td>
+            <td><span class="rec">這一版不加</span>，報名者自己回頁面看</td>
+            <td>E6（沒有畫 Email 欄位）</td>
+          </tr>
+          <tr>
+            <td>Q16</td>
+            <td>活動要不要顯示在教練行事曆</td>
+            <td>建議顯示成不能操作的方塊；<b>這份示意圖還沒畫</b>，等決定後補</td>
+            <td>—</td>
+          </tr>
+        </table>
+      </section>
+    </div>
+  </body>
+</html>
