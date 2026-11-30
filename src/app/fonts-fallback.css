@@ -1,0 +1,29 @@
+/*
+ * 英數字型的備用字型規則：字型檔載入前以本機 Arial 依下列比例顯示，讓版面不跳動。
+ * 數值照搬改版前（字型由 Google 字型服務提供時）自動產生的值（next/font/local 自行計算的值略有出入），
+ * 在 layout.tsx 以 fallback 選項引用這三個字型家族名稱。
+ */
+@font-face {
+  font-family: 'Anton Fallback';
+  src: local('Arial');
+  ascent-override: 129.7%;
+  descent-override: 36.29%;
+  line-gap-override: 0%;
+  size-adjust: 90.69%;
+}
+@font-face {
+  font-family: 'Space Grotesk Fallback';
+  src: local('Arial');
+  ascent-override: 89.71%;
+  descent-override: 26.62%;
+  line-gap-override: 0%;
+  size-adjust: 109.69%;
+}
+@font-face {
+  font-family: 'Space Mono Fallback';
+  src: local('Arial');
+  ascent-override: 81.58%;
+  descent-override: 26.3%;
+  line-gap-override: 0%;
+  size-adjust: 137.28%;
+}

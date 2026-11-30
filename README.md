@@ -498,7 +498,9 @@ Storage RLS（policies on `storage.objects`）：
   - Sans: Space Grotesk
   - CJK: Noto Sans TC（中文混排，font-cjk class）
   - Mono: Space Mono（kicker / 標籤）
-  - 全部由 `next/font/google` 載入、subsetted、`display: swap`；CJK 用 `preload: false` 避免首屏重 bundle
+  - 全部由 npm 字型套件（fontsource）提供，建置時不連 Google；授權皆為 OFL-1.1，授權檔隨套件附帶（`node_modules/@fontsource*/*/LICENSE`）。套件版本鎖死在 `package.json`，避免字型檔漂移
+    - 英數三套（`@fontsource/anton`、`@fontsource-variable/space-grotesk`、`@fontsource/space-mono`）：在 `src/app/layout.tsx` 經 `next/font/local` 載入套件內的 latin woff2，產生 `--font-display`／`--font-sans`／`--font-mono` 變數、`display: swap`；備用字型數值固定寫在 `src/app/fonts-fallback.css`
+    - 中文（`@fontsource-variable/noto-sans-tc`）：由 `src/app/fonts-cjk.css` 載入（依 unicode-range 切塊，瀏覽器只下載用得到的切塊；不預載），並在 `body` 定義 `--font-cjk`。這個檔由 `scripts/generate-cjk-font-css.mjs` 產生，不要手改；升級套件後執行 `npm run fonts:generate` 重新產生並一起 commit
 - **Token：** OKLCH light + dark 兩套，全程保留 shadcn token 名（`--primary`, `--accent`, `--secondary`, `--muted`, `--card`, `--border`, `--sidebar-*`）；`--radius: 0.75rem`
 - **顏色搭配：**
   - Light: 白底 + 接近黑 primary + 鮮黃 accent（`oklch(0.91 0.19 102)`）
