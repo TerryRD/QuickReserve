@@ -4,10 +4,6 @@ import PreferencesForm from '@/app/(customer)/account/notifications/preferences-
 
 const DEFAULT_PREFS = {
   weekly_summary_enabled: true,
-  daily_reminder_enabled: true,
-  daily_reminder_hour: 7,
-  pre_event_enabled: true,
-  pre_event_minutes: [30],
   booking_status_changes_enabled: true,
 }
 
@@ -15,9 +11,7 @@ export default async function NotificationPreferences({ userId }: { userId: stri
   const supabase = await createSupabaseServerClient()
   const { data: prefs } = await supabase
     .from('notification_preferences')
-    .select(
-      'weekly_summary_enabled, daily_reminder_enabled, daily_reminder_hour, pre_event_enabled, pre_event_minutes, booking_status_changes_enabled',
-    )
+    .select('weekly_summary_enabled, booking_status_changes_enabled')
     .eq('user_id', userId)
     .maybeSingle()
 

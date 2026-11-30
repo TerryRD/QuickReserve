@@ -19,11 +19,11 @@ describe('NOTIFICATION_EVENTS', () => {
     }
   })
 
-  it('只有每日提醒與每週摘要是「只留最新一則未讀」', () => {
+  it('只有每週摘要是「只留最新一則未讀」', () => {
     const latestOnly = NOTIFICATION_EVENTS.filter((e) => e.latestUnreadOnly).map((e) => e.key)
-    expect(latestOnly.sort()).toEqual(['daily_reminder', 'weekly_summary'])
-    expect(isLatestUnreadOnly('daily_reminder')).toBe(true)
+    expect(latestOnly).toEqual(['weekly_summary'])
     expect(isLatestUnreadOnly('weekly_summary')).toBe(true)
+    expect(isLatestUnreadOnly('daily_reminder')).toBe(false)
     expect(isLatestUnreadOnly('pre_event')).toBe(false)
     expect(isLatestUnreadOnly('booking_status')).toBe(false)
     expect(isLatestUnreadOnly('亂給的')).toBe(false)
@@ -40,6 +40,11 @@ describe('notificationLabel', () => {
     expect(notificationLabel('booking_status')).toBe('預約通知')
     expect(notificationLabel('purchase_request')).toBe('購買申請')
     expect(notificationLabel('recovery')).toBe('帳號回復')
+  })
+
+  it('已移除的課前提醒、每日提醒：舊紀錄仍顯示中文名稱，不回傳類型代碼', () => {
+    expect(notificationLabel('pre_event')).toBe('課前提醒')
+    expect(notificationLabel('daily_reminder')).toBe('每日提醒')
   })
 
   it('亂給的字串回「通知」，不回傳類型代碼', () => {

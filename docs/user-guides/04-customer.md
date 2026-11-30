@@ -124,8 +124,6 @@
 
 **通知設定**(`/account/notifications`):點 my-bookings 頁右上「⚙️ 通知」可以選:
 - 每週日 20:00 收到下週預覽
-- 每天早晨提醒今日行程
-- 預約前 N 分鐘提醒（30 分 / 1 小時 / 1 天前等）
 - 預約狀態變更立即通知
 
 > 路徑備註:學員的通知偏好在 `/account/notifications`(獨立於 `/settings/notifications`,後者是教練後台用)。

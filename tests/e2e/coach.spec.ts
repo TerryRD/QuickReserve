@@ -110,9 +110,9 @@ test.describe('coach owner (王教練)', () => {
     await page.goto('/settings/notifications')
     // SubNav active on NOTIF
     await expect(page.getByRole('heading', { name: '通知偏好' })).toBeVisible()
-    // Matrix has at least 9 events × 2 channels = 18 checkboxes
+    // Matrix has at least 7 events × 2 channels = 14 checkboxes
     const checkboxes = page.getByRole('checkbox')
-    expect(await checkboxes.count()).toBeGreaterThanOrEqual(18)
+    expect(await checkboxes.count()).toBeGreaterThanOrEqual(14)
     // Quiet hours label appears in heading + help text — first occurrence is enough
     await expect(page.getByText('勿擾時段').first()).toBeVisible()
   })

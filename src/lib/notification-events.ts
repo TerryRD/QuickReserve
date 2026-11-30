@@ -67,22 +67,6 @@ export const NOTIFICATION_EVENTS = [
     latestUnreadOnly: false,
   },
   {
-    key: 'pre_event',
-    label: '課前提醒',
-    audience: ['customer'],
-    configurable: true,
-    kind: 'reminder',
-    latestUnreadOnly: false,
-  },
-  {
-    key: 'daily_reminder',
-    label: '每日提醒',
-    audience: ['customer', 'tenant'],
-    configurable: true,
-    kind: 'reminder',
-    latestUnreadOnly: true,
-  },
-  {
     key: 'weekly_summary',
     label: '每週摘要',
     audience: ['customer', 'tenant'],
@@ -121,11 +105,16 @@ export type NotificationEventKey = (typeof NOTIFICATION_EVENTS)[number]['key']
 /** 頁首通知小視窗列出最近幾則 */
 export const RECENT_NOTIFICATION_LIMIT = 5
 
-/** 改版前留在通知紀錄裡的舊類型，仍要顯示得出名稱 */
+/**
+ * 改版前留在通知紀錄裡的舊類型，仍要顯示得出名稱。
+ * pre_event、daily_reminder：排程從未設定、已移除，不會再發；萬一紀錄裡有舊資料仍顯示名稱。
+ */
 const LEGACY_LABELS = new Map<string, string>([
   ['booking_status', '預約通知'],
   ['purchase_request', '購買申請'],
   ['recovery', '帳號回復'],
+  ['pre_event', '課前提醒'],
+  ['daily_reminder', '每日提醒'],
 ])
 
 const FALLBACK_LABEL = '通知'

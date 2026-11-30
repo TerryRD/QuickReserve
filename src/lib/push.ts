@@ -76,15 +76,13 @@ async function writeNotificationLog(
   }
 }
 
-/** 使用者是否關掉了這一類推播（沿用既有四個開關） */
+/** 使用者是否關掉了這一類推播（沿用既有兩個開關） */
 function isTypeDisabled(
   type: string,
   prefs: Database['public']['Tables']['notification_preferences']['Row'] | null,
 ): boolean {
   if (!prefs) return false
   if (type === 'weekly_summary' && !prefs.weekly_summary_enabled) return true
-  if (type === 'daily_reminder' && !prefs.daily_reminder_enabled) return true
-  if (type === 'pre_event' && !prefs.pre_event_enabled) return true
   if (type === 'booking_status' && !prefs.booking_status_changes_enabled) return true
   return false
 }

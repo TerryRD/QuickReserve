@@ -14,7 +14,6 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/types'
 import { randomUUID } from 'node:crypto'
 import { pushToUser } from '@/lib/push'
-import { preEventScheduledFor } from '@/lib/pre-event-reminder'
 import { admin, setupBfv2, teardownBfv2, type Bfv2Ctx } from './helpers/bfv2-fixture'
 
 let ctx: Bfv2Ctx
@@ -216,13 +215,14 @@ describe('站內通知：讀寫範圍與限制', () => {
     expect(data).toBeNull()
     expect(await readNotification(id)).toEqual(before)
   })
-  it('7. 發送入口：沒有訂閱裝置的使用者也留下一筆含標題、內文、連結的紀錄；課前提醒同一則只留一筆', async () => {
+  it('7. 發送入口：沒有訂閱裝置的使用者也留下一筆含標題、內文、連結的紀錄；簽到提醒同一則只留一筆', async () => {
     const relatedId = randomUUID()
-    const scheduledFor = preEventScheduledFor('2026-12-01T10:00:00+00:00', 30)
+    // 與 notify-checkin 相同：去重值用課程開始時間
+    const scheduledFor = '2026-12-01T09:30:00.000Z'
     const dispatch = {
       userId: ctx.otherCustomer.userId,
-      type: 'pre_event',
-      payload: { title: '預約即將開始', body: '30 分鐘後：整合測試課', url: '/my-bookings' },
+      type: 'checkin_reminder',
+      payload: { title: '記得簽到', body: '30 分鐘後：整合測試課', url: '/my-bookings' },
       relatedId,
       scheduledFor,
     }
@@ -236,12 +236,12 @@ describe('站內通知：讀寫範圍與限制', () => {
       .from('notification_log')
       .select('title, body, url, status, scheduled_for, read_at')
       .eq('user_id', ctx.otherCustomer.userId)
-      .eq('type', 'pre_event')
+      .eq('type', 'checkin_reminder')
       .eq('related_id', relatedId)
     expect(error).toBeNull()
     expect(data).toHaveLength(1)
     expect(data![0]).toMatchObject({
-      title: '預約即將開始',
+      title: '記得簽到',
       body: '30 分鐘後：整合測試課',
       url: '/my-bookings',
       status: 'skipped',
@@ -250,12 +250,12 @@ describe('站內通知：讀寫範圍與限制', () => {
     expect(new Date(data![0]!.scheduled_for!).toISOString()).toBe('2026-12-01T09:30:00.000Z')
   })
 
-  it('7b. 對照：修正前的去重值（開始時間後面接分鐘數）不是合法時間，紀錄寫不進去', async () => {
+  it('7b. 對照：去重值不是合法時間（例如開始時間後面接分鐘數）時，紀錄寫不進去', async () => {
     const relatedId = randomUUID()
     await pushToUser(admin, {
       userId: ctx.otherCustomer.userId,
-      type: 'pre_event',
-      payload: { title: '預約即將開始', body: '30 分鐘後：整合測試課', url: '/my-bookings' },
+      type: 'checkin_reminder',
+      payload: { title: '記得簽到', body: '30 分鐘後：整合測試課', url: '/my-bookings' },
       relatedId,
       scheduledFor: '2026-12-01T10:00:00+00:00-30',
     })
@@ -267,27 +267,28 @@ describe('站內通知：讀寫範圍與限制', () => {
     expect(count).toBe(0)
   })
 
-  it('8. 每日提醒只留最新一則未讀：第二天的寫入後，第一天那則變成已讀', async () => {
+  it('8. 每週摘要只留最新一則未讀：第二週的寫入後，第一週那則變成已讀', async () => {
     const userId = ctx.platformAdmin.userId
     const send = (day: string) =>
       pushToUser(admin, {
         userId,
-        type: 'daily_reminder',
+        type: 'weekly_summary',
         payload: {
-          title: '今日行程提醒',
-          body: `您今天有 1 個預約 / 時段（${day}）`,
+          title: '下週預約預覽',
+          body: `下週您有 1 個預約（${day}）`,
           url: '/my-bookings',
         },
         scheduledFor: `${day}T16:00:00.000Z`,
       })
-    await send('2026-12-01')
-    await send('2026-12-02')
+    // 與 weekly-summary 相同：去重值用下週一 00:00（台灣時間）＝前一天 16:00 UTC
+    await send('2026-11-29')
+    await send('2026-12-06')
 
     const { data, error } = await admin
       .from('notification_log')
       .select('body, read_at')
       .eq('user_id', userId)
-      .eq('type', 'daily_reminder')
+      .eq('type', 'weekly_summary')
       .order('scheduled_for', { ascending: true })
     expect(error).toBeNull()
     expect(data).toHaveLength(2)
