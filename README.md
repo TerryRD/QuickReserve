@@ -392,7 +392,7 @@ Cron 排程：**Vercel Hobby plan 只支援 daily**（`0 0 * * *`），所以 au
 
 ### 排程架構
 
-`/api/cron/checkin-reminder` 由 **Supabase pg_cron**（`* * * * *`，每分鐘）透過 `pg_net.http_post` 呼叫，繞開 Vercel Hobby 的每日 cron 限制。Route 沿用既有 `CRON_SECRET` Bearer 驗證。6 支排程路由（`/api/cron/*`）共用 `src/lib/cron-auth.ts` 的同一套檢查；環境沒設密鑰時一律拒絕，不會放行任何呼叫。
+`/api/cron/checkin-reminder` 由 **Supabase pg_cron**（`* * * * *`，每分鐘）透過 `pg_net` 的 `net.http_get` 呼叫，繞開 Vercel Hobby 的每日 cron 限制。Route 沿用既有 `CRON_SECRET` Bearer 驗證。6 支排程路由（`/api/cron/*`）共用 `src/lib/cron-auth.ts` 的同一套檢查；環境沒設密鑰時一律拒絕，不會放行任何呼叫。
 
 pg_cron 所需的 Vault secrets：`app_base_url`（應用 base URL）、`cron_secret`（與 `CRON_SECRET` env var 同值）。
 
