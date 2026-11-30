@@ -22,8 +22,6 @@ const EVENTS: { key: string; label: string }[] = [
   { key: 'booking_rescheduled', label: '預約改期' },
   { key: 'package_request', label: '購買申請' },
   { key: 'package_approved', label: '購買已核准' },
-  { key: 'pre_event', label: '課前提醒' },
-  { key: 'daily_reminder', label: '每日提醒' },
   { key: 'weekly_summary', label: '每週摘要' },
 ]
 
