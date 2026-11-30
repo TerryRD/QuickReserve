@@ -18,7 +18,7 @@
 | 資料庫 | Supabase PostgreSQL（RLS、GIST EXCLUDE、RPC） |
 | 認證 | Supabase Auth |
 | 通知 | Web Push（VAPID）+ Service Worker |
-| 排程 | Vercel Cron（4 個 job） |
+| 排程 | Vercel Cron 2 支（materialize-recurring、weekly-summary）＋ Supabase pg_cron 2 支（checkin-reminder、auto-cancel-group-class） |
 | 部署 | Vercel（Production + Preview per branch） |
 | 測試 | Vitest（unit + integration with live Supabase） |
 
@@ -84,8 +84,6 @@
 API
   /api/cron/materialize-recurring    每日 00:30 UTC+8（90 天滑動視窗）
   /api/cron/weekly-summary           每週日 20:00 UTC+8
-  /api/cron/daily-reminder           每小時 06-12 UTC+8（hourly cron）
-  /api/cron/pre-event-reminder       每分鐘（需 Vercel Pro）
   /api/cron/auto-cancel-group-class  每 5 分鐘（由 Supabase pg_cron 驅動；團班人數不足 auto cancel + 退回堂數）
   /api/cron/checkin-reminder         每分鐘（由 Supabase pg_cron 驅動，post-deploy 設定）
   /api/push/subscribe                Web Push 訂閱
@@ -392,7 +390,7 @@ Cron 排程：**Vercel Hobby plan 只支援 daily**（`0 0 * * *`），所以 au
 
 ### 排程架構
 
-`/api/cron/checkin-reminder` 由 **Supabase pg_cron**（`* * * * *`，每分鐘）透過 `pg_net` 的 `net.http_get` 呼叫，繞開 Vercel Hobby 的每日 cron 限制。Route 沿用既有 `CRON_SECRET` Bearer 驗證。6 支排程路由（`/api/cron/*`）共用 `src/lib/cron-auth.ts` 的同一套檢查；環境沒設密鑰時一律拒絕，不會放行任何呼叫。
+`/api/cron/checkin-reminder` 由 **Supabase pg_cron**（`* * * * *`，每分鐘）透過 `pg_net` 的 `net.http_get` 呼叫，繞開 Vercel Hobby 的每日 cron 限制。Route 沿用既有 `CRON_SECRET` Bearer 驗證。4 支排程路由（`/api/cron/*`）共用 `src/lib/cron-auth.ts` 的同一套檢查；環境沒設密鑰時一律拒絕，不會放行任何呼叫。
 
 pg_cron 所需的 Vault secrets：`app_base_url`（應用 base URL）、`cron_secret`（與 `CRON_SECRET` env var 同值）。
 
@@ -423,9 +421,8 @@ pg_cron 所需的 Vault secrets：`app_base_url`（應用 base URL）、`cron_se
 ### 程式入口
 
 - `src/lib/push.ts` 的 `pushToUser` 是唯一的發送入口：同一事件已發過（`user_id` + `type` + `related_id` + `scheduled_for` 相同）就不再發也不再寫；其餘情況一定寫一筆紀錄。寫紀錄失敗只記 log，不會讓呼叫端的主要動作失敗。
-- `src/lib/notification-events.ts` 是通知事件清單的唯一定義處（名稱、對象、是否「只留最新一則未讀」）。每日提醒與每週摘要只留最新一則未讀：寫入新的一則前，會把同類型的舊未讀標為已讀。
+- `src/lib/notification-events.ts` 是通知事件清單的唯一定義處（名稱、對象、是否「只留最新一則未讀」）。每週摘要只留最新一則未讀：寫入新的一則前，會把同類型的舊未讀標為已讀。
 - `src/lib/notifications.ts`：`listInbox`（清單，最多 100 筆）、`countUnread`（未讀數）。
-- 課前提醒（`/api/cron/pre-event-reminder`）的 `scheduled_for` = 開課時間減去提前分鐘數（`src/lib/pre-event-reminder.ts`），同一堂課同一個提前量只會提醒一次。
 - 學員送出購買申請時，會通知該教練團隊的所有成員（類型 `package_request`，連到 `/packages/pending`）。
 
 ---
@@ -596,7 +593,7 @@ Storage RLS（policies on `storage.objects`）：
 
 **Email 通知**:Owner 決定不做(成本/流量),memory `project_claudedesign_ui_alignment.md` 已標,不在 backlog。
 
-**Web Push**:復查確認已完整 wired(`PushOptIn` 元件 + `/api/push/subscribe` POST+DELETE + `public/sw.js` push+click handler + `notify-booking` 7 處呼叫 + 3 cron route),只剩手動驗(真 browser 訂閱 + 觸發 booking event 看 toast)。
+**Web Push**:復查確認已完整 wired(`PushOptIn` 元件 + `/api/push/subscribe` POST+DELETE + `public/sw.js` push+click handler + `notify-booking` 7 處呼叫 + 3 cron route:weekly-summary、checkin-reminder、auto-cancel-group-class),只剩手動驗(真 browser 訂閱 + 觸發 booking event 看 toast)。
 
 下一階段:無立即 backlog,進入 maintenance / 新需求 explore 階段。
 
@@ -604,7 +601,6 @@ Storage RLS（policies on `storage.objects`）：
 
 - **Production**：push 到 `master` → Vercel 自動部署到 production 域名
 - **Preview**：push 到任何 feature branch → Vercel 建 preview deploy（每個 branch 有獨立 URL）
-- **Vercel Pro 必須**：`pre-event-reminder` cron 為每分鐘頻率，需要 Pro 計畫。Hobby 計畫只支援每日 cron，請至少把這個 cron 暫時註解掉
 
 ---
 

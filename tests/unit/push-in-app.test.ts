@@ -153,8 +153,6 @@ describe('pushToUser：一律留下站內紀錄', () => {
 
   it.each([
     ['weekly_summary', 'weekly_summary_enabled'],
-    ['daily_reminder', 'daily_reminder_enabled'],
-    ['pre_event', 'pre_event_enabled'],
     ['booking_status', 'booking_status_changes_enabled'],
   ])('使用者關掉 %s → 不推播，仍寫入 skipped', async (type, flag) => {
     const { pushToUser } = await loadPush()
@@ -230,11 +228,11 @@ describe('pushToUser：一律留下站內紀錄', () => {
     expect(fake.logInserts()).toHaveLength(0)
   })
 
-  it('daily_reminder 寫入前，把同使用者、同類型的未讀標為已讀', async () => {
+  it('weekly_summary 寫入前，把同使用者、同類型的未讀標為已讀', async () => {
     const { pushToUser } = await loadPush()
     const fake = fakeSupabase({ prefs: ALL_ON, subs: [] })
 
-    await pushToUser(fake.client, dispatch({ type: 'daily_reminder', relatedId: null }))
+    await pushToUser(fake.client, dispatch({ type: 'weekly_summary', relatedId: null }))
 
     const updates = fake.logUpdates()
     expect(updates).toHaveLength(1)
@@ -242,14 +240,14 @@ describe('pushToUser：一律留下站內紀錄', () => {
     expect(updates[0]!.filters).toEqual(
       expect.arrayContaining([
         { kind: 'eq', col: 'user_id', val: 'user-1' },
-        { kind: 'eq', col: 'type', val: 'daily_reminder' },
+        { kind: 'eq', col: 'type', val: 'weekly_summary' },
         { kind: 'is', col: 'read_at', val: null },
       ]),
     )
     expect(fake.logInserts()).toHaveLength(1)
   })
 
-  it.each(['pre_event', 'booking_status'])('%s 不會把舊的未讀標為已讀', async (type) => {
+  it.each(['booking_confirmed', 'booking_status'])('%s 不會把舊的未讀標為已讀', async (type) => {
     const { pushToUser } = await loadPush()
     const fake = fakeSupabase({ prefs: ALL_ON, subs: [] })
 

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * 6 支排程路由都用最高權限連線做事，所以密鑰檢查必須排在最前面：
+ * 4 支排程路由都用最高權限連線做事，所以密鑰檢查必須排在最前面：
  *   1. 沒設 CRON_SECRET 時，帶「Bearer undefined」也要被拒絕
  *   2. 有設但帶錯時要被拒絕
  * 兩種情況都不能建立最高權限連線。
@@ -34,16 +34,8 @@ const ROUTES: Array<{ route: string; load: () => Promise<RouteModule> }> = [
     load: () => import('@/app/api/cron/checkin-reminder/route') as Promise<RouteModule>,
   },
   {
-    route: '/api/cron/daily-reminder',
-    load: () => import('@/app/api/cron/daily-reminder/route') as Promise<RouteModule>,
-  },
-  {
     route: '/api/cron/materialize-recurring',
     load: () => import('@/app/api/cron/materialize-recurring/route') as Promise<RouteModule>,
-  },
-  {
-    route: '/api/cron/pre-event-reminder',
-    load: () => import('@/app/api/cron/pre-event-reminder/route') as Promise<RouteModule>,
   },
   {
     route: '/api/cron/weekly-summary',
