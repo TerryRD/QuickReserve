@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { requirePlatformAdmin } from '@/lib/auth/get-session'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { Kicker } from '@/components/ui/kicker'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -23,6 +24,8 @@ export default async function PlatformBookingsPage({
 }: {
   searchParams: Promise<{ status?: string; tenant?: string }>
 }) {
+  // 版面的檢查在站內換頁時不會重跑，所以頁面自己要先驗身分，再用最高權限連線查資料
+  await requirePlatformAdmin()
   const { status, tenant } = await searchParams
   const admin = createSupabaseAdminClient()
 
