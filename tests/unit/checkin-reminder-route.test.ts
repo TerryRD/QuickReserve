@@ -1,0 +1,363 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fakeAdmin, fakeBuilder, type FakeBuilder } from './helpers/fake-supabase'
+
+/**
+ * 簽到提醒排程路由：
+ *   - 查重一次查完：發過的略過、沒發過的照發；查重查詢失敗時照舊處理、不漏發
+ *   - 總時限：超時就停並標明，沒做的留給下一輪
+ *   - 同一台主機上一輪還在跑就跳過
+ */
+const {
+  createSupabaseAdminClient,
+  notifyCheckinReminder,
+  notifyCheckinMissingStudent,
+  notifyCheckinMissingCoach,
+} = vi.hoisted(() => ({
+  createSupabaseAdminClient: vi.fn(),
+  notifyCheckinReminder: vi.fn(),
+  notifyCheckinMissingStudent: vi.fn(),
+  notifyCheckinMissingCoach: vi.fn(),
+}))
+
+vi.mock('@/lib/supabase/server', () => ({
+  createSupabaseAdminClient: () => createSupabaseAdminClient(),
+  createSupabaseServerClient: vi.fn(),
+}))
+vi.mock('@/lib/notify-checkin', () => ({
+  notifyCheckinReminder,
+  notifyCheckinMissingStudent,
+  notifyCheckinMissingCoach,
+}))
+
+import { GET } from '@/app/api/cron/checkin-reminder/route'
+
+const NOW = new Date('2026-12-02T10:50:00Z')
+const UPCOMING = '2026-12-02T11:00:00Z' // 10 分鐘後開課（提前 15 分鐘提醒 → 該提醒了）
+const UPCOMING_DB_FORMAT = '2026-12-02T11:00:00+00:00' // 同一個時間，資料庫回來的寫法
+const STARTED = '2026-12-02T10:40:00Z' // 10 分鐘前已開課 → 未簽到提醒
+
+function booking(id: string, customerId: string, startAt: string, slotId = `slot-${id}`) {
+  return {
+    id,
+    slot_id: slotId,
+    customer_id: customerId,
+    tenant_id: 'tenant-1',
+    status: 'confirmed',
+    checked_in_at: null,
+    customers: { display_name: `學員${id}` },
+    services: { name: '團體課' },
+    tenants: { checkin_reminder_minutes: 15 },
+    availability_slots: { start_at: startAt, tenant_members: { user_id: 'coach-1' } },
+  }
+}
+
+const logRow = (userId: string, type: string, relatedId: string, scheduledFor: string) => ({
+  user_id: userId,
+  type,
+  related_id: relatedId,
+  scheduled_for: scheduledFor,
+})
+
+type Setup = {
+  bookings: unknown
+  log?: () => FakeBuilder
+  owners?: unknown[]
+  noShow?: () => FakeBuilder
+}
+
+function setup({ bookings, log, owners = [], noShow }: Setup) {
+  const admin = fakeAdmin(
+    {
+      bookings: () => fakeBuilder(bookings),
+      notification_log: log ?? (() => fakeBuilder({ data: [], error: null })),
+      tenant_members: () => fakeBuilder({ data: owners, error: null }),
+    },
+    { mark_no_show_bookings: noShow ?? (() => fakeBuilder({ data: 0, error: null })) },
+  )
+  createSupabaseAdminClient.mockReturnValue(admin)
+  return admin
+}
+
+const req = () =>
+  new Request('http://localhost/api/cron/checkin-reminder', {
+    headers: { authorization: 'Bearer s3cret' },
+  })
+
+const logQueries = (admin: ReturnType<typeof fakeAdmin>) =>
+  admin.from.mock.calls.filter(([table]) => table === 'notification_log').length
+
+describe('簽到提醒排程路由', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+    vi.stubEnv('CRON_SECRET', 's3cret')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    createSupabaseAdminClient.mockReset()
+    for (const fn of [
+      notifyCheckinReminder,
+      notifyCheckinMissingStudent,
+      notifyCheckinMissingCoach,
+    ]) {
+      fn.mockReset()
+      fn.mockResolvedValue(undefined)
+    }
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  describe('查重一次查完', () => {
+    it('發過的略過、沒發過的照發；整輪只查一次通知紀錄', async () => {
+      const admin = setup({
+        bookings: {
+          data: [booking('b1', 'stu-1', UPCOMING), booking('b2', 'stu-2', UPCOMING)],
+          error: null,
+        },
+        log: () =>
+          fakeBuilder({
+            data: [logRow('stu-1', 'checkin_reminder', 'b1', UPCOMING_DB_FORMAT)],
+            error: null,
+          }),
+      })
+
+      const res = await GET(req())
+      const body = await res.json()
+
+      expect(res.status).toBe(200)
+      expect(logQueries(admin)).toBe(1)
+      expect(notifyCheckinReminder).toHaveBeenCalledTimes(1)
+      expect(notifyCheckinReminder).toHaveBeenCalledWith('stu-2', '團體課', UPCOMING, 'b2')
+      expect(body).toMatchObject({
+        scanned: 2,
+        reminders: 1,
+        skippedAlreadySent: 1,
+        dedupFallback: false,
+      })
+    })
+
+    it('同一筆預約但發過的是別種通知 → 這一種照發', async () => {
+      setup({
+        bookings: { data: [booking('b1', 'stu-1', UPCOMING)], error: null },
+        log: () =>
+          fakeBuilder({
+            data: [logRow('stu-1', 'checkin_missing', 'b1', UPCOMING_DB_FORMAT)],
+            error: null,
+          }),
+      })
+
+      await GET(req())
+
+      expect(notifyCheckinReminder).toHaveBeenCalledTimes(1)
+    })
+
+    it('查重查詢回錯誤 → 全部照常送出（由逐筆查重把關），不漏發', async () => {
+      setup({
+        bookings: {
+          data: [booking('b1', 'stu-1', UPCOMING), booking('b2', 'stu-2', UPCOMING)],
+          error: null,
+        },
+        log: () => fakeBuilder({ data: null, error: { message: 'timeout' } }),
+      })
+
+      const res = await GET(req())
+      const body = await res.json()
+
+      expect(res.status).toBe(200)
+      expect(notifyCheckinReminder).toHaveBeenCalledTimes(2)
+      expect(body).toMatchObject({ reminders: 2, skippedAlreadySent: 0, dedupFallback: true })
+    })
+
+    it('查重查詢丟例外 → 全部照常送出，不漏發', async () => {
+      setup({
+        bookings: { data: [booking('b1', 'stu-1', STARTED, 'slot-1')], error: null },
+        owners: [{ tenant_id: 'tenant-1', user_id: 'owner-1' }],
+        log: () =>
+          fakeBuilder(() => {
+            throw new Error('network down')
+          }),
+      })
+
+      const res = await GET(req())
+      const body = await res.json()
+
+      expect(res.status).toBe(200)
+      expect(notifyCheckinMissingStudent).toHaveBeenCalledTimes(1)
+      expect(notifyCheckinMissingCoach).toHaveBeenCalledTimes(2) // 教練＋Owner
+      expect(body).toMatchObject({ missingStudents: 1, coachAlerts: 1, dedupFallback: true })
+    })
+
+    it('開課後未簽到：教練發過、Owner 沒發過 → 只補發 Owner；學員照發', async () => {
+      setup({
+        bookings: {
+          data: [
+            booking('b1', 'stu-1', STARTED, 'slot-1'),
+            booking('b2', 'stu-2', STARTED, 'slot-1'),
+          ],
+          error: null,
+        },
+        owners: [{ tenant_id: 'tenant-1', user_id: 'owner-1' }],
+        log: () =>
+          fakeBuilder({
+            data: [
+              logRow('coach-1', 'checkin_missing', 'slot-1', STARTED),
+              logRow('stu-1', 'checkin_missing', 'b1', STARTED),
+            ],
+            error: null,
+          }),
+      })
+
+      const res = await GET(req())
+      const body = await res.json()
+
+      expect(notifyCheckinMissingStudent).toHaveBeenCalledTimes(1)
+      expect(notifyCheckinMissingStudent).toHaveBeenCalledWith('stu-2', '團體課', STARTED, 'b2')
+      expect(notifyCheckinMissingCoach).toHaveBeenCalledTimes(1)
+      expect(notifyCheckinMissingCoach).toHaveBeenCalledWith(
+        'owner-1',
+        '團體課',
+        STARTED,
+        'slot-1',
+        ['學員b1', '學員b2'],
+      )
+      expect(body).toMatchObject({ missingStudents: 1, coachAlerts: 1, skippedAlreadySent: 2 })
+    })
+
+    it('全部都發過 → 一則都不送，但仍然標未出席', async () => {
+      const admin = setup({
+        bookings: { data: [booking('b1', 'stu-1', UPCOMING)], error: null },
+        log: () =>
+          fakeBuilder({
+            data: [logRow('stu-1', 'checkin_reminder', 'b1', UPCOMING)],
+            error: null,
+          }),
+        noShow: () => fakeBuilder({ data: 3, error: null }),
+      })
+
+      const res = await GET(req())
+      const body = await res.json()
+
+      expect(notifyCheckinReminder).not.toHaveBeenCalled()
+      expect(admin.rpc).toHaveBeenCalledWith('mark_no_show_bookings')
+      expect(body).toMatchObject({ reminders: 0, noShowMarked: 3, noShowFailed: false })
+    })
+
+    it('沒有任何要提醒的預約 → 不查通知紀錄，仍然標未出席', async () => {
+      const admin = setup({ bookings: { data: [], error: null } })
+
+      const res = await GET(req())
+
+      expect(res.status).toBe(200)
+      expect(logQueries(admin)).toBe(0)
+      expect(admin.rpc).toHaveBeenCalledWith('mark_no_show_bookings')
+    })
+  })
+
+  describe('失敗時照舊處理', () => {
+    it('掃預約失敗 → 500，不送任何通知', async () => {
+      setup({ bookings: { data: null, error: { message: 'db down' } } })
+
+      const res = await GET(req())
+
+      expect(res.status).toBe(500)
+      expect(notifyCheckinReminder).not.toHaveBeenCalled()
+    })
+
+    it('標未出席失敗 → 回應標明失敗，不冒充成 0 筆', async () => {
+      setup({
+        bookings: { data: [], error: null },
+        noShow: () => fakeBuilder({ data: null, error: { message: 'boom' } }),
+      })
+
+      const body = await (await GET(req())).json()
+
+      expect(body).toMatchObject({ noShowMarked: 0, noShowFailed: true })
+    })
+  })
+
+  describe('總時限', () => {
+    it('送通知超過總時限 → 503、標明停在送通知、這一輪不標未出席', async () => {
+      const admin = setup({ bookings: { data: [booking('b1', 'stu-1', UPCOMING)], error: null } })
+      notifyCheckinReminder.mockReturnValue(new Promise<void>(() => {})) // 卡住不回來
+
+      const pending = GET(req())
+      await vi.advanceTimersByTimeAsync(25_000)
+      const res = await pending
+      const body = await res.json()
+
+      expect(res.status).toBe(503)
+      expect(body).toMatchObject({ timedOut: true, stage: 'notify', noShowSkipped: true })
+      expect(admin.rpc).not.toHaveBeenCalled()
+    })
+
+    it('掃預約就超過總時限 → 503、標明停在掃描', async () => {
+      setup({
+        bookings: () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ data: null, error: { message: 'AbortError' } }), 25_000),
+          ),
+      })
+
+      const pending = GET(req())
+      await vi.advanceTimersByTimeAsync(25_000)
+      const res = await pending
+      const body = await res.json()
+
+      expect(res.status).toBe(503)
+      expect(body).toMatchObject({ timedOut: true, stage: 'scan' })
+      expect(notifyCheckinReminder).not.toHaveBeenCalled()
+    })
+
+    it('每句查詢都帶了中止訊號', async () => {
+      const bookingsBuilder = fakeBuilder({ data: [], error: null })
+      const noShowBuilder = fakeBuilder({ data: 0, error: null })
+      createSupabaseAdminClient.mockReturnValue(
+        fakeAdmin(
+          { bookings: () => bookingsBuilder },
+          { mark_no_show_bookings: () => noShowBuilder },
+        ),
+      )
+
+      await GET(req())
+
+      expect(bookingsBuilder.abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal))
+      expect(noShowBuilder.abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal))
+    })
+  })
+
+  describe('上一輪沒跑完就跳過', () => {
+    it('同一台主機上一輪還在跑 → 這一輪直接跳過，不連資料庫；上一輪結束後恢復正常', async () => {
+      setup({ bookings: { data: [booking('b1', 'stu-1', UPCOMING)], error: null } })
+      notifyCheckinReminder.mockReturnValue(new Promise<void>(() => {}))
+
+      const first = GET(req())
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(createSupabaseAdminClient).toHaveBeenCalledTimes(1)
+
+      const second = await GET(req())
+      expect(await second.json()).toEqual({ skipped: true, reason: 'previous_run_in_progress' })
+      expect(createSupabaseAdminClient).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(25_000)
+      expect((await first).status).toBe(503)
+
+      notifyCheckinReminder.mockResolvedValue(undefined)
+      const third = await GET(req())
+      expect(third.status).toBe(200)
+      expect(createSupabaseAdminClient).toHaveBeenCalledTimes(2)
+    })
+
+    it('上一輪出錯結束 → 記號有清掉，下一輪照常跑', async () => {
+      createSupabaseAdminClient.mockImplementationOnce(() => {
+        throw new Error('boom')
+      })
+      await expect(GET(req())).rejects.toThrow('boom')
+
+      setup({ bookings: { data: [], error: null } })
+      expect((await GET(req())).status).toBe(200)
+    })
+  })
+})

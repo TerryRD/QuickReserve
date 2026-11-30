@@ -18,7 +18,7 @@
 | 資料庫 | Supabase PostgreSQL（RLS、GIST EXCLUDE、RPC） |
 | 認證 | Supabase Auth |
 | 通知 | Web Push（VAPID）+ Service Worker |
-| 排程 | Vercel Cron（4 個 job） |
+| 排程 | Vercel Cron（2 個，見 `vercel.json`）＋ Supabase pg_cron（3 個，見「排程架構」） |
 | 部署 | Vercel（Production + Preview per branch） |
 | 測試 | Vitest（unit + integration with live Supabase） |
 
@@ -86,8 +86,8 @@ API
   /api/cron/weekly-summary           每週日 20:00 UTC+8
   /api/cron/daily-reminder           每小時 06-12 UTC+8（hourly cron）
   /api/cron/pre-event-reminder       每分鐘（需 Vercel Pro）
-  /api/cron/auto-cancel-group-class  每 5 分鐘（由 Supabase pg_cron 驅動；團班人數不足 auto cancel + 退回堂數）
-  /api/cron/checkin-reminder         每分鐘（由 Supabase pg_cron 驅動，post-deploy 設定）
+  /api/cron/auto-cancel-group-class  每 5 分鐘（由 Supabase pg_cron 驅動；團班人數不足 auto cancel + 退回堂數；沒有要處理的時段時不呼叫）
+  /api/cron/checkin-reminder         每分鐘（由 Supabase pg_cron 驅動；沒有要處理的預約時不呼叫）
   /api/push/subscribe                Web Push 訂閱
 ```
 
@@ -343,7 +343,7 @@ Booking row state(`bookings.status` pending / confirmed / cancelled / completed)
 - 預約確認頁 `/book/[slotId]` 的判斷順序：登入學員在這個時段已有未取消的預約 → 顯示「你已預約這個時段」；狀態不是 `available`／`pending`，或已佔名額 ≥ 名額上限 → 「時段已不可預約」；讀不到名額資料 → 「目前無法取得時段資料」並擋下。
 - Migration：`20261126110000_group_slot_visibility_functions.sql`（函式，須先於程式上線）、`20261126110100_group_slot_visibility_policy.sql`（讀取規則）。
 
-Cron 排程：**Vercel Hobby plan 只支援 daily**（`0 0 * * *`），所以 auto-cancel 最多 24h 延遲。若需更短粒度（例如 hourly 對 `cancel_deadline_hours = 1` 才即時）必須升級 Pro 後改 `0 * * * *`。
+Cron 排程：auto-cancel 由 **Supabase pg_cron 每 5 分鐘**觸發（`20261125100000_booking_guard_fixes.sql`），過了取消期限後最多 5 分鐘內處理，不受 Vercel Hobby plan「只支援 daily」的限制。數不出人數（查詢失敗或逾時）時那一輪不取消，下一輪再判斷。
 
 ## 取消原因、預約明細與歷程（預約流程 v2 P1）
 
@@ -396,7 +396,23 @@ Cron 排程：**Vercel Hobby plan 只支援 daily**（`0 0 * * *`），所以 au
 
 pg_cron 所需的 Vault secrets：`app_base_url`（應用 base URL）、`cron_secret`（與 `CRON_SECRET` env var 同值）。
 
-> **Post-deploy 步驟（尚未完成）：** pg_cron 排程尚未設定。需在部署後執行專屬 migration（`supabase/migrations/20260614000000_schedule_checkin_cron.sql`），在 Vault 寫入兩個 secret 並建立 `cron.schedule`。Tasks 1–8 已實作；Task 9（pg_cron migration）待部署後設定。
+資料庫內的排程共 3 個（正式站皆已設定）：
+
+| 排程 | 頻率 | 做什麼 | Migration |
+|------|------|--------|-----------|
+| `checkin-reminder` | 每分鐘 | `public.checkin_reminder_due()` 回 true 才呼叫 `/api/cron/checkin-reminder` | `20260613100200_checkin_reminder_cron.sql`、`20261130160000_cron_gate_and_cleanup.sql` |
+| `auto-cancel-group-class` | 每 5 分鐘 | `public.group_auto_cancel_due()` 回 true 才呼叫 `/api/cron/auto-cancel-group-class` | `20261125100000_booking_guard_fixes.sql`、`20261130160000_cron_gate_and_cleanup.sql` |
+| `cleanup-cron-history` | 每天 11:17（UTC+8） | 刪除 `cron.job_run_details` 超過 7 天的紀錄（這張表不清會無限長大） | `20261130160000_cron_gate_and_cleanup.sql` |
+
+**沒有要處理的就不打網站：** 兩個 `*_due()` 函式是「路由這一輪有沒有事要做」的摘要，條件刻意比路由寬（多抓 5 分鐘），函式內部出錯一律回 true（照舊呼叫）。
+- `checkin_reminder_due()`：有「已確認、未簽到、開課時間 ≤ 現在＋3 小時 5 分、下課時間 ≥ 現在－30 天 5 分」的預約（涵蓋課前提醒、開課後未簽到提醒、課後標未出席）。
+- `group_auto_cancel_due()`：有「未取消、團體課、48 小時內開課、已過取消期限」的時段；人數是否不足仍由路由判斷。
+- **這兩支路由多處理一種情況時（放寬時間窗、多一種掃描），對應的函式要一起改，否則那種情況不會被呼叫到。**
+
+**路由的保護（`checkin-reminder`、`auto-cancel-group-class`）：**
+- 總時限：`checkin-reminder` 25 秒（`maxDuration` 30 秒）、`auto-cancel-group-class` 50 秒（`maxDuration` 60 秒），都比排程間隔短；每句查詢帶剩餘時間的中止訊號（`src/lib/cron-budget.ts`）。超時回 503 並標明停在哪一階段，沒做完的下一輪補（提醒有查重、標未出席往回掃 30 天、自動取消下一輪重新判斷）。例外：取消團體課的函式呼叫與取消後的通知不套時限，確保被取消的學員一定收到通知。
+- 上一輪沒跑完就跳過：同一台主機上一輪還在跑時直接回 `{ skipped: true }`。跨主機沒有鎖定（不另建資料表），靠總時限比排程間隔短來保證不會越疊越多。
+- 簽到提醒的查重：每一輪用一句查詢把相關的 `notification_log` 撈完，在記憶體比對後略過已發過的（`src/lib/checkin-reminder-dedup.ts`）；`pushToUser` 自己的逐筆查重保留當第二層。那一句查詢失敗時當成「都沒發過」照常送出，由逐筆查重把關，不會漏發。
 
 ---
 
@@ -663,6 +679,7 @@ UUID 可以在 Supabase Dashboard → Authentication → Users 找到。
 - `slot_taken_count(slot_id)` — 回傳時段已佔名額（只有數字）;anon 與登入者皆可呼叫,預約確認頁用它判斷是否額滿
 - `public_bookable_slots(tenant_id, service_id, from, to)` — 公開頁查詢用,回傳還能預約的時段與已佔名額,不含任何學員資料;anon 與登入者皆可呼叫
 - `mark_no_show_bookings()` — service_role only(P1 新增),把課程已結束仍未簽到的已確認預約標為 `no_show` 並寫入 `activity_log`;只標記、不動堂數。取代排程直接改 `bookings` 的做法
+- `checkin_reminder_due()`、`group_auto_cancel_due()` — 只給資料庫內排程用（anon、登入者不可呼叫），回答「這一輪有沒有東西要處理」;見「排程架構」
 - `book_slot_atomic(slot_id, customer_id, notes)` — **legacy**,已從 `authenticated` revoke(`20260529100100`);data layer 受 `bookings.purchase_id NOT NULL` 卡死,實際 dead code,留定義但無 callers
 
 ---
