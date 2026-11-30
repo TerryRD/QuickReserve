@@ -1,7 +1,9 @@
 name: E2E (Production)
 
-# 先改成手動觸發，確認穩定後再評估是否恢復 push master 自動跑
+# Vercel 正式部署成功後自動跑一輪（Vercel 的 GitHub 整合會發 deployment_status 事件）；
+# 也可手動觸發。預覽部署與失敗的部署不會跑（由下方 job 的 if 條件擋掉）。
 on:
+  deployment_status:
   workflow_dispatch:
     inputs:
       base_url:
@@ -9,13 +11,28 @@ on:
         required: false
         default: 'https://quick-reserve-mu.vercel.app'
 
-# 同時只跑一輪：新觸發的會排隊，不取消正在跑的
+# 同時只跑一輪：新觸發的會排隊，不取消正在跑的。
+# 只有會真的跑的（手動觸發、正式部署成功）才進 e2e-production 這一組；
+# 會被 job 條件略過的事件（預覽部署、失敗的部署）各用獨立的組名。
+# 原因：GitHub 的同組排隊規則是「新排進來的會把同組裡還在等待的那一輪取消掉」，
+# 如果被略過的事件也進同一組，會把正在排隊等待的正式那一輪擠掉。
 concurrency:
-  group: e2e-production
+  group: >-
+    ${{ (github.event_name == 'workflow_dispatch' ||
+    (github.event.deployment_status.state == 'success' &&
+    github.event.deployment.environment == 'Production'))
+    && 'e2e-production' || format('e2e-skipped-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   e2e:
+    # 手動觸發一律跑；部署事件只在「部署成功」且「環境是正式站（Production）」時跑。
+    # 預覽部署（Preview）不跑：白名單測的是正式站網址，跑預覽部署沒有意義。
+    # 失敗的部署不跑：部署沒成功，正式站仍是舊版，測了也不代表這次部署。
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+      github.event.deployment.environment == 'Production')
     # Playwright 1.60 不支援 ubuntu 26.04（ubuntu-latest 已指向 26.04）；
     # 升級 Playwright 到支援的版本後才可改回 ubuntu-latest
     runs-on: ubuntu-24.04
