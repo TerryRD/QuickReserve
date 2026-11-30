@@ -1,15 +1,13 @@
 import Link from 'next/link'
-import { format } from 'date-fns'
+import { requirePlatformAdmin } from '@/lib/auth/get-session'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { Kicker } from '@/components/ui/kicker'
 import { EmptyState } from '@/components/ui/empty-state'
 import { StatusBadge, type StatusType } from '@/components/ui/badge'
 import { ClipboardList } from 'lucide-react'
 import { BOOKING_STATUS_LABEL } from '@/lib/booking-terms'
+import { formatTaipeiShortMonthDayTime } from '@/lib/taipei-time'
 import TenantFilter from './tenant-filter'
-
-const TZ_OFFSET_HOURS = 8
-const toLocal = (iso: string) => new Date(new Date(iso).getTime() + TZ_OFFSET_HOURS * 3600 * 1000)
 
 const STATUS_TYPES: ReadonlyArray<StatusType> = [
   'pending',
@@ -26,6 +24,8 @@ export default async function PlatformBookingsPage({
 }: {
   searchParams: Promise<{ status?: string; tenant?: string }>
 }) {
+  // 版面的檢查在站內換頁時不會重跑，所以頁面自己要先驗身分，再用最高權限連線查資料
+  await requirePlatformAdmin()
   const { status, tenant } = await searchParams
   const admin = createSupabaseAdminClient()
 
@@ -129,13 +129,13 @@ export default async function PlatformBookingsPage({
                     <td className="p-3.5 font-cjk">{c?.display_name ?? '匿名'}</td>
                     <td className="p-3.5 font-cjk text-xs">{sv?.name}</td>
                     <td className="p-3.5 font-mono text-xs tabular-nums">
-                      {sl ? format(toLocal(sl.start_at), 'M/d HH:mm') : ''}
+                      {sl ? formatTaipeiShortMonthDayTime(sl.start_at) : ''}
                     </td>
                     <td className="p-3.5">
                       <StatusBadge status={asStatus(b.status)} />
                     </td>
                     <td className="p-3.5 font-mono text-xs tabular-nums text-muted-foreground">
-                      {format(new Date(b.created_at), 'M/d HH:mm')}
+                      {formatTaipeiShortMonthDayTime(b.created_at)}
                     </td>
                   </tr>
                 )

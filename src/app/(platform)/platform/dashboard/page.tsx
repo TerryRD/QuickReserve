@@ -1,9 +1,12 @@
 import { Building2, ClipboardList, Bell, Users, UserCheck, Clock } from 'lucide-react'
+import { requirePlatformAdmin } from '@/lib/auth/get-session'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { Kicker } from '@/components/ui/kicker'
 import { KpiCard } from '@/components/ui/kpi-card'
 
 export default async function PlatformDashboard() {
+  // 版面的檢查在站內換頁時不會重跑，所以頁面自己要先驗身分，再用最高權限連線查資料
+  await requirePlatformAdmin()
   const admin = createSupabaseAdminClient()
 
   const [
