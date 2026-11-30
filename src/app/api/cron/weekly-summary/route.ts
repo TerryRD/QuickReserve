@@ -1,16 +1,15 @@
 import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { pushToUser } from '@/lib/push'
+import { rejectUnauthorizedCron } from '@/lib/cron-auth'
 
 /**
  * Vercel Cron: Sunday 20:00 UTC+8 (Sunday 12:00 UTC)
  * Sends next-week preview to anyone with bookings or upcoming slots.
  */
 export async function GET(request: Request) {
-  const auth = request.headers.get('authorization')
-  if (auth !== `Bearer ${process.env.CRON_SECRET}`) {
-    return new NextResponse('Unauthorized', { status: 401 })
-  }
+  const unauthorized = rejectUnauthorizedCron(request)
+  if (unauthorized) return unauthorized
   const admin = createSupabaseAdminClient()
 
   // Compute next week window (Mon 00:00 UTC+8 .. next Mon)

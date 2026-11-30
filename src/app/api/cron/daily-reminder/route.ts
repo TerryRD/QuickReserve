@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { pushToUser } from '@/lib/push'
+import { rejectUnauthorizedCron } from '@/lib/cron-auth'
 
 /**
  * Vercel Cron: every hour from 06:00-12:00 UTC+8 (22:00-04:00 UTC).
@@ -8,10 +9,8 @@ import { pushToUser } from '@/lib/push'
  * AND have bookings/slots today.
  */
 export async function GET(request: Request) {
-  const auth = request.headers.get('authorization')
-  if (auth !== `Bearer ${process.env.CRON_SECRET}`) {
-    return new NextResponse('Unauthorized', { status: 401 })
-  }
+  const unauthorized = rejectUnauthorizedCron(request)
+  if (unauthorized) return unauthorized
   const admin = createSupabaseAdminClient()
 
   // Current hour in Asia/Taipei
