@@ -1,7 +1,12 @@
 -- ============================================================================
 -- 預約流程改版 v2 / P2 — Migration 3：請假申請的資料庫函式
 -- 【草稿，尚未執行；需 terry 同意後由 terry 執行】可重複執行。
--- 前置：20261127100000（leave_requests）、20261127100100（reschedule_booking_core、refund_class 等）。
+-- 前置：20261127100000（leave_requests）、20261127100100（reschedule_booking_core、refund_class、
+--       void_pending_substitution 等）。
+--
+-- 2026-11-30 併入（terry 同意只審一次）：替之後的「代課」功能預留呼叫點——
+--   submit_leave_request、resolve_leave_request（同意退回）各加一行呼叫 void_pending_substitution。
+--   那支函式在第 2 階段是空殼、什麼都不做，所以這兩支的行為完全不變。說明見 20261127100100。
 --
 -- 白話說明（設計文件 §3.7、§7.2）：
 --   1. submit_leave_request   學員送出請假申請。
@@ -138,6 +143,9 @@ begin
     v_booking.tenant_id, p_booking_id, v_booking.customer_id, v_reason, p_requested_slot_id
   )
   returning * into v_request;
+
+  -- 代課的預留呼叫點（第 2 階段是空殼，什麼都不做；見 20261127100100 的 void_pending_substitution）
+  perform public.void_pending_substitution(v_slot_id, p_booking_id, 'leave_requested');
 
   perform public.log_activity(
     v_booking.tenant_id, 'leave_request', v_request.id, p_booking_id, v_booking.customer_id,
@@ -315,6 +323,8 @@ begin
            leave_source = 'request'
      where id = v_booking.id;
 
+    -- 代課的預留呼叫點（第 2 階段是空殼，什麼都不做）。同意改期那條路由 reschedule_booking_core 負責。
+    perform public.void_pending_substitution(v_booking.slot_id, v_booking.id, 'booking_cancelled');
     perform public.refresh_slot_status(v_booking.slot_id);
 
     perform public.log_activity(
