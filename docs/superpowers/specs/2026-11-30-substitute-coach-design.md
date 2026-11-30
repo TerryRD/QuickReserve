@@ -364,18 +364,27 @@ terry 的決定：B 同意後就先佔住 B 的時段；學員不同意時要把
 
 ### 10.1 要動到的共用函式（B2.5，需 terry 同意）
 
-`void_pending_substitution` 要在下列第 2 階段函式裡各加一行呼叫（跟現有的 `void_pending_leave` 放在一起）。這些函式目前都還是草稿（`docs/superpowers/plans/sql-drafts/20261127100100_…`、`…100200_…`），尚未執行：
+`void_pending_substitution` 要在下列第 2 階段函式裡各有一行呼叫（跟現有的 `void_pending_leave` 放在一起）。
 
-| 函式 | 加在哪裡 | 對應的失效情形 |
-|---|---|---|
-| `cancel_booking` | 預約改為已取消之後 | F5 |
-| `late_cancel_booking` | 同上 | F5 |
-| `reschedule_booking_core` | 舊預約改為已取消之後 | F6 |
-| `resolve_leave_request`（同意退回） | 預約取消之後 | F5 |
-| `close_slot` | 時段關閉之後 | F7 |
-| `auto_cancel_group_slot` | 時段關閉之後 | F7 |
-| `checkin_booking` | 簽到成功之後 | F9 |
-| `submit_leave_request` | 申請建立之後 | F8 |
+**〔2026-11-30，terry 同意〕這 8 行已併入第 2 階段的 SQL 草稿**（`docs/superpowers/plans/sql-drafts/20261127100100_…`、`…100200_…`，仍是草稿、尚未執行），讓這 8 支只審一次。做法：
+
+- 第 2 階段草稿先建立一支**空殼**的 `void_pending_substitution(p_slot_id uuid, p_booking_id uuid, p_cause text) returns void`：什麼都不做、不碰任何資料表。第 2 階段先上線時代課的資料表還不存在，所以空殼不能參照它；第 2 階段的行為與沒有這一行完全相同。
+- 空殼寫成「不存在才建立」，重跑第 2 階段的檔不會把真的內容蓋回空殼。
+- **代課上線時**：代課的函式檔用 `create or replace` 把同名、同簽章的函式換成真的內容（§7 的失效與 §5.8 的釋放保留），**不必再改下面 8 支**。上線後的驗證要加一條：確認這支函式的內容已經不是空殼。
+- 簽章不可改；要改就得回頭改這 8 支。
+
+| 函式 | 加在哪裡 | 傳入（時段、預約、原因代碼） | 對應的失效情形 |
+|---|---|---|---|
+| `cancel_booking` | 預約改為已取消之後 | 預約的時段、這筆預約、`booking_cancelled` | F5 |
+| `late_cancel_booking` | 同上 | 同上 | F5 |
+| `reschedule_booking_core` | 舊預約的請假申請失效之後 | 舊預約的時段、舊預約、`booking_rescheduled` | F6 |
+| `resolve_leave_request`（同意退回） | 預約取消之後 | 預約的時段、這筆預約、`booking_cancelled` | F5 |
+| `close_slot` | 時段關閉之後（整個時段一次） | 這個時段、空值、`slot_closed` | F7 |
+| `auto_cancel_group_slot` | 時段關閉之後（整個時段一次） | 這個時段、空值、`slot_closed` | F7 |
+| `checkin_booking` | 簽到成功之後 | 預約的時段、這筆預約、`checked_in` | F9 |
+| `submit_leave_request` | 申請建立之後 | 預約的時段、這筆預約、`leave_requested` | F8 |
+
+「一對一才失效、團體課要看時段還有沒有其他有效預約」這類判斷（§7 的 F5、F6、F8）寫在 `void_pending_substitution` 的真實內容裡，不寫在呼叫點——呼叫點一律呼叫，由它依申請是一對一還是團體課決定要不要失效。`resolve_leave_request` 的同意改期會經過 `reschedule_booking_core`，不另外加。
 
 另外兩處畫面共用碼會動到：`src/lib/notification-events.ts`（加一種通知類別「代課」）、`src/lib/booking-terms.ts` 與 `src/components/bookings/booking-timeline.tsx`（新歷程事件的白話描述）。使用處：學員端與教練端的通知清單、推播偏好表單、兩端的預約明細頁歷程。
 
@@ -385,7 +394,7 @@ terry 的決定：B 同意後就先佔住 B 的時段；學員不同意時要把
 |---|---|---|
 | `src/app/(tenant)/calendar/page.tsx`、`week-grid.tsx`、`month-view.tsx`、`list-view.tsx`、`slot-popover.tsx` | 行事曆顯示時段、狀態對照表 | 顯示成「代課保留」（新樣式與說明），不提供刪除。注意：`slot-popover.tsx` 遇到不認得的狀態會當成「可預約」顯示，一定要補上。另外：現有畫面對自己的「已取消」時段會顯示「刪除時段」；被代課保留收起的那一格，保留期間不顯示這顆，並多一句說明（§5.8） |
 | `src/app/(tenant)/dashboard/dashboard-content.tsx`、`src/app/(platform)/platform/tenants/[tenantId]/page.tsx` | 數時段數量 | 不計入 |
-| `src/app/api/cron/daily-reminder/route.ts`、`weekly-summary/route.ts` | 找出當天／當週有時段的教練來提醒 | 不計入 |
+| `src/app/api/cron/weekly-summary/route.ts`（`daily-reminder` 已於 2026-11-30 的 #45 移除） | 找出當週有時段的教練來提醒 | 不計入 |
 | `src/app/api/cron/auto-cancel-group-class/route.ts` | 找人數不足的團班時段 | 不受影響（保留只發生在一對一），仍明確排除 |
 | `src/app/api/cron/materialize-recurring/route.ts` | 產生每週固定課的時段，遇到重疊就略過 | 不用改：保留時段會讓重疊的新時段自動被略過 |
 | `src/app/(tenant)/calendar/rules/actions.ts`、`rules/page.tsx` | 依規則刪除／統計未來的空時段 | 不受影響（保留時段不掛規則） |
@@ -697,6 +706,12 @@ SQL 草稿：`docs/superpowers/plans/sql-drafts/20261130100000_substitute_coach_
 | 6 | `platform_settings` | 〔11/30 決議 8，terry 已同意〕新增一筆設定 `substitution_max_customer_asks`，初始值 2 | 同一堂課最多問學員幾次，不能寫死（B4.2） |
 
 **SQL 草稿已同步到 #1～#6**（2026-11-30 更新）。草稿裡時段狀態限制的名稱 `availability_slots_status_check` 是依建表語法推定的（當初沒有自己取名），執行前要先用草稿開頭附的查詢確認實際名稱。
+
+**〔2026-11-30〕第 2 階段 8 支函式要加的那一行，已併入第 2 階段的 SQL 草稿**（terry 同意，只審一次；做法見 §10.1）。因此：
+
+- 代課的資料表草稿（上面 #1～#6）**不含**那 8 行，也不需要排進第 2 階段的執行順序；它仍排在第 2 階段上線之後。
+- 代課的**函式檔**（實作計畫才寫）要用 `create or replace` 把第 2 階段建立的空殼 `void_pending_substitution` 換成真的內容；不再去改那 8 支。
+- 這不是資料表異動：第 2 階段只多一支不碰任何資料表的空殼函式。
 
 **確定不需要動的**：`bookings`（不加欄位、不加取消類別）、`activity_log`（對象種類沿用 `slot` 與 `booking`）、`class_ledger`、`notification_log`、`leave_requests`、`tenant_members`、`services`。
 

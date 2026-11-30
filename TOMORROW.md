@@ -110,9 +110,9 @@
 
 ## 重要原則(給 Claude 看的)
 
-- 直接在 `master` 上工作(專案慣例)
+- ~~直接在 `master` 上工作(專案慣例)~~ → 2026-11-30 起改為「功能分支 → `dev` → `master`」,不直接推 `master`(見 README「部署與分支流程」)
 - HEREDOC commit message + `Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>`
 - Subagent-Driven flow:implementer (sonnet) → spec reviewer (sonnet) → code quality reviewer (sonnet),小任務可 inline 直接做
-- 完成後 push origin master 並等 Vercel READY 才算結束
+- ~~完成後 push origin master 並等 Vercel READY 才算結束~~ → 完成後開 PR 到 `dev`、CI 全過;只有 `dev` → `master` 的上線 PR 合併後才會部署
 - 文件更新 follow `memory/feedback_docs_after_impl.md`(完成 batch 後主動更新 README/ux-audit/spec)
 - 不要 batch by batch 驗,整批做完才一次驗(memory `project_claudedesign_ui_alignment.md` 已標)

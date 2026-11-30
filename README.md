@@ -18,8 +18,8 @@
 | 資料庫 | Supabase PostgreSQL（RLS、GIST EXCLUDE、RPC） |
 | 認證 | Supabase Auth |
 | 通知 | Web Push（VAPID）+ Service Worker |
-| 排程 | Vercel Cron 2 支（materialize-recurring、weekly-summary）＋ Supabase pg_cron 2 支（checkin-reminder、auto-cancel-group-class） |
-| 部署 | Vercel（Production + Preview per branch） |
+| 排程 | Vercel Cron 2 支（materialize-recurring、weekly-summary）＋ Supabase pg_cron 3 支（checkin-reminder、auto-cancel-group-class、cleanup-cron-history；見「排程架構」） |
+| 部署 | Vercel（只部署 `master` 的 Production，沒有預覽站；分支流程見「部署與分支流程」） |
 | 測試 | Vitest（unit + integration with live Supabase） |
 
 ---
@@ -84,8 +84,8 @@
 API
   /api/cron/materialize-recurring    每日 00:30 UTC+8（90 天滑動視窗）
   /api/cron/weekly-summary           每週日 20:00 UTC+8
-  /api/cron/auto-cancel-group-class  每 5 分鐘（由 Supabase pg_cron 驅動；團班人數不足 auto cancel + 退回堂數）
-  /api/cron/checkin-reminder         每分鐘（由 Supabase pg_cron 驅動，post-deploy 設定）
+  /api/cron/auto-cancel-group-class  每 5 分鐘（由 Supabase pg_cron 驅動；團班人數不足 auto cancel + 退回堂數；沒有要處理的時段時不呼叫）
+  /api/cron/checkin-reminder         每分鐘（由 Supabase pg_cron 驅動；沒有要處理的預約時不呼叫）
   /api/push/subscribe                Web Push 訂閱
 ```
 
@@ -341,7 +341,7 @@ Booking row state(`bookings.status` pending / confirmed / cancelled / completed)
 - 預約確認頁 `/book/[slotId]` 的判斷順序：登入學員在這個時段已有未取消的預約 → 顯示「你已預約這個時段」；狀態不是 `available`／`pending`，或已佔名額 ≥ 名額上限 → 「時段已不可預約」；讀不到名額資料 → 「目前無法取得時段資料」並擋下。
 - Migration：`20261126110000_group_slot_visibility_functions.sql`（函式，須先於程式上線）、`20261126110100_group_slot_visibility_policy.sql`（讀取規則）。
 
-Cron 排程：**Vercel Hobby plan 只支援 daily**（`0 0 * * *`），所以 auto-cancel 最多 24h 延遲。若需更短粒度（例如 hourly 對 `cancel_deadline_hours = 1` 才即時）必須升級 Pro 後改 `0 * * * *`。
+Cron 排程：auto-cancel 由 **Supabase pg_cron 每 5 分鐘**觸發（`20261125100000_booking_guard_fixes.sql`），過了取消期限後最多 5 分鐘內處理，不受 Vercel Hobby plan「只支援 daily」的限制。數不出人數（查詢失敗或逾時）時那一輪不取消，下一輪再判斷。
 
 ## 取消原因、預約明細與歷程（預約流程 v2 P1）
 
@@ -394,7 +394,23 @@ Cron 排程：**Vercel Hobby plan 只支援 daily**（`0 0 * * *`），所以 au
 
 pg_cron 所需的 Vault secrets：`app_base_url`（應用 base URL）、`cron_secret`（與 `CRON_SECRET` env var 同值）。
 
-> **Post-deploy 步驟（尚未完成）：** pg_cron 排程尚未設定。需在部署後執行專屬 migration（`supabase/migrations/20260614000000_schedule_checkin_cron.sql`），在 Vault 寫入兩個 secret 並建立 `cron.schedule`。Tasks 1–8 已實作；Task 9（pg_cron migration）待部署後設定。
+資料庫內的排程共 3 個（正式站皆已設定）：
+
+| 排程 | 頻率 | 做什麼 | Migration |
+|------|------|--------|-----------|
+| `checkin-reminder` | 每分鐘 | `public.checkin_reminder_due()` 回 true 才呼叫 `/api/cron/checkin-reminder` | `20260613100200_checkin_reminder_cron.sql`、`20261130160000_cron_gate_and_cleanup.sql` |
+| `auto-cancel-group-class` | 每 5 分鐘 | `public.group_auto_cancel_due()` 回 true 才呼叫 `/api/cron/auto-cancel-group-class` | `20261125100000_booking_guard_fixes.sql`、`20261130160000_cron_gate_and_cleanup.sql` |
+| `cleanup-cron-history` | 每天 11:17（UTC+8） | 刪除 `cron.job_run_details` 超過 7 天的紀錄（這張表不清會無限長大） | `20261130160000_cron_gate_and_cleanup.sql` |
+
+**沒有要處理的就不打網站：** 兩個 `*_due()` 函式是「路由這一輪有沒有事要做」的摘要，條件刻意比路由寬（多抓 5 分鐘），函式內部出錯一律回 true（照舊呼叫）。
+- `checkin_reminder_due()`：有「已確認、未簽到、開課時間 ≤ 現在＋3 小時 5 分、下課時間 ≥ 現在－30 天 5 分」的預約（涵蓋課前提醒、開課後未簽到提醒、課後標未出席）。
+- `group_auto_cancel_due()`：有「未取消、團體課、48 小時內開課、已過取消期限」的時段；人數是否不足仍由路由判斷。
+- **這兩支路由多處理一種情況時（放寬時間窗、多一種掃描），對應的函式要一起改，否則那種情況不會被呼叫到。**
+
+**路由的保護（`checkin-reminder`、`auto-cancel-group-class`）：**
+- 總時限：`checkin-reminder` 25 秒（`maxDuration` 30 秒）、`auto-cancel-group-class` 50 秒（`maxDuration` 60 秒），都比排程間隔短；每句查詢帶剩餘時間的中止訊號（`src/lib/cron-budget.ts`）。超時回 503 並標明停在哪一階段，沒做完的下一輪補（提醒有查重、標未出席往回掃 30 天、自動取消下一輪重新判斷）。例外：取消團體課的函式呼叫與取消後的通知不套時限，確保被取消的學員一定收到通知。
+- 上一輪沒跑完就跳過：同一台主機上一輪還在跑時直接回 `{ skipped: true }`。跨主機沒有鎖定（不另建資料表），靠總時限比排程間隔短來保證不會越疊越多。
+- 簽到提醒的查重：每一輪用一句查詢把相關的 `notification_log` 撈完，在記憶體比對後略過已發過的（`src/lib/checkin-reminder-dedup.ts`）；`pushToUser` 自己的逐筆查重保留當第二層。那一句查詢失敗時當成「都沒發過」照常送出，由逐筆查重把關，不會漏發。
 
 ---
 
@@ -597,10 +613,30 @@ Storage RLS（policies on `storage.objects`）：
 
 下一階段:無立即 backlog,進入 maintenance / 新需求 explore 階段。
 
-## 部署
+## 部署與分支流程
 
-- **Production**：push 到 `master` → Vercel 自動部署到 production 域名
-- **Preview**：push 到任何 feature branch → Vercel 建 preview deploy（每個 branch 有獨立 URL）
+**功能分支 → `dev` → `master`**（2026-11-30 起）。平常的變更都先合進 `dev`，累積得差不多再由 `dev` 發一張 PR 到 `master` 上線，不再每合一張 PR 就部署一次正式站。
+
+| 步驟 | 做什麼 | 會部署嗎 |
+|------|--------|----------|
+| 1 | 從 `dev` 開功能分支，PR 的目標分支（base）選 `dev` | 不會 |
+| 2 | PR 的 CI 全過後合進 `dev` | 不會 |
+| 3 | 要上線時，由 `dev` 發 PR 到 `master` | 不會 |
+| 4 | 那張 PR 合進 `master` | **會**：Vercel 部署正式站；部署成功後自動跑一輪 E2E（`.github/workflows/e2e.yml`） |
+
+- **只有 `master` 會部署**。`vercel.json` 的 `git.deploymentEnabled` 把其他分支與 PR 的部署全部關掉，**沒有預覽站（Preview）**。這個設定跟著分支走：從 `master` 或 `dev` 分出來的分支都會帶著。
+- **PR 的檢查只剩 CI**（`.github/workflows/ci.yml`：lint、格式、型別、單元測試、build）。以前 PR 上的「Vercel」建置檢查沒有了，所以 CI 的 build 步驟是唯一的建置檢查。對 `dev` 與對 `master` 的 PR 都會跑 CI。
+- **要在合併前看畫面**：沒有預覽站，請在本機跑（`npm run dev`）。
+- **Dependabot** 的 PR 目標分支是 `dev`。
+- 緊急修正也走同一條路（功能分支 → `dev` → `master`）；`master` 不直接推。
+
+### 資料庫沒有分 `dev` 與正式
+
+`dev` 分支**沒有自己的資料庫**，全專案共用同一個正式資料庫。所以：
+
+- `supabase/migrations/` 裡的 SQL **合進 `dev` 時不執行**，只在上線（`dev` → `master`）時由 terry 執行。
+- 每個 migration 都要**新舊程式相容**：SQL 先執行、程式還是舊版時不能壞；程式先上線、SQL 還沒執行時也不能壞。做不到時，PR 說明要寫清楚上線順序。
+- 一次上線可能累積好幾個 migration，`dev` → `master` 的 PR 說明要列出這次要執行哪些檔、順序如何。
 
 ---
 
@@ -659,6 +695,7 @@ UUID 可以在 Supabase Dashboard → Authentication → Users 找到。
 - `slot_taken_count(slot_id)` — 回傳時段已佔名額（只有數字）;anon 與登入者皆可呼叫,預約確認頁用它判斷是否額滿
 - `public_bookable_slots(tenant_id, service_id, from, to)` — 公開頁查詢用,回傳還能預約的時段與已佔名額,不含任何學員資料;anon 與登入者皆可呼叫
 - `mark_no_show_bookings()` — service_role only(P1 新增),把課程已結束仍未簽到的已確認預約標為 `no_show` 並寫入 `activity_log`;只標記、不動堂數。取代排程直接改 `bookings` 的做法
+- `checkin_reminder_due()`、`group_auto_cancel_due()` — 只給資料庫內排程用（anon、登入者不可呼叫），回答「這一輪有沒有東西要處理」;見「排程架構」
 - `book_slot_atomic(slot_id, customer_id, notes)` — **legacy**,已從 `authenticated` revoke(`20260529100100`);data layer 受 `bookings.purchase_id NOT NULL` 卡死,實際 dead code,留定義但無 callers
 
 ---
@@ -672,7 +709,7 @@ Production 環境的 error boundary 為了不洩漏 stack trace 給使用者，�
 1. 在 Vercel Dashboard → 該專案 → Logs 篩選時間區間（出錯前後 5 分鐘）
 2. 搜尋欄輸入 digest 串（去頭尾空白）
 3. 第一筆命中的 log 會包含 stack trace、檔案路徑與行號
-4. 若 production 找不到，切到 preview deployment 的 logs 也搜一遍
+4. 若 production 找不到，確認時間區間與搜尋字串（2026-11-30 起沒有預覽站，只有 production 的 log）
 
 ### 常見類型
 
