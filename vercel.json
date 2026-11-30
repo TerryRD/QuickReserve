@@ -4,6 +4,12 @@
   "installCommand": "npm install",
   "outputDirectory": ".next",
   "regions": ["hnd1"],
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "master": true
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/materialize-recurring",

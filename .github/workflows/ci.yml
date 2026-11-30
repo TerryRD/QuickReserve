@@ -1,9 +1,13 @@
 name: CI
 
+# 分支流程：功能分支 → dev → master（見 README「部署與分支流程」）。
+# pull_request 不限目標分支，所以對 dev 與對 master 的 PR 都會跑。
+# Vercel 只部署 master、不建預覽站，PR 上沒有 Vercel 的建置檢查，
+# 所以下面的 Build 步驟是 PR 唯一的建置檢查，不可拿掉。
 on:
   pull_request:
   push:
-    branches: [master, plan-1-foundation]
+    branches: [master, dev, plan-1-foundation]
 
 jobs:
   ci:

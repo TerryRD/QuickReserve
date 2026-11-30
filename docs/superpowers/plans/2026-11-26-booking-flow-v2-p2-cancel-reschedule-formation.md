@@ -15,6 +15,8 @@
 - 示意圖與截圖需求：`docs/superpowers/plans/2026-11-26-booking-flow-v2-p2-mockup-screenshots.md`
 - 還要 terry 決定的問題：`docs/superpowers/plans/2026-11-26-booking-flow-v2-p2-open-questions.md`
 
+**分支流程（2026-11-30 起，取代本文件內「以 master 為基底／合進 master」的寫法）：** 功能分支一律從 `dev` 開、PR 的目標分支是 `dev`；`dev` 累積後才發 PR 到 `master` 上線。沒有預覽站。SQL 合進 `dev` 時不執行，只在上線時由 terry 執行，而且要新舊程式相容。見 README「部署與分支流程」。下面提到 `merge origin/master` 的地方，改為 `merge origin/dev`。
+
 **前提：**
 - PR #24（第 1 階段）已合併，master `d8617d5`。本分支 `feat/booking-flow-v2-p2` 以它為基底。
 - PR #25（`test/integration-stability`，整合測試「只替宣告的身分登入」）**尚未合併**。新的整合測試檔一律用它的 `setupBfv2(label, 登入清單)` 寫法，所以線 A 要等 #25 合併並 `merge origin/master` 後才開始。

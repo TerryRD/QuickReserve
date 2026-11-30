@@ -19,7 +19,7 @@
 | 認證 | Supabase Auth |
 | 通知 | Web Push（VAPID）+ Service Worker |
 | 排程 | Vercel Cron 2 支（materialize-recurring、weekly-summary）＋ Supabase pg_cron 3 支（checkin-reminder、auto-cancel-group-class、cleanup-cron-history；見「排程架構」） |
-| 部署 | Vercel（Production + Preview per branch） |
+| 部署 | Vercel（只部署 `master` 的 Production，沒有預覽站；分支流程見「部署與分支流程」） |
 | 測試 | Vitest（unit + integration with live Supabase） |
 
 ---
@@ -613,10 +613,30 @@ Storage RLS（policies on `storage.objects`）：
 
 下一階段:無立即 backlog,進入 maintenance / 新需求 explore 階段。
 
-## 部署
+## 部署與分支流程
 
-- **Production**：push 到 `master` → Vercel 自動部署到 production 域名
-- **Preview**：push 到任何 feature branch → Vercel 建 preview deploy（每個 branch 有獨立 URL）
+**功能分支 → `dev` → `master`**（2026-11-30 起）。平常的變更都先合進 `dev`，累積得差不多再由 `dev` 發一張 PR 到 `master` 上線，不再每合一張 PR 就部署一次正式站。
+
+| 步驟 | 做什麼 | 會部署嗎 |
+|------|--------|----------|
+| 1 | 從 `dev` 開功能分支，PR 的目標分支（base）選 `dev` | 不會 |
+| 2 | PR 的 CI 全過後合進 `dev` | 不會 |
+| 3 | 要上線時，由 `dev` 發 PR 到 `master` | 不會 |
+| 4 | 那張 PR 合進 `master` | **會**：Vercel 部署正式站；部署成功後自動跑一輪 E2E（`.github/workflows/e2e.yml`） |
+
+- **只有 `master` 會部署**。`vercel.json` 的 `git.deploymentEnabled` 把其他分支與 PR 的部署全部關掉，**沒有預覽站（Preview）**。這個設定跟著分支走：從 `master` 或 `dev` 分出來的分支都會帶著。
+- **PR 的檢查只剩 CI**（`.github/workflows/ci.yml`：lint、格式、型別、單元測試、build）。以前 PR 上的「Vercel」建置檢查沒有了，所以 CI 的 build 步驟是唯一的建置檢查。對 `dev` 與對 `master` 的 PR 都會跑 CI。
+- **要在合併前看畫面**：沒有預覽站，請在本機跑（`npm run dev`）。
+- **Dependabot** 的 PR 目標分支是 `dev`。
+- 緊急修正也走同一條路（功能分支 → `dev` → `master`）；`master` 不直接推。
+
+### 資料庫沒有分 `dev` 與正式
+
+`dev` 分支**沒有自己的資料庫**，全專案共用同一個正式資料庫。所以：
+
+- `supabase/migrations/` 裡的 SQL **合進 `dev` 時不執行**，只在上線（`dev` → `master`）時由 terry 執行。
+- 每個 migration 都要**新舊程式相容**：SQL 先執行、程式還是舊版時不能壞；程式先上線、SQL 還沒執行時也不能壞。做不到時，PR 說明要寫清楚上線順序。
+- 一次上線可能累積好幾個 migration，`dev` → `master` 的 PR 說明要列出這次要執行哪些檔、順序如何。
 
 ---
 
@@ -689,7 +709,7 @@ Production 環境的 error boundary 為了不洩漏 stack trace 給使用者，�
 1. 在 Vercel Dashboard → 該專案 → Logs 篩選時間區間（出錯前後 5 分鐘）
 2. 搜尋欄輸入 digest 串（去頭尾空白）
 3. 第一筆命中的 log 會包含 stack trace、檔案路徑與行號
-4. 若 production 找不到，切到 preview deployment 的 logs 也搜一遍
+4. 若 production 找不到，確認時間區間與搜尋字串（2026-11-30 起沒有預覽站，只有 production 的 log）
 
 ### 常見類型
 

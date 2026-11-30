@@ -2,6 +2,8 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: /
+    # 平常的變更都先進 dev，累積後再由 dev 發 PR 到 master 上線（見 README「部署與分支流程」）
+    target-branch: dev
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
