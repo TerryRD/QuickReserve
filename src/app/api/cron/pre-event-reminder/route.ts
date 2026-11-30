@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { pushToUser } from '@/lib/push'
 import { preEventScheduledFor } from '@/lib/pre-event-reminder'
+import { rejectUnauthorizedCron } from '@/lib/cron-auth'
 
 /**
  * Vercel Cron: every minute.
@@ -10,10 +11,8 @@ import { preEventScheduledFor } from '@/lib/pre-event-reminder'
  * (slot.start_at - now) matches that value (within a 1-minute tolerance).
  */
 export async function GET(request: Request) {
-  const auth = request.headers.get('authorization')
-  if (auth !== `Bearer ${process.env.CRON_SECRET}`) {
-    return new NextResponse('Unauthorized', { status: 401 })
-  }
+  const unauthorized = rejectUnauthorizedCron(request)
+  if (unauthorized) return unauthorized
   const admin = createSupabaseAdminClient()
 
   const now = new Date()
