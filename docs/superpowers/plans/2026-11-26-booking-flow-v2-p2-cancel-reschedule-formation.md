@@ -601,7 +601,7 @@ export function toPushPrefs(row: { channels: unknown; quiet_hours_start: string 
 
 - [x] **Step 1:** 共用表單 `NotificationSettingsForm({ audience, initial })`：事件開關（列來自 `configurableEventsFor(audience)`，只有「推播」一欄）、每日提醒時間、課前提醒幾分鐘前、勿擾時段。兩端共用同一個元件與同一支儲存 action。
 - [x] **Step 2:** 儲存 action `saveNotificationSettingsAction`：zod 只接受事件清單裡的鍵；寫 `channels.web_push`（與資料庫現有值合併，不覆蓋掉這個畫面沒列出的事件）、勿擾時段、兩個參數。**不寫四個舊開關、不寫 `in_app`。**
-- [x] **Step 3:** 教練端設定頁改用共用表單；「此裝置訂閱」「所有裝置」「課前簽到提醒（Owner）」三區不動。
+- [x] **Step 3:** 教練端設定頁改用共用表單；「此裝置訂閱」「所有裝置」兩區不動；「課前簽到提醒（Owner）」的勾選框改成滑動開關（terry 2026-12-01 決定整頁一致；只換外觀，仍是改了就立刻存）。
 - [x] **Step 4:** 文字改成與實際行為一致：頁首「選擇哪些事件要推播到裝置，並設定勿擾時段。事件類的通知都會留在站內的通知清單。」；勿擾時段「勿擾時段內不推播，通知仍會出現在站內的通知清單。」。原本的「延後到結束時段後發送」拿掉。
 - [x] **Step 5:** 動手前全庫搜尋 `in_app`、`NotificationChannel`、`NotificationMatrix`、`saveNotificationPrefsAction` 的使用處並列在回報裡。
 

@@ -8,6 +8,7 @@ import { NotificationSettingsForm } from '@/components/settings/notification-set
 import { SectionHead } from '@/components/ui/section-head'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { formatTaipeiDateTime } from '@/lib/taipei-time'
 import type { NotificationSettingsInitial } from '@/lib/notification-settings'
 import { removePushDeviceAction, updateCheckinReminderAction } from './actions'
@@ -117,12 +118,13 @@ export default function NotificationPrefsForm({
               hint="開課前提醒學員完成簽到，適用於整個工作室"
             />
             <div className="rounded-2xl border border-border bg-card p-5">
-              <label className="flex items-center gap-2 font-cjk text-sm font-semibold">
-                <input
-                  type="checkbox"
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-cjk text-sm font-semibold">課前提醒學員簽到</span>
+                <Switch
                   checked={minutes !== null}
-                  onChange={(e) => {
-                    if (e.target.checked) {
+                  aria-label="課前提醒學員簽到"
+                  onCheckedChange={(next) => {
+                    if (next) {
                       const n = clampMinutes(parseInt(draft, 10) || 15)
                       setDraft(String(n))
                       persistCheckin(n)
@@ -130,10 +132,8 @@ export default function NotificationPrefsForm({
                       persistCheckin(null)
                     }
                   }}
-                  className="size-4 accent-foreground"
                 />
-                課前提醒學員簽到
-              </label>
+              </div>
               {minutes !== null && (
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <Input
