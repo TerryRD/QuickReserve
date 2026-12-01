@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>活動報名示意圖 E1～E8</title>
+    <title>活動報名示意圖 E1～E9</title>
     <style>
       :root {
         --bg: #fafafa;
@@ -542,6 +542,14 @@
           grid-template-columns: repeat(2, 1fr);
         }
       }
+      .kpis.k6 {
+        grid-template-columns: repeat(6, 1fr);
+      }
+      @media (max-width: 860px) {
+        .kpis.k6 {
+          grid-template-columns: repeat(3, 1fr);
+        }
+      }
       .kpi {
         background: #fff;
         border: 1px solid var(--line);
@@ -589,11 +597,263 @@
         color: #166534;
         font-weight: 700;
       }
+      .sw {
+        display: inline-block;
+        flex: none;
+        width: 34px;
+        height: 20px;
+        border-radius: 99px;
+        background: #d4d4d4;
+        position: relative;
+        vertical-align: middle;
+      }
+      .sw::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #fff;
+      }
+      .sw.on {
+        background: var(--ink);
+      }
+      .sw.on::after {
+        left: 16px;
+      }
+      .swrow {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-top: 10px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .swrow small {
+        display: block;
+        font-weight: 400;
+        color: var(--mute);
+      }
+      .p-lock {
+        background: #e5e5e5;
+        color: #404040;
+      }
+      .p-red {
+        background: #ffe4e6;
+        color: #9f1239;
+      }
+      .signo {
+        font:
+          700 12px ui-monospace,
+          monospace;
+        background: var(--ink);
+        color: #fff;
+        border-radius: 5px;
+        padding: 1px 6px;
+        vertical-align: middle;
+      }
+      .contact {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px 10px;
+        border-top: 1px dashed #ddd;
+        margin-top: 14px;
+        padding-top: 10px;
+        font-size: 12.5px;
+        color: #404040;
+      }
+      .refund {
+        font-size: 12.5px;
+        line-height: 1.7;
+        margin: 4px 0 0;
+        padding-left: 18px;
+      }
+      .menu {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 6px;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+      }
+      .menu div {
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+        padding: 6px 8px;
+        border-radius: 6px;
+        font-size: 13px;
+      }
+      .menu div b {
+        min-width: 64px;
+      }
+      .menu div span {
+        color: var(--mute);
+        font-size: 12px;
+      }
+      .menu div.on {
+        background: var(--soft);
+      }
+      .scale {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--mute);
+      }
+      .scale i {
+        font-style: normal;
+        width: 28px;
+        height: 28px;
+        border: 1.5px solid #a3a3a3;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--ink);
+      }
+      .scale i.on {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: #fff;
+      }
+      .seg {
+        display: inline-flex;
+        gap: 2px;
+        border: 1px solid #d4d4d4;
+        border-radius: 99px;
+        padding: 3px;
+        background: #fff;
+      }
+      .seg span {
+        border-radius: 99px;
+        padding: 3px 12px;
+        font-size: 12px;
+        color: var(--mute);
+      }
+      .seg span.on {
+        background: var(--ink);
+        color: #fff;
+        font-weight: 600;
+      }
+      table.list.wide {
+        min-width: 1080px;
+      }
+      table.list td.nw,
+      table.list th {
+        white-space: nowrap;
+      }
+      .sort {
+        color: #a3a3a3;
+        font-size: 10px;
+      }
+      table.sheet {
+        border-collapse: collapse;
+        font-size: 12px;
+        background: #fff;
+        min-width: 1240px;
+      }
+      table.sheet th,
+      table.sheet td {
+        border: 1px solid #d4d4d4;
+        padding: 3px 6px;
+        white-space: nowrap;
+        text-align: left;
+      }
+      table.sheet th {
+        background: #f3f4f6;
+        color: #555;
+        font-weight: 500;
+        text-align: center;
+        font-size: 11px;
+      }
+      table.sheet tr.hd td {
+        font-weight: 700;
+        background: #f9fafb;
+      }
+      .wk {
+        display: grid;
+        grid-template-columns: 60px repeat(7, minmax(84px, 1fr));
+        gap: 1px;
+        min-width: 720px;
+        background: var(--line);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+        font-size: 11px;
+      }
+      .wk > div {
+        background: #fff;
+        padding: 4px;
+        min-height: 48px;
+      }
+      .wk > .wh {
+        min-height: 0;
+        padding: 8px 4px;
+        text-align: center;
+        font-weight: 600;
+      }
+      .wk > .wh span {
+        color: var(--mute);
+        font-weight: 400;
+      }
+      .wk > .hr {
+        padding: 8px;
+        text-align: right;
+        font:
+          10px ui-monospace,
+          monospace;
+        color: var(--mute);
+      }
+      .sl {
+        border-left: 2px solid;
+        border-radius: 3px;
+        padding: 2px 4px;
+        margin-bottom: 2px;
+        font-size: 10px;
+        line-height: 1.35;
+      }
+      .sl b {
+        background: rgba(255, 255, 255, 0.6);
+        border-radius: 3px;
+        padding: 0 3px;
+        font-weight: 600;
+      }
+      .sl-av {
+        background: #eff6ff;
+        border-color: #3b82f6;
+        color: #1e3a8a;
+      }
+      .sl-bk {
+        background: #ecfdf5;
+        border-color: #10b981;
+        color: #064e3b;
+      }
+      .sl-blk {
+        background: repeating-linear-gradient(135deg, #f5f5f5 0 6px, #e8e8e8 6px 12px);
+        border-color: #a3a3a3;
+        color: #525252;
+      }
+      .sl-ev {
+        background: #fffbe0;
+        border-color: var(--ink);
+        border-left-width: 3px;
+        color: var(--ink);
+      }
     </style>
   </head>
   <body>
     <div class="wrap">
-      <h1>活動報名示意圖 E1～E8</h1>
+      <h1>活動報名示意圖 E1～E9</h1>
+      <p class="lead">
+        2026-11-30 初版；<b>2026-12-01 依 terry 回覆改版</b>（題型 9
+        種、候補、名單表格與匯出、退款登記、取消與退費說明、行事曆擋時段）。畫面編號對照規格 §14。
+      </p>
       <p class="lead">
         教練辦一次性的團體活動，任何人不用註冊就能報名；費用可以「報名後轉帳、回來填末 5
         碼」或「當天現場付款」。規格：<code>docs/superpowers/specs/2026-11-30-event-signup-design.md</code>。
@@ -602,8 +862,9 @@
         <b>目前狀態：草稿，全部是新畫面，還沒有實作。</b
         >版型依現有實際畫面繪製——公開頁（<code>p2-C7-公開頁-demo-wang-coach-1280.png</code>、<code>-390.png</code>）、教練端清單與明細（<code>p2-T1</code>、<code>p2-T4</code>）、儀表板（<code>p2-T10</code>）、對話框（<code>p2-T6</code>），截圖在
         <code>D:\terry\VSProject\dispatch\audits\2026-11-30-QR-P2-shots\</code
-        >。字型與顏色是近似。標了 <span class="tag t-q">待決定</span> 的地方對應規格 §18
-        的題目，圖上先照我的建議畫。
+        >。字型與顏色是近似。標了 <span class="tag t-q">待決定</span> 的地方對應規格 §18.3 的
+        N1～N8，圖上先照建議畫。示意資料：「新春桌球體驗營」的報名編號開頭是 B、「親子桌球日」是
+        C；人名、電話都是假的。
       </p>
 
       <!-- E1 -->
@@ -634,8 +895,10 @@
                 <div>
                   <b style="font-size: 15px">新春桌球體驗營</b>
                   <span class="pill p-ok">開放報名</span> <span class="pill p-pend">待核對 2</span>
+                  <span class="pill p-blue new">候補 3 筆</span>
+                  <span class="pill p-red new">待處理退款 1 筆</span>
                   <div class="meta">
-                    2026/12/20（日）10:00–12:00　報名 7 / 12　NT$ 500・報名後轉帳
+                    2026/12/20（日）10:00–12:00　報名 10 / 12　NT$ 500・報名後轉帳
                   </div>
                 </div>
                 <div class="acts">
@@ -658,6 +921,9 @@
                 </div>
               </div>
             </div>
+            <div class="hint">
+              「待核對」「候補」「待處理退款」有才顯示；第二張卡沒有，所以只看到「額滿」。
+            </div>
           </div>
           <div class="screen">
             <p class="state">還沒有活動時</p>
@@ -674,7 +940,7 @@
         </div>
         <div class="burden">
           <b>使用者多做幾步、多懂什麼</b
-          >教練一眼看到每場報了幾個、有幾筆等他對帳。「複製連結」一按就能貼到
+          >教練一眼看到每場報了幾個、有幾筆等他對帳、有沒有人在候補、有沒有退款還沒處理。「複製連結」一按就能貼到
           LINE，不用進到活動裡找。
         </div>
       </section>
@@ -687,7 +953,8 @@
           <span class="tag t-new">新畫面</span>
         </header>
         <p class="src">
-          版型依教練端明細頁（<code>p2-T4-已確認明細-1280.png</code>）：返回連結、標題、一段一張白色區塊。題目編輯的「新增／移除」寫法沿用作息模板編輯器。
+          版型依教練端明細頁（<code>p2-T4-已確認明細-1280.png</code>）：返回連結、標題、一段一張白色區塊。一頁四段：基本資料、名額與候補、費用與付款、報名表單（規格
+          §5.1）。題目怎麼編輯另見 E2a。
         </p>
         <div class="grid g2">
           <div class="screen">
@@ -708,23 +975,55 @@
                   <div class="inp">2026/12/20　12:00</div>
                 </div>
               </div>
-              <div class="two">
-                <div>
-                  <div class="lab">名額上限＊</div>
-                  <div class="inp">12</div>
-                </div>
-                <div>
-                  <div class="lab">地點 <small>（選填）</small></div>
-                  <div class="inp">市民運動中心 3 樓</div>
-                </div>
+              <div class="lab">
+                帶活動的教練＊ <small>（至少一位；這些人的時段在活動期間不開放預約）</small>
+                <span class="tag t-q">待決定 N3</span>
               </div>
+              <div class="acts new">
+                <span class="opt box on" style="margin: 0">王教練（我）</span
+                ><span class="opt box" style="margin: 0">陳教練</span>
+              </div>
+              <div class="lab">地點 <small>（選填）</small></div>
+              <div class="inp">市民運動中心 3 樓</div>
               <div class="lab">說明 <small>（選填）</small></div>
               <div class="inp" style="min-height: 58px">適合沒打過桌球的朋友，球拍現場提供。</div>
               <div class="lab">報名截止 <small>（選填，沒填就是活動開始時）</small></div>
               <div class="inp ph">沒有另外設定</div>
+              <div class="swrow new">
+                <div>
+                  有新報名時通知我
+                  <small>每一筆新報名（含候補）都推播給你。額滿、有人填末 5 碼一定會通知。</small>
+                </div>
+                <span class="sw"></span>
+              </div>
+            </div>
+            <div class="sec new">
+              <h4>② 名額與候補</h4>
+              <div class="two">
+                <div>
+                  <div class="lab" style="margin-top: 0">名額上限＊</div>
+                  <div class="inp">12</div>
+                </div>
+                <div>
+                  <div class="lab" style="margin-top: 0">
+                    每筆最多幾人＊ <span class="tag t-q">待決定 N2</span>
+                  </div>
+                  <div class="inp">5　▾</div>
+                </div>
+              </div>
+              <div class="hint">
+                一筆報名可以幫朋友一起報，最多 1～5 人。設成 1 人時，表單就不會出現「人數」。
+              </div>
+              <div class="swrow">
+                <div>
+                  額滿後接受候補
+                  <small>額滿後還可以排隊；有人取消時，你打電話給候補的人再轉成正式報名。</small>
+                </div>
+                <span class="sw on"></span>
+              </div>
             </div>
             <div class="sec">
-              <h4>② 費用與付款</h4>
+              <h4>③ 費用與付款</h4>
               <div class="lab">每人費用（元）＊ <small>填 0 就是免費</small></div>
               <div class="inp">500</div>
               <div class="lab">怎麼付款＊</div>
@@ -740,11 +1039,11 @@
                   <div class="hint">報名就算數，當天你收到錢再按「已收款」</div>
                 </div>
               </div>
-              <div class="lab">名額保留多久 <span class="tag t-q">待決定 Q1</span></div>
+              <div class="lab">名額保留時間</div>
               <div class="acts">
-                <span class="chip">6 小時</span><span class="chip">12 小時</span
-                ><span class="chip on">24 小時</span><span class="chip">48 小時</span
-                ><span class="chip">72 小時</span>
+                <span class="chip">2 小時</span><span class="chip">6 小時</span
+                ><span class="chip">12 小時</span><span class="chip on">24 小時</span
+                ><span class="chip">48 小時</span><span class="chip">72 小時</span>
               </div>
               <div class="hint">超過時間還沒填末 5 碼，名額會自動讓給別人。</div>
               <div class="gray">
@@ -752,60 +1051,69 @@
                   >修改</span
                 >
               </div>
+              <div class="lab new" style="padding: 4px">
+                取消與退費說明＊ <small>（顯示在活動頁與報名結果頁）</small>
+                <span class="tag t-q">待決定 N6</span>
+              </div>
+              <div class="inp" style="line-height: 2">
+                1. 活動開始前
+                <span
+                  class="inp"
+                  style="display: inline-block; min-height: 0; padding: 0 10px; font-weight: 700"
+                  >3</span
+                >
+                天內取消，恕不退費。
+                <div class="hint" style="margin-top: 0">
+                  系統算出來的時間：12/17（四）10:00 之後取消不退費。填 0
+                  就是「報名完成後恕不退費」。
+                </div>
+              </div>
+              <div class="inp" style="margin-top: 6px; min-height: 96px; font-size: 13px">
+                2. 在那之前取消，全額退費；退費時會扣除轉帳手續費。<br />3.
+                不退費期間如果臨時不能來，可以把名額讓給朋友，請先告訴教練。<br />4.
+                活動因天氣或教練的因素取消或改期，全額退費，或保留名額到改期後的場次。<br />5.
+                要取消或有任何問題，請用 LINE 聯絡教練。
+              </div>
+              <div class="hint">
+                第 2～5 條可以自由改、刪（最多 500
+                字）。現場付款的活動預設文字是「當天現場付款，不能來請提早告訴教練，把名額讓給候補的人」；免費活動沒有這一欄。
+              </div>
             </div>
           </div>
           <div>
             <div class="screen">
               <div class="sec">
-                <h4>③ 報名表單 <small>報名的人要填什麼</small></h4>
+                <h4>④ 報名表單 <small>報名的人要填什麼</small></h4>
                 <div class="q" style="background: #fafafa">
                   <div class="top">
-                    <span>姓名、電話</span><span class="pill p-off">固定欄位</span>
+                    <span>姓名、手機、人數</span><span class="pill p-off">固定欄位</span>
                   </div>
-                  <div class="hint">每場活動都會問，不能拿掉。</div>
+                  <div class="hint">每場活動都會問，姓名與手機不能拿掉。</div>
                 </div>
-                <div class="q new">
-                  <div class="top">
-                    <span>1.　葷食或素食？</span
-                    ><span
-                      ><span class="lnk">上移</span><span class="lnk">下移</span
-                      ><span class="lnk">移除</span></span
-                    >
-                  </div>
-                  <div class="acts" style="margin-top: 8px">
-                    <span class="chip on">單選</span><span class="chip">多選</span
-                    ><span class="chip">文字</span><span class="chip">數字</span>　<span
-                      class="opt box on"
-                      style="margin: 0; padding: 3px 8px; border: 0; background: none"
-                      >必填</span
-                    >
-                  </div>
-                  <div class="lab">選項</div>
-                  <div class="two">
-                    <div class="inp">葷</div>
-                    <div class="inp">素</div>
-                  </div>
-                  <div class="lnk" style="display: inline-block; margin-top: 6px">＋ 新增選項</div>
+                <div class="q">
+                  <div class="top"><span>1.　葷食或素食？</span><span class="lnk">編輯</span></div>
+                  <div class="hint">單選・必填・3 個選項（含「其他」）</div>
+                </div>
+                <div class="q">
+                  <div class="top"><span>2.　想加強哪些？</span><span class="lnk">編輯</span></div>
+                  <div class="hint">多選・非必填・4 個選項</div>
                 </div>
                 <div class="q">
                   <div class="top">
-                    <span>2.　打桌球幾年了？</span
-                    ><span
-                      ><span class="lnk">上移</span><span class="lnk">下移</span
-                      ><span class="lnk">移除</span></span
-                    >
+                    <span>3.　你覺得自己的程度？</span><span class="lnk">編輯</span>
                   </div>
-                  <div class="acts" style="margin-top: 8px">
-                    <span class="chip">單選</span><span class="chip">多選</span
-                    ><span class="chip">文字</span><span class="chip on">數字</span>　<span
-                      class="opt box"
-                      style="margin: 0; padding: 3px 8px; border: 0; background: none"
-                      >必填</span
-                    >
+                  <div class="hint">線性刻度 1～5・必填</div>
+                </div>
+                <div class="q">
+                  <div class="top">
+                    <span>4.　打桌球幾年了？</span><span class="lnk">編輯</span>
                   </div>
+                  <div class="hint">數字・非必填</div>
                 </div>
                 <span class="btn">＋ 新增題目</span>
-                <div class="hint">最多 10 題。只問辦活動真的需要的資料。</div>
+                <div class="hint">
+                  最多 20 題，有 9 種題型可選（見 E2a）。只問辦活動真的需要的資料。
+                </div>
               </div>
               <div class="acts" style="justify-content: flex-end">
                 <span class="btn">儲存草稿</span><span class="btn pri">開放報名</span>
@@ -814,24 +1122,265 @@
             <p class="state" style="margin-top: 14px">還沒設定收款帳號時選「報名後轉帳」</p>
             <div class="screen">
               <div class="amber">
-                還沒有設定收款帳號，所以還不能開放轉帳的活動。<span class="lnk">現在去設定</span
-                >（只有 Owner 可以設定）
+                還沒有設定收款帳號，所以還不能開放轉帳的活動。<span class="lnk">現在去設定</span>
+              </div>
+              <div class="amber">
+                <small>助教看到的：</small>還沒有設定收款帳號，請負責人先設定收款帳號。
+              </div>
+            </div>
+            <p class="state" style="margin-top: 14px">還沒填 LINE 等聯絡方式時</p>
+            <div class="screen">
+              <div class="amber">
+                你還沒填 LINE，報名者會找不到你。<span class="lnk">到公開頁設定填寫</span>
               </div>
             </div>
             <p class="state" style="margin-top: 14px">已經有人報名之後再進來編輯</p>
-            <div class="screen">
-              <div class="lab" style="margin-top: 0">每人費用（元）</div>
+            <div class="screen new">
+              <div class="lab" style="margin-top: 0">
+                每人費用（元） <span class="pill p-lock">已鎖住</span>
+              </div>
               <div class="inp lock">500</div>
-              <div class="hint">已經有人報名，費用與付款方式不能再改。</div>
+              <div class="lab">怎麼付款 <span class="pill p-lock">已鎖住</span></div>
+              <div class="inp lock">報名後轉帳</div>
+              <div class="lab">
+                取消與退費說明：幾天內不退費 <span class="pill p-lock">已鎖住</span>
+              </div>
+              <div class="inp lock">3 天</div>
               <div class="gray">
-                題目只能改文字、加題目、加選項；要拿掉的題目改成「停用」，已收到的回答會保留。
+                已經有人報名，費用、付款方式、「幾天內不退費」不能再改——已報名的人是照這些條件報名、轉帳的。補充文字還可以改。
+              </div>
+              <div class="lab">開始</div>
+              <div class="inp">2026/12/20　<b>14:00</b></div>
+              <div class="amber">
+                <b>時間可以改，但系統不會通知已報名的 10 個人，請自行聯絡。</b
+                >他們打開報名連結會看到新時間與「活動時間已更改」。
+                <div class="acts" style="margin-top: 6px">
+                  <span class="btn">複製全部電話</span>
+                </div>
+              </div>
+              <div class="gray">
+                名額上限不能改到比已佔名額（10）還少。題目只能改文字、加題目、加選項；要拿掉的題目改成「停用」，已收到的回答會保留（見
+                E2a）。
               </div>
             </div>
           </div>
         </div>
         <div class="burden">
           <b>使用者多做幾步、多懂什麼</b>最少只要填名稱與時間、按「開放報名」，共 3
-          個動作。題目編輯只有四種題型與「必填」一個開關，沒有分頁、跳題、上傳。要懂的新東西只有「名額保留多久」，下面直接用一句話解釋。
+          個動作。帶活動的教練預設是自己、每筆 5 人、接受候補、保留 24 小時、不退費 3
+          天、退費說明有現成的文字——不想管都可以不管。鎖住的欄位旁邊直接寫為什麼不能改。
+        </div>
+      </section>
+
+      <!-- E2a -->
+      <section class="mock">
+        <header>
+          <span class="num">E2a</span>
+          <h2>題目編輯（9 種題型）</h2>
+          <span class="tag t-new">新畫面</span> <span class="tag t-q">待決定 N1</span>
+        </header>
+        <p class="src">
+          在 E2 第 ④ 段按「＋ 新增題目」或某一題的「編輯」。每一題都可以設必填、加一行說明文字（規格
+          §5.2）。
+        </p>
+        <div class="grid g2">
+          <div>
+            <p class="state">① 按「＋ 新增題目」：選題型</p>
+            <div class="screen">
+              <div class="menu">
+                <div><b>簡答</b><span>一行文字，最多 100 字</span></div>
+                <div><b>段落</b><span>多行文字，最多 1000 字</span></div>
+                <div class="on"><b>單選</b><span>選一個，可以加「其他」</span></div>
+                <div><b>多選</b><span>可以選好幾個，可以加「其他」</span></div>
+                <div><b>下拉選單</b><span>選一個，選項很多時用</span></div>
+                <div><b>線性刻度</b><span>例如 1～5 選一個</span></div>
+                <div><b>日期</b><span>選一天</span></div>
+                <div><b>時間</b><span>選幾點幾分</span></div>
+                <div><b>數字</b><span>只能填整數</span></div>
+              </div>
+            </div>
+            <p class="state" style="margin-top: 14px">④ 這一版不做的</p>
+            <div class="screen">
+              <div class="gray">
+                <b>檔案上傳</b>：報名不用登入，等於任何人都能往系統丟檔案，還要擋惡意檔案、跟著 90
+                天刪除。需要同意書之類的，請報名者用 LINE 傳給教練。<br /><b>方格題</b
+                >：一題是一張表，手機上很難點，匯出時一題會變好幾欄；用幾題單選代替。<br /><b
+                  >分頁、依答案跳題</b
+                >：報名要一頁填完；跳題會讓必填與名單欄位變複雜。<br /><b>評分（星星）</b
+                >：和線性刻度是同一種回答，先併在線性刻度裡。
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="state">② 編輯一題</p>
+            <div class="screen">
+              <div class="q new" style="margin: 0">
+                <div class="lab" style="margin-top: 0">題目＊</div>
+                <div class="inp">葷食或素食？</div>
+                <div class="lab">說明文字 <small>（選填）</small></div>
+                <div class="inp">中午會準備便當</div>
+                <div class="two">
+                  <div>
+                    <div class="lab">題型</div>
+                    <div class="inp">單選　▾</div>
+                  </div>
+                  <div class="swrow" style="margin-top: 32px">
+                    <span>必填</span><span class="sw on"></span>
+                  </div>
+                </div>
+                <div class="lab">選項</div>
+                <div class="opt" style="justify-content: space-between">
+                  葷<span class="lnk">✕</span>
+                </div>
+                <div class="opt" style="justify-content: space-between">
+                  素<span class="lnk">✕</span>
+                </div>
+                <div class="opt" style="justify-content: space-between; color: #737373">
+                  其他：（報名者自己填）<span class="lnk">✕</span>
+                </div>
+                <div class="acts">
+                  <span class="lnk">＋ 新增選項</span
+                  ><span class="lnk" style="color: #a3a3a3">加上「其他」（已加）</span>
+                </div>
+                <div
+                  class="acts"
+                  style="margin-top: 10px; border-top: 1px solid #f0f0f0; padding-top: 8px"
+                >
+                  <span class="lnk">上移</span><span class="lnk">下移</span
+                  ><span class="lnk">複製這一題</span><span class="lnk">停用</span
+                  ><span class="lnk">刪除</span>
+                </div>
+              </div>
+              <div class="hint">只問辦活動真的需要的資料。</div>
+            </div>
+            <p class="state" style="margin-top: 14px">⑤ 已經有人報名之後</p>
+            <div class="screen">
+              <div class="q" style="margin: 0">
+                <div class="top">
+                  <span>葷食或素食？</span><span class="pill p-off">已有 10 筆回答</span>
+                </div>
+                <div class="two">
+                  <div>
+                    <div class="lab">題型 <span class="pill p-lock">已鎖住</span></div>
+                    <div class="inp lock">單選</div>
+                  </div>
+                  <div class="swrow" style="margin-top: 32px">
+                    <span>必填</span><span class="sw on"></span>
+                  </div>
+                </div>
+                <div class="lab">選項</div>
+                <div class="opt">葷</div>
+                <div class="opt">素</div>
+                <div class="opt" style="color: #737373">其他：（報名者自己填）</div>
+                <span class="lnk">＋ 新增選項</span>
+                <div
+                  class="acts"
+                  style="margin-top: 10px; border-top: 1px solid #f0f0f0; padding-top: 8px"
+                >
+                  <span class="lnk">上移</span><span class="lnk">下移</span
+                  ><span class="lnk">複製這一題</span><span class="btn">停用這一題</span>
+                </div>
+                <div class="gray">
+                  已經有人回答了，不能刪題目、刪選項、改題型（已收到的回答會對不上）。不要這一題就按「停用」：表單上不再出現，舊的回答在名單和匯出照樣看得到。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="state" style="margin-top: 16px">③ 九種題型：教練怎麼設定 ↔ 報名者看到的樣子</p>
+        <div class="screen">
+          <table class="list">
+            <tr>
+              <th style="width: 12%">題型</th>
+              <th style="width: 38%">教練怎麼設定</th>
+              <th>報名者看到的樣子</th>
+            </tr>
+            <tr>
+              <td><b>簡答</b></td>
+              <td>題目、說明、必填。最多 100 字。</td>
+              <td>
+                <div class="lab" style="margin-top: 0">緊急聯絡人</div>
+                <div class="inp ph">你的回答</div>
+              </td>
+            </tr>
+            <tr>
+              <td><b>段落</b></td>
+              <td>題目、說明、必填。最多 1000 字。</td>
+              <td>
+                <div class="lab" style="margin-top: 0">想對教練說的話</div>
+                <div class="inp ph" style="min-height: 54px">你的回答</div>
+              </td>
+            </tr>
+            <tr>
+              <td><b>單選</b></td>
+              <td>2～20 個選項；可以加「其他」讓他自己填。</td>
+              <td>
+                <div class="lab" style="margin-top: 0">葷食或素食？＊</div>
+                <div class="opt">葷</div>
+                <div class="opt">素</div>
+                <div class="opt on">
+                  其他：<span class="inp" style="min-height: 0; padding: 2px 8px">蛋奶素</span>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td><b>多選</b></td>
+              <td>2～20 個選項；可以加「其他」。可以一個都不選（除非必填）。</td>
+              <td>
+                <div class="lab" style="margin-top: 0">想加強哪些？</div>
+                <div class="opt box on">發球</div>
+                <div class="opt box">正手</div>
+                <div class="opt box on">反手</div>
+              </td>
+            </tr>
+            <tr>
+              <td><b>下拉選單</b></td>
+              <td>2～50 個選項，選項多時用。</td>
+              <td>
+                <div class="lab" style="margin-top: 0">怎麼知道這場活動的？</div>
+                <div class="inp">Instagram　▾</div>
+              </td>
+            </tr>
+            <tr>
+              <td><b>線性刻度</b></td>
+              <td>最小 0 或 1、最大 2～10；兩端可以加文字（例如「完全沒打過」「常常打」）。</td>
+              <td>
+                <div class="lab" style="margin-top: 0">你覺得自己的程度？＊</div>
+                <div class="scale">
+                  完全沒打過 <i>1</i><i class="on">2</i><i>3</i><i>4</i><i>5</i> 常常打
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td><b>日期</b></td>
+              <td>題目、說明、必填。</td>
+              <td>
+                <div class="lab" style="margin-top: 0">生日 <small>（保險用）</small></div>
+                <div class="inp">1995/06/18　▾</div>
+              </td>
+            </tr>
+            <tr>
+              <td><b>時間</b></td>
+              <td>題目、說明、必填。</td>
+              <td>
+                <div class="lab" style="margin-top: 0">大概幾點會到？</div>
+                <div class="inp">09:45　▾</div>
+              </td>
+            </tr>
+            <tr>
+              <td><b>數字</b></td>
+              <td>只收整數 0～99,999。</td>
+              <td>
+                <div class="lab" style="margin-top: 0">打桌球幾年了？</div>
+                <div class="inp ph">填數字</div>
+              </td>
+            </tr>
+          </table>
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b>教練只要選題型、打題目，選項題再打選項；「必填」一個開關。9
+          種題型的名字都和 Google
+          表單一樣，用過的人不用重學。有人報名後只能「停用」不能刪，畫面上直接說原因。
         </div>
       </section>
 
@@ -839,7 +1388,7 @@
       <section class="mock">
         <header>
           <span class="num">E3</span>
-          <h2>收款帳號設定（只有 Owner）</h2>
+          <h2>收款帳號設定（Owner 可改、助教唯讀）</h2>
           <span class="tag t-new">新畫面</span>
         </header>
         <p class="src">
@@ -847,6 +1396,7 @@
         </p>
         <div class="grid g2">
           <div class="screen">
+            <p class="state">Owner 看到的</p>
             <div class="kick">SETTINGS · 教練設定</div>
             <p class="ptitle" style="margin-top: 4px">收款帳號</p>
             <p class="psub">報名「轉帳付款」活動的人，報名完成後會看到這個帳號</p>
@@ -876,20 +1426,44 @@
               </div>
             </div>
           </div>
-          <div class="screen">
-            <p class="state">助教看到的</p>
-            <div class="gray">
-              分頁上沒有「收款」這一項。在活動編輯頁只看得到「收款帳號：台灣銀行（004）・帳號末 4 碼
-              5678」，不能修改。
+          <div>
+            <div class="screen new">
+              <p class="state">助教看到的樣子（唯讀）</p>
+              <div class="kick">SETTINGS · 教練設定</div>
+              <p class="ptitle" style="margin-top: 4px">收款帳號</p>
+              <p class="psub">報名「轉帳付款」活動的人，報名完成後會看到這個帳號</p>
+              <div class="acts" style="margin-bottom: 12px">
+                <span class="chip">公開頁</span><span class="chip">通知</span
+                ><span class="chip">作息</span><span class="chip">重複</span
+                ><span class="chip on">收款</span>
+              </div>
+              <div class="sec">
+                <div class="two">
+                  <div>
+                    <div class="lab" style="margin-top: 0">銀行名稱</div>
+                    <div class="inp lock">台灣銀行</div>
+                  </div>
+                  <div>
+                    <div class="lab" style="margin-top: 0">銀行代碼</div>
+                    <div class="inp lock">004</div>
+                  </div>
+                </div>
+                <div class="lab">帳號</div>
+                <div class="inp lock mono">012345675678</div>
+                <div class="lab">戶名</div>
+                <div class="inp lock">王小明</div>
+                <div class="gray">只有 Owner 可以修改收款帳號。要改請找 Owner。</div>
+                <div class="hint">最後修改：王教練・2026/11/30 14:20</div>
+              </div>
             </div>
             <div class="info">
-              這個帳號不會出現在公開頁或活動頁，只有報名了轉帳活動的人在自己的報名結果頁看得到。
+              這個帳號不會出現在公開頁或活動頁，只有報名了轉帳活動、而且不是候補的人，在自己的報名結果頁看得到。
             </div>
           </div>
         </div>
         <div class="burden">
           <b>使用者多做幾步、多懂什麼</b>設定一次、4
-          個欄位，之後每場活動自動帶入，不用每次把帳號貼到群組。
+          個欄位，之後每場活動自動帶入，不用每次把帳號貼到群組。助教看得到帳號（回答報名者的問題時用得到），但不能改。
         </div>
       </section>
 
@@ -949,7 +1523,7 @@
                     align-items: center;
                   "
                 >
-                  <span class="kick">額滿</span><span class="disp price">NT$ 300</span>
+                  <span class="kick">額滿，可排候補</span><span class="disp price">NT$ 300</span>
                 </div>
               </div>
             </div>
@@ -1018,6 +1592,16 @@
               </dl>
               <p style="margin: 10px 0 0; color: #404040">適合沒打過桌球的朋友，球拍現場提供。</p>
             </div>
+            <div class="sec new">
+              <h4>取消與退費說明</h4>
+              <ol class="refund">
+                <li>活動開始前 <b>3</b> 天內（12/17（四）10:00 之後）取消，恕不退費。</li>
+                <li>在那之前取消，全額退費；退費時會扣除轉帳手續費。</li>
+                <li>不退費期間如果臨時不能來，可以把名額讓給朋友，請先告訴教練。</li>
+                <li>活動因天氣或教練的因素取消或改期，全額退費，或保留名額到改期後的場次。</li>
+                <li>要取消或有任何問題，請用 LINE 聯絡教練。</li>
+              </ol>
+            </div>
             <div class="sec">
               <h4>我要報名</h4>
               <div class="two">
@@ -1030,24 +1614,53 @@
                   <div class="inp ph">0912345678</div>
                 </div>
               </div>
-              <div class="lab">報名人數＊ <span class="tag t-q">待決定 Q5</span></div>
-              <div class="acts">
-                <span class="chip on">1 位</span><span class="chip">2 位</span
-                ><span class="chip">3 位</span><span class="chip">4 位</span
-                ><span class="chip">5 位</span>
+              <div class="new" style="padding: 4px">
+                <div class="lab" style="margin-top: 0">
+                  人數＊ <small>（幫朋友一起報；這場一筆最多 5 人）</small>
+                </div>
+                <div class="acts">
+                  <span class="chip">1 人</span><span class="chip on">2 人</span
+                  ><span class="chip">3 人</span><span class="chip">4 人</span
+                  ><span class="chip">5 人</span>
+                </div>
+                <div class="hint">題目只要填你這一份，同行的人不用各填。</div>
               </div>
-              <div class="lab">葷食或素食？＊</div>
-              <div class="opt on">葷</div>
+              <div class="lab">葷食或素食？＊ <small>中午會準備便當</small></div>
+              <div class="opt">葷</div>
               <div class="opt">素</div>
+              <div class="opt on">
+                其他：<span class="inp" style="min-height: 0; padding: 2px 8px">蛋奶素</span>
+              </div>
+              <div class="lab">想加強哪些？ <small>可以複選</small></div>
+              <div class="opt box on">發球</div>
+              <div class="opt box">正手</div>
+              <div class="opt box on">反手</div>
+              <div class="opt box">步法</div>
+              <div class="lab">怎麼知道這場活動的？</div>
+              <div class="inp">Instagram　▾</div>
+              <div class="lab">你覺得自己的程度？＊</div>
+              <div class="scale">
+                完全沒打過 <i>1</i><i class="on">2</i><i>3</i><i>4</i><i>5</i> 常常打
+              </div>
+              <div class="lab">生日 <small>（保險用）</small></div>
+              <div class="inp">1995/06/18　▾</div>
               <div class="lab">打桌球幾年了？</div>
               <div class="inp ph">填數字</div>
+              <div class="lab">想對教練說的話</div>
+              <div class="inp ph" style="min-height: 54px">你的回答</div>
               <div class="gray">
-                應付金額：<b>NT$ 500</b>。送出後會看到收款帳號，名額替你保留 24 小時。
+                應付金額：NT$ 500 × 2 人 = <b>NT$ 1,000</b>。送出後會看到收款帳號，名額替你保留 24
+                小時。
               </div>
               <div style="margin-top: 12px"><span class="btn yel big">送出報名　→</span></div>
-              <div class="hint">你填的資料只提供給主辦的教練，用於這場活動的聯絡與核對付款。</div>
+              <div class="hint new" style="padding: 4px">
+                你填的資料只提供給主辦的教練，用於這場活動的聯絡與核對付款，活動結束 90 天後會刪除。
+              </div>
             </div>
             <div class="hint">已經報名過了？ <span class="lnk">查詢我的報名</span></div>
+            <div class="contact new">
+              <span>有問題請聯絡教練</span><span class="btn">LINE：@demo-wang</span>
+            </div>
           </div>
           <div>
             <div class="screen phone">
@@ -1059,10 +1672,14 @@
                   <dt>時間</dt>
                   <dd>12/20（日）10:00–12:00</dd>
                   <dt>費用</dt>
-                  <dd><b>NT$ 500</b>・報名後轉帳</dd>
+                  <dd><b>NT$ 500</b>／人・報名後轉帳</dd>
                   <dt>名額</dt>
                   <dd>剩 5 個</dd>
                 </dl>
+              </div>
+              <div class="gray" style="margin: 0 0 10px">
+                <b>取消與退費說明</b>　12/17（四）10:00 之後取消恕不退費…
+                <span class="lnk">看全部</span>
               </div>
               <div class="sec">
                 <h4>我要報名</h4>
@@ -1070,13 +1687,45 @@
                 <div class="inp ph">你的名字</div>
                 <div class="lab">手機＊</div>
                 <div class="inp ph">0912345678</div>
+                <div class="lab">人數＊</div>
+                <div class="inp">1 人　▾</div>
                 <div class="lab">葷食或素食？＊</div>
                 <div class="opt">葷</div>
                 <div class="opt">素</div>
+                <div class="opt">其他</div>
+                <div class="hint">（其他題目同左）</div>
                 <div style="margin-top: 12px">
                   <span class="btn yel big" style="display: block; text-align: center"
                     >送出報名　→</span
                   >
+                </div>
+              </div>
+              <div class="contact"><span>有問題請聯絡教練</span><span class="btn">LINE</span></div>
+            </div>
+            <p class="state" style="margin-top: 14px">
+              額滿，可排候補 <small>（表單照樣能填，按鈕換成「排候補」）</small>
+              <span class="tag t-q">待決定 N5</span>
+            </p>
+            <div class="screen new">
+              <dl class="facts">
+                <dt>名額</dt>
+                <dd><b>額滿，可排候補</b></dd>
+              </dl>
+              <div class="info">
+                目前額滿。排候補不用付款；有人取消、空出名額時，教練會打電話給你。
+              </div>
+              <div class="hint">（姓名、手機、人數、題目同上）</div>
+              <div style="margin-top: 10px"><span class="btn yel big">排候補　→</span></div>
+            </div>
+            <p class="state" style="margin-top: 14px">
+              按「送出報名」時剛好額滿 <small>（不會自動幫他排，先問他）</small>
+            </p>
+            <div class="screen new">
+              <div class="amber">
+                <b>剛剛額滿了，要改排候補嗎？</b><br />目前只剩 1 個名額，你報了 2
+                人。排候補不用付款，有空位時教練會打電話給你。你填的內容都還在。
+                <div class="acts" style="margin-top: 8px">
+                  <span class="btn yel">排候補</span><span class="btn">先不要</span>
                 </div>
               </div>
             </div>
@@ -1085,22 +1734,26 @@
             </p>
             <div class="screen">
               <div class="gray">
-                <b>額滿</b>　這場活動已經額滿。<span class="lnk">查詢我的報名</span>
+                <b>額滿</b>（沒有開放候補，或候補已滿）　這場活動已經額滿。<span class="lnk"
+                  >查詢我的報名</span
+                >
               </div>
               <div class="gray"><b>報名已截止</b>　<span class="lnk">查詢我的報名</span></div>
               <div class="amber"><b>這場活動已取消</b>　原因：場地臨時整修。</div>
               <div class="gray">
-                填到一半被搶走最後一個名額：留在表單、內容都在，上方顯示「剛剛額滿了」。
+                填到一半被搶走最後一個名額、而且沒有開放候補：留在表單、內容都在，上方顯示「剛剛額滿了」。
               </div>
               <div class="gray">
                 電話重複：「這支電話已經報名過了」＋<span class="lnk">查詢我的報名</span>
               </div>
+              <div class="gray">讀取失敗：「目前無法取得資料，請稍後再試」（不會顯示成額滿）。</div>
             </div>
           </div>
         </div>
         <div class="burden">
           <b>使用者多做幾步、多懂什麼</b>打開連結 → 填表 →
-          送出，一頁完成，不用註冊、不用記密碼。送出前就先講清楚要付多少、名額保留多久。
+          送出，一頁完成，不用註冊、不用記密碼。送出前就先講清楚要付多少（人數 ×
+          每人費用）、名額保留多久、什麼時候取消不退費。額滿時按鈕直接寫「排候補」，不會讓人誤以為已經報上。
         </div>
       </section>
 
@@ -1112,13 +1765,15 @@
           <span class="tag t-new">新畫面</span>
         </header>
         <p class="src">
-          網址換成這筆報名專屬的連結，重新整理或之後再打開都是這一頁。收款帳號只在這裡出現。
+          網址換成這筆報名專屬的連結，重新整理或之後再打開都是這一頁。收款帳號只在這裡出現，而且只給轉帳、不是候補、不是已取消的報名。每一個版本都有報名編號，頁面最下面固定有「有問題請聯絡教練」＋LINE。
         </p>
         <div class="grid g2">
           <div>
             <p class="state">轉帳版 ①：剛送出</p>
             <div class="screen">
-              <div class="okbox">報名已收到，還差一步：轉帳並回來填末 5 碼</div>
+              <div class="okbox">
+                <span class="signo">B07</span> 報名已收到，還差一步：轉帳並回來填末 5 碼
+              </div>
               <div class="amber">
                 <b>名額替你保留到 12/02（三）21:14</b>。超過時間沒填末 5 碼，名額會讓給別人。
               </div>
@@ -1135,11 +1790,11 @@
                   <dd>王小明</dd>
                   <span></span>
                   <dt>金額</dt>
-                  <dd>NT$ 500</dd>
+                  <dd>NT$ 500 <small style="font-weight: 400">（1 人）</small></dd>
                   <span class="btn">複製</span>
                   <dt>備註</dt>
-                  <dd>請寫 <b>張小安</b> <span class="tag t-q">待決定 Q6</span></dd>
-                  <span></span>
+                  <dd class="new">轉帳備註請寫：<b class="mono">B07</b></dd>
+                  <span class="btn">複製</span>
                 </dl>
               </div>
               <div class="lab">② 轉完之後，填你轉出帳號的末 5 碼</div>
@@ -1158,50 +1813,118 @@
                   >複製這一頁的連結</span
                 >
               </div>
+              <div class="gray">
+                <b>取消與退費說明</b>　活動開始前 3 天內（12/17（四）10:00 之後）取消，恕不退費。…
+                <span class="lnk">看全部</span>
+              </div>
               <div class="hint">
                 新春桌球體驗營・12/20（日）10:00・張小安・0912-345-678　　<span class="lnk"
                   >取消報名</span
                 >
-                <span class="tag t-q">待決定 Q10</span>
+              </div>
+              <div class="contact">
+                <span>有問題請聯絡教練</span><span class="btn">LINE：@demo-wang</span>
               </div>
             </div>
           </div>
           <div>
             <p class="state">轉帳版 ②：填完末 5 碼</p>
             <div class="screen">
-              <div class="okbox">已收到末 5 碼 12345，等教練核對</div>
+              <div class="okbox">
+                <span class="signo">B07</span> 已收到末 5 碼 12345，等教練核對
+              </div>
               <div class="gray">
                 名額已經替你留住，不會再被釋出。教練核對後這一頁會顯示「已收款」。　<span
                   class="lnk"
                   >末 5 碼填錯了，重填</span
                 >
               </div>
+              <div class="gray new">要取消請聯絡教練（已經填了末 5 碼，這裡不能自己取消）。</div>
+              <div class="contact">
+                <span>有問題請聯絡教練</span><span class="btn">LINE：@demo-wang</span>
+              </div>
             </div>
             <p class="state" style="margin-top: 12px">轉帳版 ③：教練按了已收款</p>
             <div class="screen">
-              <div class="okbox">已收款，報名完成 ✓</div>
+              <div class="okbox"><span class="signo">B07</span> 已收款，報名完成 ✓</div>
               <div class="meta">新春桌球體驗營・2026/12/20（日）10:00–12:00・市民運動中心 3 樓</div>
+              <div class="gray">要取消請聯絡教練。</div>
+              <div class="contact">
+                <span>有問題請聯絡教練</span><span class="btn">LINE：@demo-wang</span>
+              </div>
             </div>
             <p class="state" style="margin-top: 12px">現場付款版</p>
-            <div class="screen new">
-              <div class="okbox">報名成功 ✓</div>
+            <div class="screen">
+              <div class="okbox"><span class="signo">C04</span> 報名成功 ✓</div>
               <div class="amber" style="font-size: 14px">
-                當天請準備 <b>NT$ 300</b>，現場付給教練。
+                當天請準備 <b>NT$ 600</b>（2 人），現場付給教練。
               </div>
               <div class="meta">親子桌球日・2026/12/27（日）14:00–16:00</div>
-              <div class="gray">之後要查看或取消，請打開這一頁（建議加入書籤或截圖）。</div>
+              <div class="gray">當天現場付款，不能來請提早告訴教練，把名額讓給候補的人。</div>
+              <div class="hint">
+                之後要查看或取消，請打開這一頁（建議加入書籤或截圖）。　<span class="lnk"
+                  >取消報名</span
+                >
+              </div>
+              <div class="contact">
+                <span>有問題請聯絡教練</span><span class="btn">LINE：@demo-wang</span>
+              </div>
             </div>
-            <p class="state" style="margin-top: 12px">其他狀態</p>
+          </div>
+        </div>
+        <div class="grid g3">
+          <div>
+            <p class="state">候補版 <small>（沒有收款帳號、不用付款）</small></p>
+            <div class="screen new">
+              <div class="okbox" style="background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a">
+                <span class="signo">B12</span> 候補中，第 2 順位
+              </div>
+              <div class="gray">
+                有空位時教練會打電話給你（0900-000-212）。現在不用付款。<br />接到電話後，請再打開這一頁，會看到付款方式。
+              </div>
+              <div class="meta">新春桌球體驗營・12/20（日）10:00・蔡宜君・2 人</div>
+              <div class="hint">不想等了？ <span class="lnk">取消候補</span></div>
+              <div class="contact"><span>有問題請聯絡教練</span><span class="btn">LINE</span></div>
+            </div>
+            <p class="state" style="margin-top: 12px">活動開始後還在候補</p>
             <div class="screen">
               <div class="gray">
-                <b>名額已釋出</b>　超過保留時間沒有填末 5 碼。<br />還有名額時：下面仍有末 5
-                碼欄位，填了就恢復報名。<br />已額滿時：「目前已額滿。如果你已經轉帳，請直接聯絡教練」＋教練的電話與
-                LINE。
+                <span class="signo">B13</span> 未遞補。這次沒有空出名額，謝謝你的耐心。
               </div>
-              <div class="amber">
-                <b>這場活動已取消</b>　原因：場地臨時整修。如果你已經付款，請聯絡教練。
+            </div>
+          </div>
+          <div>
+            <p class="state">已取消版 <small>（教練取消時填的原因，報名者看得到）</small></p>
+            <div class="screen new">
+              <div class="gray" style="margin-top: 0">
+                <span class="signo">B06</span> <b>已取消</b><br />教練取消了這筆報名。原因：12/18
+                來電說臨時要出差，不能參加。
               </div>
-              <div class="gray"><b>免費活動</b>：只有「報名成功 ✓」與活動資訊。</div>
+              <p class="state" style="margin-top: 10px">退款紀錄的三種樣子</p>
+              <div class="amber">已取消，退費請等教練處理。</div>
+              <div class="okbox" style="font-size: 13px; margin-top: 8px">
+                已取消，教練已退款（12/18）。
+              </div>
+              <div class="gray">已取消，依說明不退費。</div>
+              <div class="hint">還沒付過錢就取消的，只顯示「已取消」，沒有退款這一行。</div>
+              <div class="contact"><span>有問題請聯絡教練</span><span class="btn">LINE</span></div>
+            </div>
+          </div>
+          <div>
+            <p class="state">活動時間已更改</p>
+            <div class="screen new">
+              <div class="amber"><b>活動時間已更改</b>　請以下面的新時間為準。</div>
+              <div class="okbox" style="margin-top: 8px">
+                <span class="signo">B01</span> 已收款，報名完成 ✓
+              </div>
+              <dl class="facts" style="margin-top: 8px">
+                <dt>時間</dt>
+                <dd><b>2026/12/20（日）14:00–16:00</b></dd>
+                <dt>地點</dt>
+                <dd>市民運動中心 3 樓</dd>
+              </dl>
+              <div class="hint">新時間不方便？請聯絡教練。</div>
+              <div class="contact"><span>有問題請聯絡教練</span><span class="btn">LINE</span></div>
             </div>
           </div>
         </div>
@@ -1209,7 +1932,7 @@
           <div class="screen phone">
             <p class="state">手機：轉帳版</p>
             <div class="okbox" style="font-size: 13.5px">
-              報名已收到，還差一步：轉帳並回來填末 5 碼
+              <span class="signo">B07</span> 報名已收到，還差一步：轉帳並回來填末 5 碼
             </div>
             <div class="amber"><b>保留到 12/02（三）21:14</b></div>
             <div class="bank" style="margin-top: 8px">
@@ -1224,8 +1947,8 @@
                 <dd>NT$ 500</dd>
                 <span></span>
                 <dt>備註</dt>
-                <dd>請寫 張小安</dd>
-                <span></span>
+                <dd>請寫：<b class="mono">B07</b></dd>
+                <span class="btn">複製</span>
               </dl>
             </div>
             <div class="lab">轉出帳號的末 5 碼</div>
@@ -1235,13 +1958,35 @@
             <div style="margin-top: 10px">
               <span class="btn pri big" style="display: block; text-align: center">送出</span>
             </div>
+            <div class="contact"><span>有問題請聯絡教練</span><span class="btn">LINE</span></div>
+          </div>
+          <div>
+            <p class="state">其他狀態</p>
+            <div class="screen">
+              <div class="gray">
+                <b>名額已釋出</b>　超過保留時間沒有填末 5 碼。<br />還有名額時：下面仍有末 5
+                碼欄位，填了就恢復報名。<br />已額滿時：「名額已釋出，目前已額滿。如果你已經轉帳，請直接聯絡教練」＋教練的
+                LINE。
+              </div>
+              <div class="amber">
+                <b>這場活動已取消</b
+                >　原因：場地臨時整修。<br />付過錢的：「已取消，退費請等教練處理」。
+              </div>
+              <div class="gray">
+                <b>免費活動</b>：報名編號＋「報名成功 ✓」與活動資訊，可以取消報名。
+              </div>
+              <div class="gray">
+                <b>教練尚未提供收款帳號</b>：「教練尚未提供收款帳號，請直接聯絡教練」＋LINE。
+              </div>
+              <div class="gray"><b>活動結束 90 天後</b>：「這場活動已結束，報名資料已刪除」。</div>
+            </div>
           </div>
         </div>
         <div class="burden">
           <b>使用者多做幾步、多懂什麼</b>現場付款：送出就結束。轉帳：多「去轉帳」和「回來填 5
-          個數字」兩步，三件要懂的事（保留到幾點、備註寫什麼、末 5
-          碼是什麼）都直接寫在這一頁，不用問教練。系統目前沒辦法通知報名者，所以「教練確認收款了」要他自己回這一頁才看得到（規格
-          §18 Q9）。
+          個數字」兩步，三件要懂的事（保留到幾點、備註寫報名編號、末 5
+          碼是什麼）都直接寫在這一頁，不用問教練。候補：送出後等電話。系統沒辦法通知報名者，所以「教練確認收款了」「轉成正式報名」「活動改時間」都要他自己回這一頁才看得到；每一頁都放教練的
+          LINE。
         </div>
       </section>
 
@@ -1250,7 +1995,7 @@
         <header>
           <span class="num">E7</span>
           <h2>查詢我的報名（弄丟連結時）</h2>
-          <span class="tag t-new">新畫面</span> <span class="tag t-q">待決定 Q4</span>
+          <span class="tag t-new">新畫面</span>
         </header>
         <p class="src">
           在活動頁按「查詢我的報名」展開的小表單。對話框樣式依
@@ -1292,129 +2037,194 @@
       <section class="mock">
         <header>
           <span class="num">E8</span>
-          <h2>教練端名單與核對收款</h2>
+          <h2>教練端名單與核對收款（卡片）</h2>
           <span class="tag t-new">新畫面</span>
         </header>
         <p class="src">
-          上方統計依儀表板的四張統計卡（<code>p2-T10-有待確認-1280.png</code>），狀態標籤的顏色沿用預約管理（待確認琥珀、已確認綠、已取消灰）。
+          上方統計依儀表板的統計卡（<code>p2-T10-有待確認-1280.png</code>），狀態標籤的顏色沿用預約管理（待確認琥珀、已確認綠、已取消灰）。名單分成正式報名／候補／已取消三區；預設是卡片，可以切成表格（E8b）。Owner
+          與助教看到的一樣，所有按鈕都能用。
         </p>
         <div class="screen">
           <div class="lnk" style="text-decoration: none; padding: 0">← 活動</div>
           <div class="row1">
             <div>
               <p class="ptitle">新春桌球體驗營 <span class="pill p-ok">開放報名</span></p>
-              <p class="psub">2026/12/20（日）10:00–12:00・NT$ 500・報名後轉帳</p>
+              <p class="psub">2026/12/20（日）10:00–12:00・NT$ 500／人・報名後轉帳</p>
             </div>
             <div class="acts">
               <span class="btn">複製連結</span><span class="btn">複製全部電話</span
-              ><span class="btn">停止報名</span><span class="lnk">編輯</span>
+              ><span class="btn">停止報名</span><span class="lnk">編輯</span
+              ><span class="lnk">取消活動</span>
             </div>
           </div>
-          <div class="kpis">
-            <div class="kpi"><b>7 / 12</b><span>已佔名額</span></div>
+          <div class="kpis k6">
+            <div class="kpi"><b>10 / 12</b><span>已佔名額（人）</span></div>
             <div class="kpi" style="border-color: #fcd34d">
               <b>2</b><span>待核對（已填末 5 碼）</span>
             </div>
-            <div class="kpi"><b>3</b><span>已收款・NT$ 1,500</span></div>
+            <div class="kpi"><b>3</b><span>已收款・NT$ 3,000</span></div>
             <div class="kpi"><b>2</b><span>待付款（保留中）</span></div>
+            <div class="kpi new"><b>3</b><span>候補</span></div>
+            <div class="kpi new" style="border-color: #fda4af"><b>1</b><span>待處理退款</span></div>
           </div>
-          <div class="acts" style="margin-bottom: 10px">
-            <span class="chip on">全部 9</span><span class="chip">待核對 2</span
-            ><span class="chip">待付款 2</span><span class="chip">已收款 3</span
-            ><span class="chip">逾期釋出 1</span><span class="chip">已取消 1</span>
+          <div class="info new" style="margin: 0 0 12px">
+            <b>目前空出 2 個名額</b>，候補還有 3 筆。請打電話給候補的人，再按「轉成正式報名」。<span
+              class="lnk"
+              >看候補</span
+            >
           </div>
-          <table class="list">
-            <tr>
-              <th>姓名</th>
-              <th>手機</th>
-              <th>葷食或素食？</th>
-              <th>幾年</th>
-              <th>末 5 碼</th>
-              <th>狀態</th>
-              <th></th>
-            </tr>
-            <tr>
-              <td><b>張小安</b></td>
-              <td class="mono">0912-345-678</td>
-              <td>葷</td>
-              <td>0</td>
-              <td class="mono"><b>12345</b></td>
-              <td>
-                <span class="pill p-pend">待核對</span>
-                <div class="hint">11/30 21:40 填</div>
-              </td>
-              <td>
-                <div class="acts">
-                  <span class="btn pri">已收款</span><span class="lnk">更多</span>
+          <div class="row1 new" style="margin-bottom: 12px; align-items: center; padding: 4px">
+            <div class="acts">
+              <span class="seg"><span class="on">卡片</span><span>表格</span></span>
+              <span class="chip on">全部 13</span><span class="chip">正式報名 8</span
+              ><span class="chip">候補 3</span><span class="chip">已取消 2</span>
+            </div>
+            <span class="btn">匯出</span>
+          </div>
+
+          <p class="state">正式報名 <small>8 筆・佔 10 人（逾期釋出的不佔）</small></p>
+          <div class="grid g2" style="margin-top: 0">
+            <div class="card">
+              <div class="row1">
+                <div>
+                  <span class="signo">B07</span> <b style="font-size: 15px">張小安</b>・1 人
+                  <span class="pill p-pend">待核對</span>
+                  <div class="meta mono">0912-345-678</div>
                 </div>
-              </td>
-            </tr>
-            <tr>
-              <td><b>李大同</b></td>
-              <td class="mono">0933-222-111</td>
-              <td>素</td>
-              <td>3</td>
-              <td class="mono"><b>67890</b></td>
-              <td>
-                <span class="pill p-pend">待核對</span>
-                <div class="hint">11/30 22:05 填</div>
-              </td>
-              <td>
-                <div class="acts">
-                  <span class="btn pri">已收款</span><span class="lnk">更多</span>
+                <span class="btn pri">已收款</span>
+              </div>
+              <div class="gray">
+                末 5 碼 <b class="mono" style="font-size: 15px">12345</b>・應收 NT$ 500・11/30 21:40
+                填
+              </div>
+              <div class="hint">
+                葷素：其他（蛋奶素）／程度 2／幾年 0　<span class="lnk">更多</span>
+              </div>
+            </div>
+            <div class="card">
+              <div class="row1">
+                <div>
+                  <span class="signo">B03</span> <b style="font-size: 15px">李大同</b>・1 人
+                  <span class="pill p-pend">待核對</span>
+                  <div class="meta mono">0933-222-111</div>
                 </div>
-              </td>
-            </tr>
-            <tr>
-              <td>陳美玲</td>
-              <td class="mono">0955-888-777</td>
-              <td>葷</td>
-              <td>—</td>
-              <td class="mono">54321</td>
-              <td>
-                <span class="pill p-ok">已收款</span>
-                <div class="hint">王教練・11/30 20:10</div>
-              </td>
-              <td><span class="lnk">更多</span></td>
-            </tr>
-            <tr>
-              <td>林志明</td>
-              <td class="mono">0966-123-123</td>
-              <td>葷</td>
-              <td>1</td>
-              <td>—</td>
-              <td>
-                <span class="pill p-blue">待付款</span>
-                <div class="hint">保留到 12/01 19:30</div>
-              </td>
-              <td>
-                <div class="acts"><span class="btn">已收款</span><span class="lnk">更多</span></div>
-              </td>
-            </tr>
-            <tr style="color: #9ca3af">
-              <td>王小華</td>
-              <td class="mono">0977-000-999</td>
-              <td>素</td>
-              <td>—</td>
-              <td>—</td>
-              <td><span class="pill p-off">逾期釋出</span></td>
-              <td>
-                <div class="acts"><span class="btn">恢復報名</span></div>
-              </td>
-            </tr>
-          </table>
-          <div class="hint" style="margin-top: 8px">
-            待核對的排最上面。「更多」裡有：請他重填末 5
-            碼、取消報名（要填原因）、取消已收款（按錯時用）。
+                <span class="btn pri">已收款</span>
+              </div>
+              <div class="gray">
+                末 5 碼 <b class="mono" style="font-size: 15px">67890</b>・應收 NT$ 500・11/30 22:05
+                填
+              </div>
+              <div class="hint">葷素：素／程度 3／幾年 3　<span class="lnk">更多</span></div>
+            </div>
+            <div class="card">
+              <div class="row1">
+                <div>
+                  <span class="signo">B04</span> <b style="font-size: 15px">林志明</b>・1 人
+                  <span class="pill p-blue">待付款</span>
+                  <div class="meta mono">0966-123-123</div>
+                </div>
+                <span class="btn">已收款</span>
+              </div>
+              <div class="hint">
+                保留到 12/02 19:30・應收 NT$ 500　<span class="lnk">更多</span>
+              </div>
+            </div>
+            <div class="card">
+              <div class="row1">
+                <div>
+                  <span class="signo">B02</span> <b style="font-size: 15px">周雅婷</b>・2 人
+                  <span class="pill p-ok">已收款</span>
+                  <div class="meta mono">0900-000-102</div>
+                </div>
+                <span class="lnk">更多</span>
+              </div>
+              <div class="hint">末 5 碼 24680・NT$ 1,000・王教練 11/30 20:10 按已收款</div>
+            </div>
+            <div class="card" style="color: #9ca3af">
+              <div class="row1">
+                <div>
+                  <span class="signo" style="background: #9ca3af">B05</span>
+                  <b style="font-size: 15px">王小華</b>・1 人
+                  <span class="pill p-off">逾期釋出</span>
+                  <div class="meta mono">0977-000-999</div>
+                </div>
+                <span class="btn">恢復報名</span>
+              </div>
+              <div class="hint">保留到 11/30 18:00，沒有填末 5 碼</div>
+            </div>
+            <div class="card" style="display: flex; align-items: center; color: #737373">
+              （另有 B01、B08、B10 三筆，略）
+            </div>
+          </div>
+          <div class="hint">
+            待核對的排最上面。「更多」裡有：請他重填末 5 碼、取消報名（要填原因，見
+            E8c）、取消已收款（按錯時用）。
+          </div>
+
+          <p class="state new" style="margin-top: 16px; padding: 4px">
+            候補 <small>3 筆・依順位。詳細見 E8a</small>
+          </p>
+          <div class="grid g3" style="margin-top: 0">
+            <div class="card">
+              <span class="pill p-blue">第 1 順位</span> <span class="signo">B11</span>
+              <b>鄭家豪</b>・1 人
+              <div class="meta mono">0900-000-211</div>
+              <div style="margin-top: 8px"><span class="btn pri">轉成正式報名</span></div>
+            </div>
+            <div class="card">
+              <span class="pill p-blue">第 2 順位</span> <span class="signo">B12</span>
+              <b>蔡宜君</b>・2 人
+              <div class="meta mono">0900-000-212</div>
+              <div style="margin-top: 8px"><span class="btn pri">轉成正式報名</span></div>
+            </div>
+            <div class="card">
+              <span class="pill p-blue">第 3 順位</span> <span class="signo">B13</span>
+              <b>劉俊傑</b>・1 人
+              <div class="meta mono">0900-000-213</div>
+              <div style="margin-top: 8px"><span class="btn pri">轉成正式報名</span></div>
+            </div>
+          </div>
+
+          <p class="state new" style="margin-top: 16px; padding: 4px">已取消 <small>2 筆</small></p>
+          <div class="grid g2" style="margin-top: 0">
+            <div class="card">
+              <div class="row1">
+                <div>
+                  <span class="signo">B06</span> <b>吳佩珊</b>・2 人
+                  <span class="pill p-off">已取消</span> <span class="pill p-red">待處理退款</span>
+                  <div class="meta mono">0911-222-333</div>
+                </div>
+              </div>
+              <div class="hint">已收 NT$ 1,000・原因：12/18 來電說臨時要出差，不能參加。</div>
+              <div class="acts" style="margin-top: 8px">
+                <span class="btn">已退款</span><span class="btn">不退款</span>
+              </div>
+            </div>
+            <div class="card" style="color: #737373">
+              <span class="signo" style="background: #9ca3af">B09</span> <b>楊小涵</b>・1 人
+              <span class="pill p-off">已取消</span>
+              <div class="hint">報名者自己取消（還沒付款，沒有退款紀錄）</div>
+            </div>
           </div>
         </div>
         <div class="grid g2">
           <div class="screen phone">
             <p class="state">手機 <small>（一筆一張卡片）</small></p>
+            <div class="kpis" style="grid-template-columns: repeat(3, 1fr)">
+              <div class="kpi"><b>10/12</b><span>已佔</span></div>
+              <div class="kpi"><b>3</b><span>候補</span></div>
+              <div class="kpi"><b>1</b><span>待處理退款</span></div>
+            </div>
+            <div class="info" style="margin: 0 0 10px">目前空出 2 個名額，候補還有 3 筆。</div>
+            <div class="acts" style="margin-bottom: 10px">
+              <span class="seg"><span class="on">卡片</span><span>表格</span></span
+              ><span class="btn">匯出</span>
+            </div>
             <div class="card">
               <div class="row1">
                 <div>
-                  <b style="font-size: 15px">張小安</b> <span class="pill p-pend">待核對</span>
+                  <span class="signo">B07</span> <b style="font-size: 15px">張小安</b>・1 人
+                  <span class="pill p-pend">待核對</span>
                   <div class="meta mono">0912-345-678</div>
                 </div>
                 <span class="btn pri">已收款</span>
@@ -1422,17 +2232,18 @@
               <div class="gray">
                 末 5 碼 <b class="mono" style="font-size: 15px">12345</b>・應收 NT$ 500
               </div>
-              <div class="hint">葷食或素食？葷　／　幾年：0　　<span class="lnk">更多</span></div>
+              <div class="hint">葷素：其他（蛋奶素）／程度 2　　<span class="lnk">更多</span></div>
             </div>
             <div class="card">
               <div class="row1">
                 <div>
-                  <b style="font-size: 15px">林志明</b> <span class="pill p-blue">待付款</span>
+                  <span class="signo">B04</span> <b style="font-size: 15px">林志明</b>・1 人
+                  <span class="pill p-blue">待付款</span>
                   <div class="meta mono">0966-123-123</div>
                 </div>
                 <span class="btn">已收款</span>
               </div>
-              <div class="hint">保留到 12/01 19:30　　<span class="lnk">更多</span></div>
+              <div class="hint">保留到 12/02 19:30　　<span class="lnk">更多</span></div>
             </div>
           </div>
           <div>
@@ -1440,118 +2251,899 @@
             <div class="screen">
               <table class="list">
                 <tr>
+                  <th>編號</th>
                   <th>姓名</th>
                   <th>手機</th>
+                  <th>人數</th>
                   <th>狀態</th>
                   <th></th>
                 </tr>
                 <tr>
-                  <td><b>吳佩珊</b></td>
-                  <td class="mono">0911-222-333</td>
+                  <td class="mono"><b>C01</b></td>
+                  <td><b>何小芸</b></td>
+                  <td class="mono">0900-000-301</td>
+                  <td>2</td>
                   <td><span class="pill p-blue">現場付款・未收</span></td>
                   <td><span class="btn pri">已收款</span></td>
                 </tr>
                 <tr>
+                  <td class="mono">C02</td>
                   <td>黃建國</td>
                   <td class="mono">0922-444-555</td>
+                  <td>1</td>
                   <td><span class="pill p-ok">已收款</span></td>
                   <td><span class="lnk">更多</span></td>
                 </tr>
               </table>
             </div>
-            <p class="state" style="margin-top: 12px">取消活動時</p>
+            <p class="state" style="margin-top: 12px">Owner 與助教</p>
+            <div class="screen">
+              <div class="gray">
+                助教看到的名單和 Owner
+                一樣，已收款、轉成正式報名、取消報名、恢復報名、登記退款、編輯、匯出都能做。只有收款帳號不能改（E3）。
+              </div>
+            </div>
+            <p class="state" style="margin-top: 12px">讀取失敗時</p>
+            <div class="screen">
+              <div class="gray">目前無法取得資料，請稍後再試（不會顯示成「0 筆報名」）。</div>
+            </div>
+          </div>
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b>對帳：打開名單 → 看銀行明細對備註的報名編號或末 5 碼 →
+          按一下「已收款」。一頁看完誰報了、誰付了、收了多少、誰在候補、哪些退款還沒處理，不用翻
+          LINE 找轉帳截圖。要懂的狀態：待付款、待核對、已收款、逾期釋出，加上候補與待處理退款。
+        </div>
+      </section>
+
+      <!-- E8a -->
+      <section class="mock">
+        <header>
+          <span class="num">E8a</span>
+          <h2>候補名單與轉成正式報名</h2>
+          <span class="tag t-new">新畫面</span> <span class="tag t-q">待決定 N5</span>
+        </header>
+        <p class="src">
+          名單頁的「候補」區，或上方「看候補」點進來。系統不會自動遞補、不會通知候補的人；教練打電話確認後按「轉成正式報名」，不限順位（規格
+          §5.5）。
+        </p>
+        <div class="grid g2">
+          <div class="screen">
+            <div class="row1" style="align-items: center">
+              <p class="ptitle" style="font-size: 17px">
+                候補 <small style="font-weight: 400">3 筆</small>
+              </p>
+              <span class="btn">複製候補電話</span>
+            </div>
+            <div class="info"><b>目前空出 2 個名額</b>（已佔 10 / 12）</div>
+            <table class="list" style="margin-top: 10px">
+              <tr>
+                <th>順位</th>
+                <th>編號</th>
+                <th>姓名・電話</th>
+                <th>人數</th>
+                <th>回答摘要</th>
+                <th></th>
+              </tr>
+              <tr>
+                <td><b>1</b></td>
+                <td class="mono">B11</td>
+                <td>
+                  <b>鄭家豪</b>
+                  <div class="hint mono">0900-000-211</div>
+                </td>
+                <td>1</td>
+                <td class="hint">葷／程度 1／幾年 0</td>
+                <td><span class="btn pri">轉成正式報名</span></td>
+              </tr>
+              <tr>
+                <td><b>2</b></td>
+                <td class="mono">B12</td>
+                <td>
+                  <b>蔡宜君</b>
+                  <div class="hint mono">0900-000-212</div>
+                </td>
+                <td>2</td>
+                <td class="hint">素／程度 2／幾年 1</td>
+                <td><span class="btn pri">轉成正式報名</span></td>
+              </tr>
+              <tr>
+                <td><b>3</b></td>
+                <td class="mono">B13</td>
+                <td>
+                  <b>劉俊傑</b>
+                  <div class="hint mono">0900-000-213</div>
+                </td>
+                <td>1</td>
+                <td class="hint">葷／程度 4／幾年 6</td>
+                <td><span class="btn pri">轉成正式報名</span></td>
+              </tr>
+            </table>
+            <div class="hint" style="margin-top: 8px">
+              順位照送出時間。第一位聯絡不上，可以先轉第二位。活動開始後還在候補的，顯示「未遞補」，不用處理。
+            </div>
+            <p class="state" style="margin-top: 14px">有人取消、空出名額時教練收到的通知</p>
+            <div class="gray">
+              <b>活動有空位</b>　新春桌球體驗營空出 2 個名額，候補還有 3 筆，請聯絡候補的人。
+            </div>
+          </div>
+          <div>
+            <p class="state">按「轉成正式報名」：轉帳的活動</p>
             <div class="screen">
               <div class="sec" style="margin: 0">
-                <h4>確定要取消這場活動嗎？</h4>
-                <div class="amber">
-                  <b>系統不會通知已報名的 7 個人。</b>請自己聯絡他們；已收的款項也請自行退回。
+                <h4>把 B11 鄭家豪（1 人）轉成正式報名？</h4>
+                <div class="info">
+                  會替他保留名額到 <b>12/03（四）15:20</b>，請提醒他打開報名連結付款。
                 </div>
-                <div class="lab">取消原因＊ <small>（報名的人打開報名頁會看到）</small></div>
-                <div class="inp ph">&nbsp;</div>
+                <div class="hint">
+                  他打開原本的報名連結，就會看到收款帳號與保留期限。系統不會通知他，請電話中直接告訴他。
+                </div>
                 <div class="acts" style="justify-content: flex-end; margin-top: 12px">
-                  <span class="btn">返回</span><span class="btn">複製全部電話</span
-                  ><span class="btn red">取消活動</span>
+                  <span class="btn">返回</span><span class="btn pri">轉成正式報名</span>
+                </div>
+              </div>
+              <div class="hint" style="margin-top: 8px">
+                現場付款或免費的活動：轉過去就是「已報名」，對話框改成「請告訴他當天要準備 NT$
+                〈金額〉」。
+              </div>
+            </div>
+            <p class="state" style="margin-top: 14px">名額不夠這筆的人數時</p>
+            <div class="screen">
+              <div class="sec" style="margin: 0">
+                <h4>把 B12 蔡宜君（2 人）轉成正式報名？</h4>
+                <div class="amber">
+                  <b>會超過名額上限。</b>目前只空出 1 個名額，這筆有 2 人，轉過去會變成 13 / 12。
+                </div>
+                <div class="acts" style="justify-content: flex-end; margin-top: 12px">
+                  <span class="btn">返回</span><span class="btn pri">仍要轉成正式報名</span>
                 </div>
               </div>
             </div>
-            <p class="state" style="margin-top: 12px">
-              助教看到的 <span class="tag t-q">待決定 Q12</span>
-            </p>
+            <p class="state" style="margin-top: 14px">轉過去之後，出現在「正式報名」區</p>
             <div class="screen">
-              <div class="gray">
-                照建議的選項：看得到名單與狀態（當天點名用），沒有「已收款」「取消報名」「編輯」等按鈕。
+              <div class="card" style="margin: 0">
+                <div class="row1">
+                  <div>
+                    <span class="signo">B11</span> <b style="font-size: 15px">鄭家豪</b>・1 人
+                    <span class="pill p-blue">待付款</span>
+                    <div class="meta mono">0900-000-211</div>
+                  </div>
+                  <span class="btn">已收款</span>
+                </div>
+                <div class="hint">保留到 12/03 15:20・由候補轉入（王教練 12/02 15:20）</div>
               </div>
             </div>
           </div>
         </div>
         <div class="burden">
-          <b>使用者多做幾步、多懂什麼</b>對帳：打開名單 → 看銀行明細對末 5 碼 →
-          按一下「已收款」。一頁看完誰報了、誰付了、收了多少，不用翻 LINE
-          找轉帳截圖。要懂四個狀態：待付款、待核對、已收款、逾期釋出。
+          <b>使用者多做幾步、多懂什麼</b>有空位時：看候補 → 打電話 →
+          按一下「轉成正式報名」。要懂的只有「候補不會自動遞補，要自己打電話」。名額不夠時系統提醒，但不擋，讓教練自己決定。
+        </div>
+      </section>
+
+      <!-- E8b -->
+      <section class="mock">
+        <header>
+          <span class="num">E8b</span>
+          <h2>名單表格與匯出</h2>
+          <span class="tag t-new">新畫面</span>
+        </header>
+        <p class="src">
+          名單頁切到「表格」。一筆一列，每一題一欄；可以篩選、點欄位標題排序；「匯出」下載試算表打得開的檔案（規格
+          §5.11）。表格樣式沿用預約管理的清單表格。
+        </p>
+        <p class="state">活動結束後、刪除前 14 天起，名單頁上方</p>
+        <div class="amber new" style="margin: 0 0 12px">
+          這場活動的報名資料會在 <b>2027/03/20</b> 自動刪除，需要留存請先匯出。　<span class="btn"
+            >匯出</span
+          >
+        </div>
+        <div class="screen">
+          <div class="row1" style="margin-bottom: 12px; align-items: center">
+            <div class="acts">
+              <span class="seg"><span>卡片</span><span class="on">表格</span></span>
+              <span class="chip on">全部 13</span><span class="chip">正式報名 8</span
+              ><span class="chip">候補 3</span><span class="chip">已取消 2</span>
+            </div>
+            <span class="btn pri">匯出</span>
+          </div>
+          <div style="overflow-x: auto">
+            <table class="list wide">
+              <tr>
+                <th>編號 <span class="sort">▲</span></th>
+                <th>姓名 <span class="sort">▲▼</span></th>
+                <th>電話</th>
+                <th>人數 <span class="sort">▲▼</span></th>
+                <th>狀態 <span class="sort">▲▼</span></th>
+                <th>金額</th>
+                <th>末 5 碼</th>
+                <th>葷食或素食？</th>
+                <th>想加強哪些？</th>
+                <th>怎麼知道這場活動的？</th>
+                <th>程度</th>
+                <th>生日</th>
+                <th>幾年</th>
+                <th>想對教練說的話</th>
+                <th>報名時間 <span class="sort">▲▼</span></th>
+              </tr>
+              <tr>
+                <td class="mono">B01</td>
+                <td class="nw">陳美玲</td>
+                <td class="mono nw">0955-888-777</td>
+                <td>1</td>
+                <td><span class="pill p-ok">已收款</span></td>
+                <td class="nw">NT$ 500</td>
+                <td class="mono">54321</td>
+                <td>葷</td>
+                <td class="nw">正手、步法</td>
+                <td>朋友介紹</td>
+                <td>3</td>
+                <td class="nw">1990/02/11</td>
+                <td>2</td>
+                <td>—</td>
+                <td class="nw">11/28 09:12</td>
+              </tr>
+              <tr>
+                <td class="mono">B02</td>
+                <td class="nw">周雅婷</td>
+                <td class="mono nw">0900-000-102</td>
+                <td>2</td>
+                <td><span class="pill p-ok">已收款</span></td>
+                <td class="nw">NT$ 1,000</td>
+                <td class="mono">24680</td>
+                <td>素</td>
+                <td class="nw">發球</td>
+                <td>Instagram</td>
+                <td>1</td>
+                <td class="nw">1998/09/30</td>
+                <td>0</td>
+                <td class="nw">跟妹妹一起來</td>
+                <td class="nw">11/28 10:40</td>
+              </tr>
+              <tr>
+                <td class="mono">B07</td>
+                <td class="nw">張小安</td>
+                <td class="mono nw">0912-345-678</td>
+                <td>1</td>
+                <td><span class="pill p-pend">待核對</span></td>
+                <td class="nw">NT$ 500</td>
+                <td class="mono">12345</td>
+                <td class="nw">其他：蛋奶素</td>
+                <td class="nw">發球、反手</td>
+                <td>Instagram</td>
+                <td>2</td>
+                <td class="nw">1995/06/18</td>
+                <td>0</td>
+                <td>—</td>
+                <td class="nw">11/30 21:14</td>
+              </tr>
+              <tr>
+                <td class="mono">B12</td>
+                <td class="nw">蔡宜君</td>
+                <td class="mono nw">0900-000-212</td>
+                <td>2</td>
+                <td class="nw"><span class="pill p-blue">候補・第 2 順位</span></td>
+                <td>—</td>
+                <td>—</td>
+                <td>素</td>
+                <td>正手</td>
+                <td>朋友介紹</td>
+                <td>2</td>
+                <td class="nw">2001/12/05</td>
+                <td>1</td>
+                <td>—</td>
+                <td class="nw">12/01 08:30</td>
+              </tr>
+              <tr style="color: #9ca3af">
+                <td class="mono">B06</td>
+                <td class="nw">吳佩珊</td>
+                <td class="mono nw">0911-222-333</td>
+                <td>2</td>
+                <td class="nw">
+                  <span class="pill p-off">已取消</span> <span class="pill p-red">待處理退款</span>
+                </td>
+                <td class="nw">NT$ 1,000</td>
+                <td class="mono">13579</td>
+                <td>葷</td>
+                <td>—</td>
+                <td>Instagram</td>
+                <td>3</td>
+                <td class="nw">1993/04/22</td>
+                <td>4</td>
+                <td>—</td>
+                <td class="nw">11/28 11:02</td>
+              </tr>
+            </table>
+          </div>
+          <div class="hint" style="margin-top: 8px">
+            停用的題目也有一欄（舊回答照樣顯示）。匯出的內容＝目前篩選的結果。
+          </div>
+        </div>
+        <div class="grid g2">
+          <div class="screen phone">
+            <p class="state">手機：表格可以左右捲動</p>
+            <div class="acts" style="margin-bottom: 10px">
+              <span class="seg"><span>卡片</span><span class="on">表格</span></span
+              ><span class="btn">匯出</span>
+            </div>
+            <div style="overflow-x: auto">
+              <table class="list wide" style="min-width: 640px">
+                <tr>
+                  <th>編號</th>
+                  <th>姓名</th>
+                  <th>電話</th>
+                  <th>人數</th>
+                  <th>狀態</th>
+                  <th>金額</th>
+                  <th>末 5 碼</th>
+                  <th>葷食或素食？</th>
+                </tr>
+                <tr>
+                  <td class="mono">B01</td>
+                  <td class="nw">陳美玲</td>
+                  <td class="mono nw">0955-888-777</td>
+                  <td>1</td>
+                  <td><span class="pill p-ok">已收款</span></td>
+                  <td class="nw">NT$ 500</td>
+                  <td class="mono">54321</td>
+                  <td>葷</td>
+                </tr>
+                <tr>
+                  <td class="mono">B07</td>
+                  <td class="nw">張小安</td>
+                  <td class="mono nw">0912-345-678</td>
+                  <td>1</td>
+                  <td><span class="pill p-pend">待核對</span></td>
+                  <td class="nw">NT$ 500</td>
+                  <td class="mono">12345</td>
+                  <td class="nw">其他：蛋奶素</td>
+                </tr>
+              </table>
+            </div>
+            <div class="hint">← 左右滑動看其他欄 →</div>
+          </div>
+          <div>
+            <p class="state">匯出失敗時</p>
+            <div class="screen">
+              <div class="gray">「匯出失敗，請稍後再試」（不會下載到空白或只有一半的檔案）。</div>
+            </div>
+            <p class="state" style="margin-top: 14px">報名資料已滿 90 天、被刪除之後</p>
+            <div class="screen new">
+              <div class="gray" style="margin-top: 0">
+                <b>報名資料已於 2027/03/20 刪除，只保留統計。</b>
+              </div>
+              <div class="kpis" style="grid-template-columns: repeat(3, 1fr); margin-top: 10px">
+                <div class="kpi"><b>9 筆</b><span>正式報名・12 人</span></div>
+                <div class="kpi"><b>9 筆</b><span>已收款・NT$ 6,000</span></div>
+                <div class="kpi"><b>2 筆</b><span>候補（未遞補）</span></div>
+                <div class="kpi"><b>2 筆</b><span>取消</span></div>
+                <div class="kpi"><b>1 筆</b><span>已退款</span></div>
+                <div class="kpi"><b>0 筆</b><span>刪除時仍待處理退款</span></div>
+              </div>
+              <div class="hint">題目還留著，可以「複製一場」。沒有名單、表格、匯出。</div>
+            </div>
+          </div>
+        </div>
+        <p class="state" style="margin-top: 16px">
+          匯出檔打開後的樣子 <small>（檔名：新春桌球體驗營-報名名單-2026-12-21.csv）</small>
+        </p>
+        <div class="screen" style="overflow-x: auto">
+          <table class="sheet">
+            <tr>
+              <th></th>
+              <th>A</th>
+              <th>B</th>
+              <th>C</th>
+              <th>D</th>
+              <th>E</th>
+              <th>F</th>
+              <th>G</th>
+              <th>H</th>
+              <th>I</th>
+              <th>J</th>
+              <th>K</th>
+              <th>L</th>
+              <th>M</th>
+              <th>N</th>
+              <th>O</th>
+              <th>P</th>
+              <th>Q</th>
+              <th>R</th>
+              <th>S</th>
+              <th>T</th>
+            </tr>
+            <tr class="hd">
+              <th>1</th>
+              <td>編號</td>
+              <td>姓名</td>
+              <td>電話</td>
+              <td>人數</td>
+              <td>狀態</td>
+              <td>候補順位</td>
+              <td>應付金額</td>
+              <td>付款方式</td>
+              <td>末 5 碼</td>
+              <td>收款時間</td>
+              <td>退款紀錄</td>
+              <td>取消原因</td>
+              <td>報名時間</td>
+              <td>葷食或素食？</td>
+              <td>想加強哪些？</td>
+              <td>怎麼知道這場活動的？</td>
+              <td>你覺得自己的程度？</td>
+              <td>生日</td>
+              <td>打桌球幾年了？</td>
+              <td>想對教練說的話</td>
+            </tr>
+            <tr>
+              <th>2</th>
+              <td>B01</td>
+              <td>陳美玲</td>
+              <td>0955888777</td>
+              <td>1</td>
+              <td>已收款</td>
+              <td></td>
+              <td>500</td>
+              <td>報名後轉帳</td>
+              <td>54321</td>
+              <td>2026/11/28 20:10</td>
+              <td></td>
+              <td></td>
+              <td>2026/11/28 09:12</td>
+              <td>葷</td>
+              <td>正手、步法</td>
+              <td>朋友介紹</td>
+              <td>3</td>
+              <td>1990/02/11</td>
+              <td>2</td>
+              <td></td>
+            </tr>
+            <tr>
+              <th>3</th>
+              <td>B06</td>
+              <td>吳佩珊</td>
+              <td>0911222333</td>
+              <td>2</td>
+              <td>已取消</td>
+              <td></td>
+              <td>1000</td>
+              <td>報名後轉帳</td>
+              <td>13579</td>
+              <td>2026/11/28 21:30</td>
+              <td>待處理退款</td>
+              <td>12/18 來電說臨時要出差，不能參加。</td>
+              <td>2026/11/28 11:02</td>
+              <td>葷</td>
+              <td></td>
+              <td>Instagram</td>
+              <td>3</td>
+              <td>1993/04/22</td>
+              <td>4</td>
+              <td></td>
+            </tr>
+            <tr>
+              <th>4</th>
+              <td>B12</td>
+              <td>蔡宜君</td>
+              <td>0900000212</td>
+              <td>2</td>
+              <td>候補</td>
+              <td>2</td>
+              <td></td>
+              <td>報名後轉帳</td>
+              <td></td>
+              <td></td>
+              <td></td>
+              <td></td>
+              <td>2026/12/01 08:30</td>
+              <td>素</td>
+              <td>正手</td>
+              <td>朋友介紹</td>
+              <td>2</td>
+              <td>2001/12/05</td>
+              <td>1</td>
+              <td></td>
+            </tr>
+          </table>
+        </div>
+        <div class="hint" style="margin-top: 6px">
+          電話開頭的 0 不會被試算表吃掉；多選的答案用「、」隔開；開頭是 = + - @
+          的回答會自動處理，不會被當成公式；中文打開不會變亂碼。收款帳號不會出現在匯出檔裡。
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b
+          >想整理名單：按「表格」；想留存或給別人：按「匯出」，一個檔案用 Excel、Google
+          試算表、Numbers 都打得開。要懂的只有「活動結束 90 天後資料會刪除，要留就先匯出」，刪除前
+          14 天名單頁上方會提醒。
+        </div>
+      </section>
+
+      <!-- E8c -->
+      <section class="mock">
+        <header>
+          <span class="num">E8c</span>
+          <h2>取消報名與登記退款</h2>
+          <span class="tag t-new">新畫面</span>
+        </header>
+        <p class="src">
+          對話框樣式依
+          <code>p2-T6-教練取消對話框-1280.png</code
+          >。退不退由教練決定，系統不經手錢，只記錄「教練說退了／不退」（規格 §5.8、§5.9）。
+        </p>
+        <div class="grid g2">
+          <div>
+            <p class="state">取消一筆已收款的報名（「更多」→「取消報名」）</p>
+            <div class="screen">
+              <div class="sec" style="margin: 0">
+                <h4>取消 B02 周雅婷（2 人）的報名？</h4>
+                <div class="gray" style="margin-top: 0">這筆已收款 NT$ 1,000。</div>
+                <div class="amber">
+                  依你的說明，這筆已在不退費期限內（活動開始前 3 天內，12/17（四）10:00
+                  之後）。退不退由你決定，這只是參考。
+                </div>
+                <div class="lab">取消原因＊</div>
+                <div class="inp ph" style="min-height: 54px">例如：本人來電說不能參加</div>
+                <div class="hint"><b>報名者看得到這段原因</b>（在他的報名結果頁）。</div>
+                <div class="info">
+                  取消後這筆會列為「待處理退款」。你實際處理完，再按「已退款」或「不退款」登記。
+                </div>
+                <div class="acts" style="justify-content: flex-end; margin-top: 12px">
+                  <span class="btn">返回</span><span class="btn red">取消報名</span>
+                </div>
+              </div>
+              <div class="hint" style="margin-top: 8px">
+                還在期限外時，提示改成「依你的說明，這筆在不退費期限外（12/17（四）10:00
+                之前），照說明應全額退費」。還沒付過錢的報名，沒有這兩段提示、也不會進待處理退款。
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="state">取消後：名單「已取消」區的待處理退款</p>
+            <div class="screen">
+              <div class="card">
+                <div class="row1">
+                  <div>
+                    <span class="signo">B02</span> <b>周雅婷</b>・2 人
+                    <span class="pill p-off">已取消</span>
+                    <span class="pill p-red">待處理退款</span>
+                    <div class="meta mono">0900-000-102</div>
+                  </div>
+                </div>
+                <div class="hint">
+                  已收 NT$ 1,000・原因：本人來電說不能參加・王教練 12/18 10:30 取消
+                </div>
+                <div class="acts" style="margin-top: 8px">
+                  <span class="btn">已退款</span><span class="btn">不退款</span>
+                </div>
+              </div>
+            </div>
+            <p class="state" style="margin-top: 12px">登記之後</p>
+            <div class="screen">
+              <div class="card">
+                <span class="signo">B02</span> <b>周雅婷</b>・2 人
+                <span class="pill p-off">已取消</span> <span class="pill p-ok">已退款</span>
+                <div class="hint">陳教練 12/19 14:05 登記　<span class="lnk">改回待處理</span></div>
+              </div>
+              <div class="card" style="margin-bottom: 0">
+                <span class="signo">B06</span> <b>吳佩珊</b>・2 人
+                <span class="pill p-off">已取消</span> <span class="pill p-lock">不退款</span>
+                <div class="hint">王教練 12/19 09:40 登記　<span class="lnk">改回待處理</span></div>
+              </div>
+              <div class="hint" style="margin-top: 8px">
+                報名者的結果頁跟著變成「已取消，教練已退款」或「已取消，依說明不退費」（E6）。
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="state" style="margin-top: 16px">取消整場活動（名單頁「取消活動」）</p>
+        <div class="grid g2" style="margin-top: 0">
+          <div class="screen">
+            <div class="sec" style="margin: 0">
+              <h4>確定要取消「新春桌球體驗營」嗎？</h4>
+              <div class="amber">
+                <b>系統不會通知報名者，請自行聯絡。</b>已報名 8 筆、候補 3 筆。
+                <div class="acts" style="margin-top: 6px">
+                  <span class="btn">複製全部電話</span><span class="btn">複製候補電話</span>
+                </div>
+              </div>
+              <div class="info">
+                <b>5 筆付過錢的報名（已收款 3 筆、待核對 2 筆）會列為待處理退款</b
+                >，處理完再逐筆登記。
+              </div>
+              <div class="lab">取消原因＊ <small>（報名的人打開報名頁會看到）</small></div>
+              <div class="inp ph">例如：場地臨時整修</div>
+              <div class="acts" style="justify-content: flex-end; margin-top: 12px">
+                <span class="btn">返回</span><span class="btn red">取消活動</span>
+              </div>
+            </div>
+          </div>
+          <div class="screen">
+            <p class="state">取消之後的名單頁</p>
+            <div class="amber" style="margin-top: 0">
+              <b>這場活動已取消</b>　原因：場地臨時整修。　<span class="btn">複製全部電話</span>
+            </div>
+            <div class="kpis" style="grid-template-columns: repeat(2, 1fr); margin-top: 10px">
+              <div class="kpi" style="border-color: #fda4af"><b>6</b><span>待處理退款</span></div>
+              <div class="kpi"><b>0</b><span>已退款</span></div>
+            </div>
+            <div class="hint">
+              名單變唯讀，只剩「已退款／不退款」可以按；時段恢復開放預約（E9）。
+            </div>
+          </div>
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b
+          >多一件「登記退款」的事，只有付過錢又取消的才會出現，名單上方直接數給你看還剩幾筆。退不退系統不替你決定，只把你自己寫的規則算好日期給你參考。
+        </div>
+      </section>
+
+      <!-- E9 -->
+      <section class="mock">
+        <header>
+          <span class="num">E9</span>
+          <h2>教練行事曆上的活動</h2>
+          <span class="tag t-new">改現有畫面</span> <span class="tag t-q">待決定 N3、N4、N8</span>
+        </header>
+        <p class="src">
+          依現有行事曆版型繪製（<code>src/app/(tenant)/calendar/page.tsx</code>、<code>week-grid.tsx</code>、<code>view-tabs.tsx</code>、<code>member-filter.tsx</code>：頁首、檢視成員、週切換、週／列表／月分頁、7
+          欄週格子、時段左側色條），字型與顏色為近似。只畫
+          08:00～13:00。活動只擋「帶活動的教練」的時段；已有的預約不會被取消（規格 §13.1）。
+        </p>
+        <div class="screen">
+          <div class="kick">CALENDAR · 行事曆</div>
+          <p class="ptitle" style="margin-top: 4px">行事曆 <span class="disp">CALENDAR</span></p>
+          <p class="psub">檢視 2 位成員的時段</p>
+          <div class="row1" style="align-items: center; flex-wrap: wrap; margin-bottom: 12px">
+            <div class="acts">
+              <span class="btn">檢視：全部 2 位 ▾</span>
+              <span class="btn">◄</span>
+              <span class="mono" style="font-size: 13px">2026/12/14 – 12/20</span>
+              <span class="lnk" style="text-decoration: none">本週</span>
+              <span class="btn">►</span>
+            </div>
+            <span class="pill" style="background: var(--yellow)"
+              >多成員視圖（只能編輯自己的時段）</span
+            >
+          </div>
+          <div style="margin-bottom: 12px">
+            <span class="seg"
+              ><span class="on">週 WEEK</span><span>列表 LIST</span><span>月 MONTH</span></span
+            >
+          </div>
+          <div style="overflow-x: auto">
+            <div class="wk">
+              <div class="wh"></div>
+              <div class="wh">Mon<br /><span>12/14</span></div>
+              <div class="wh">Tue<br /><span>12/15</span></div>
+              <div class="wh">Wed<br /><span>12/16</span></div>
+              <div class="wh">Thu<br /><span>12/17</span></div>
+              <div class="wh">Fri<br /><span>12/18</span></div>
+              <div class="wh">Sat<br /><span>12/19</span></div>
+              <div class="wh">Sun<br /><span>12/20</span></div>
+
+              <div class="hr">08:00</div>
+              <div></div>
+              <div>
+                <div class="sl sl-av"><b>我</b> 一對一<br />08:00</div>
+              </div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+
+              <div class="hr">09:00</div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div>
+                <div class="sl sl-bk"><b>我</b> 一對一<br />09:00</div>
+              </div>
+              <div>
+                <div class="sl sl-av"><b>我</b> 一對一<br />09:00</div>
+              </div>
+
+              <div class="hr">10:00</div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div>
+                <div class="sl sl-av" style="border-left-style: dashed">
+                  <b>陳教練</b> 一對一<br />10:00
+                </div>
+              </div>
+              <div>
+                <div class="sl sl-ev new" style="min-height: 58px">
+                  <b>我</b> 活動<br /><strong>新春桌球體驗營</strong><br />10:00–12:00<br />報名
+                  10/12
+                </div>
+                <div class="sl sl-bk" style="box-shadow: 0 0 0 1px #fbbf24">
+                  ⚠ <b>我</b> 一對一<br />10:00・已有預約
+                </div>
+                <div class="sl sl-av" style="border-left-style: dashed">
+                  <b>陳教練</b> 一對一<br />10:00
+                </div>
+              </div>
+
+              <div class="hr">11:00</div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div>
+                <div class="sl sl-blk new">
+                  <b>我</b> 小團體課<br />11:00・1/4<br />活動期間不開放預約
+                </div>
+                <div class="sl sl-av" style="border-left-style: dashed">
+                  <b>陳教練</b> 小團體課<br />11:00・2/4
+                </div>
+              </div>
+
+              <div class="hr">12:00</div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div>
+                <div class="sl sl-av"><b>我</b> 一對一<br />12:00</div>
+              </div>
+
+              <div class="hr">13:00</div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div></div>
+              <div>
+                <div class="sl sl-av" style="border-left-style: dashed">
+                  <b>陳教練</b> 一對一<br />13:00
+                </div>
+              </div>
+              <div></div>
+            </div>
+          </div>
+          <div class="hint" style="margin-top: 8px">
+            黃底黑邊＝活動方塊（點下去到這場活動的名單頁）；斜線灰底＝活動期間不開放預約；⚠＝活動前就有的預約，照常有效。陳教練不是帶活動的教練，他的時段照常開放。09:00
+            與 12:00
+            只是接在活動前後、沒有重疊，不受影響。手機上行事曆會自動切成列表，活動以同樣的文字顯示。
+          </div>
+        </div>
+        <div class="grid g2">
+          <div>
+            <p class="state">建立或改活動時間時，撞到已經有人預約的時段（E2 儲存前）</p>
+            <div class="screen new">
+              <div class="amber" style="margin-top: 0">
+                <b>這段時間已經有 2 筆預約</b>（王教練，12/20（日）10:00–12:00）
+                <ul class="refund">
+                  <li>12/20 10:00–11:00　一對一　林小芳</li>
+                  <li>12/20 11:00–12:00　小團體課　何大偉</li>
+                </ul>
+                <div style="margin-top: 6px">
+                  這些預約照常有效，系統不會自動取消。你可以改活動時間，或自己去處理這些預約。
+                </div>
+                <div class="acts" style="margin-top: 8px">
+                  <span class="btn">改活動時間</span><span class="btn pri">知道了，照樣儲存</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="state">活動期間新增自己的時段</p>
+            <div class="screen">
+              <div class="amber" style="margin-top: 0">
+                這個時間有活動「新春桌球體驗營」。時段可以照樣新增，但學員端不會列出它。
+              </div>
+            </div>
+            <p class="state" style="margin-top: 12px">教練代約選到被擋的時段</p>
+            <div class="screen">
+              <div class="gray" style="margin-top: 0">
+                這個時間有活動「新春桌球體驗營」，不能預約。
+              </div>
+            </div>
+            <p class="state" style="margin-top: 12px">學員選時段</p>
+            <div class="screen">
+              <div class="gray" style="margin-top: 0">
+                王教練 12/20 10:00～12:00
+                的時段不會出現在清單上；陳教練的照常出現。活動取消或結束後自動恢復。
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b
+          >教練不用另外去關時段：活動開放報名後，自己同時間的時段自動不給學員預約。要多想一下的只有「這段時間原本有沒有人預約」，建立時直接列給他看。
         </div>
       </section>
 
       <!-- 題目 -->
       <section class="qtab">
-        <h2>圖上先照建議畫、要請 terry 決定的地方</h2>
-        <p class="hint">完整的 17 題（含選項與理由）在規格 §18。下面只列會改變畫面的。</p>
+        <h2>圖上先照建議畫、要請 terry 決定的地方（規格 §18.3）</h2>
+        <p class="hint">
+          上一版的 17 題已全部決定，見規格 §18.2。下面是這次改版新產生的
+          N1～N8，完整選項與理由在規格 §18.3。
+        </p>
         <table>
           <tr>
-            <th style="width: 8%">題號</th>
-            <th style="width: 30%">題目</th>
-            <th>圖上的畫法（我的建議）</th>
-            <th style="width: 26%">出現在</th>
+            <th style="width: 7%">題號</th>
+            <th style="width: 24%">題目</th>
+            <th>選項</th>
+            <th style="width: 24%">建議（圖上的畫法）</th>
+            <th style="width: 10%">出現在</th>
           </tr>
           <tr>
-            <td>Q1 ★</td>
-            <td>轉帳的名額保留多久</td>
-            <td><span class="rec">每場可選，預設 24 小時</span></td>
-            <td>E2 ②、E5、E6</td>
-          </tr>
-          <tr>
-            <td>Q4 ★</td>
-            <td>沒有帳號的人怎麼找回報名</td>
-            <td><span class="rec">報名連結＋用手機和姓名查詢</span></td>
-            <td>E5、E7</td>
-          </tr>
-          <tr>
-            <td>Q5 ★</td>
-            <td>能不能一次報多人</td>
-            <td><span class="rec">表單多一格「報名人數」1～5 位</span>，金額乘人數</td>
-            <td>E5</td>
-          </tr>
-          <tr>
-            <td>Q6</td>
-            <td>轉帳備註寫什麼</td>
-            <td><span class="rec">報名時填的姓名</span></td>
-            <td>E6</td>
-          </tr>
-          <tr>
-            <td>Q10 ★</td>
-            <td>取消與退費</td>
+            <td>N1 ★</td>
+            <td>題型做哪些</td>
             <td>
-              <span class="rec">還沒付款的可以自己取消</span>；已填末 5
-              碼或已收款的請聯絡教練；退不退由教練決定
+              (1) 做 9 種，評分併入線性刻度，不做檔案上傳、方格題、分頁跳題　(2)
+              再加評分（星星）　(3) 還要檔案上傳　(4) 還要方格題
             </td>
-            <td>E6、E8</td>
+            <td><span class="rec">(1)</span>；檔案上傳對不用登入的表單風險最高</td>
+            <td>E2a</td>
           </tr>
           <tr>
-            <td>Q12 ★</td>
-            <td>助教能做什麼</td>
-            <td><span class="rec">只能看名單</span>，不能建立活動、不能按已收款</td>
-            <td>E3、E8</td>
+            <td>N2 ★</td>
+            <td>「要可以限制人數上限」是哪個意思</td>
+            <td>
+              (1) 每場可設「每筆最多幾人」1～5，預設 5　(2) 上限可以大於 5　(3) 指活動的名額上限
+            </td>
+            <td><span class="rec">(1)</span>；若是 (2) 請給上限數字</td>
+            <td>E2、E5</td>
           </tr>
           <tr>
-            <td>Q9</td>
-            <td>要不要加寄信通知報名者</td>
-            <td><span class="rec">這一版不加</span>，報名者自己回頁面看</td>
-            <td>E6（沒有畫 Email 欄位）</td>
+            <td>N3 ★</td>
+            <td>活動擋誰的時段</td>
+            <td>(1) 只擋「帶活動的教練」（預設建立的人自己）　(2) 擋整個團隊</td>
+            <td><span class="rec">(1)</span>；沒參與的教練照常上課</td>
+            <td>E2、E9</td>
           </tr>
           <tr>
-            <td>Q16</td>
-            <td>活動要不要顯示在教練行事曆</td>
-            <td>建議顯示成不能操作的方塊；<b>這份示意圖還沒畫</b>，等決定後補</td>
+            <td>N4 ★</td>
+            <td>活動時間撞到已有預約</td>
+            <td>(1) 列出撞到的預約，教練自己決定　(2) 不准建立　(3) 自動取消預約並退回堂數</td>
+            <td><span class="rec">(1)</span>；(3) 會在教練沒注意時取消學員的課</td>
+            <td>E9</td>
+          </tr>
+          <tr>
+            <td>N5</td>
+            <td>候補的兩個細節</td>
+            <td>
+              (a) 已有人候補時，空出的名額不直接開放，新來的一律排候補　(b)
+              送出時剛好額滿，先問要不要排候補，不自動排
+            </td>
+            <td><span class="rec">兩個都同意</span></td>
+            <td>E5、E8a</td>
+          </tr>
+          <tr>
+            <td>N6</td>
+            <td>取消與退費說明的預設文字</td>
+            <td>
+              (1) 照寫，預設 3 天　(2) 拿掉「名額讓給朋友」　(3) 拿掉「扣除轉帳手續費」　(4)
+              天數預設改成別的
+            </td>
+            <td><span class="rec">(1)</span>；教練每場都能自己改</td>
+            <td>E2、E5</td>
+          </tr>
+          <tr>
+            <td>N7 ★</td>
+            <td>資料表異動（規格 §19）</td>
+            <td>同意／有要改的</td>
             <td>—</td>
+            <td>—</td>
+          </tr>
+          <tr>
+            <td>N8</td>
+            <td>行事曆擋時段要改 3 支現有的預約函式</td>
+            <td>(1) 同意方向，實作前再列完整影響清單　(2) 這一版只顯示、不擋，擋時段另開一張</td>
+            <td><span class="rec">(1)</span>（你選了 Q16 的 3）；想讓活動報名先上線可選 (2)</td>
+            <td>E9</td>
           </tr>
         </table>
       </section>
