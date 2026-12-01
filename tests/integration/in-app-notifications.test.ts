@@ -221,7 +221,7 @@ describe('站內通知：讀寫範圍與限制', () => {
     const scheduledFor = '2026-12-01T09:30:00.000Z'
     const dispatch = {
       userId: ctx.otherCustomer.userId,
-      type: 'checkin_reminder',
+      type: 'checkin_reminder' as const,
       payload: { title: '記得簽到', body: '30 分鐘後：整合測試課', url: '/my-bookings' },
       relatedId,
       scheduledFor,

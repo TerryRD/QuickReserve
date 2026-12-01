@@ -106,15 +106,18 @@ test.describe('coach owner (王教練)', () => {
     await expect(page.getByText('HERO META')).toBeVisible()
   })
 
-  test('settings notifications has matrix + quiet hours', async ({ page }) => {
+  test('settings notifications has event switches + quiet hours', async ({ page }) => {
     await page.goto('/settings/notifications')
     // SubNav active on NOTIF
     await expect(page.getByRole('heading', { name: '通知偏好' })).toBeVisible()
-    // Matrix has at least 7 events × 2 channels = 14 checkboxes
-    const checkboxes = page.getByRole('checkbox')
-    expect(await checkboxes.count()).toBeGreaterThanOrEqual(14)
-    // Quiet hours label appears in heading + help text — first occurrence is enough
-    await expect(page.getByText('勿擾時段').first()).toBeVisible()
+    // 推播的事件：教練會收到的事件各一個開關，沒有「站內」那一欄
+    await expect(page.getByRole('heading', { name: /推播的事件/ })).toBeVisible()
+    for (const name of ['新預約', '預約取消', '購買申請', '每週摘要']) {
+      await expect(page.getByRole('switch', { name, exact: true })).toBeVisible()
+    }
+    await expect(page.getByRole('switch', { name: '購買申請結果', exact: true })).toHaveCount(0)
+    // 勿擾時段的啟用也是開關
+    await expect(page.getByRole('switch', { name: '勿擾時段', exact: true })).toBeVisible()
   })
 
   test('calendar availability + rules pages render with SubNav', async ({ page }) => {

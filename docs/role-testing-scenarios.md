@@ -106,7 +106,7 @@ node scripts/seed-test-data.mjs  # 終端 B：重置 demo 測試資料（冪等�
 | 14 | 開該邀請連結 `/invite/<token>` | 顯示「**接受邀請**」畫面（租戶名稱＋登入帳號＋接受按鈕）。未登入者會被導向 `/signup?invite=...` |
 | 15 | `/notifications`（側欄「通知」，有未讀時顯示則數） | 通知清單四分頁（全部／預約／購課／系統），每則有標題與內文，點了標為已讀；＋「推播偏好」入口 |
 | 16 | `/settings/profile` | 個人/品牌設定多區塊（基本資料、Hero 等） |
-| 17 | `/settings/notifications` | 事件 × 通道通知矩陣（多個勾選）＋「勿擾時段」 |
+| 17 | `/settings/notifications` | 「推播的事件」每個事件一個開關＋「勿擾時段」開關（關掉的事件、勿擾時段內都只是不推播，站內仍有） |
 
 ---
 

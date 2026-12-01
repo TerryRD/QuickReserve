@@ -1,6 +1,8 @@
 # SQL 草稿（預約流程改版 v2 第 2 階段）
 
-這個資料夾裡的 6 份 SQL **都是草稿：沒有在任何資料庫執行過，也還沒做語法檢查。**
+這個資料夾裡的 SQL **都是草稿：沒有在任何資料庫執行過，也還沒做語法檢查。**
+
+- 推播偏好整合（原 `20261126130000_notification_prefs_unify.sql`）已於 2026-12-01 搬到 `supabase/migrations/20261201100000_notification_prefs_unify.sql`（terry 已同意內容，尚未執行）。
 
 - 放在這裡而不是 `supabase/migrations/`，是為了不讓資料庫推送指令把它們當成正式 migration 執行。
 - 每一份都要 terry 審閱同意後，由 terry 執行。執行順序、每份做什麼、怎麼還原：見 `../2026-11-26-booking-flow-v2-p2-sql-review.md`。

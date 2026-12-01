@@ -1,5 +1,6 @@
 'use client'
 import { cn } from '@/lib/utils'
+import { Switch } from '@/components/ui/switch'
 
 export function QuietHoursInput({
   start,
@@ -15,19 +16,16 @@ export function QuietHoursInput({
   const enabled = start !== null && end !== null
   return (
     <div className={cn('rounded-2xl border border-border bg-card p-5', className)}>
-      <label className="flex items-center gap-2 font-cjk text-sm font-semibold">
-        <input
-          type="checkbox"
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-cjk text-sm font-semibold">勿擾時段</span>
+        <Switch
           checked={enabled}
-          onChange={(e) =>
-            onChange(
-              e.target.checked ? { start: '22:00', end: '07:00' } : { start: null, end: null },
-            )
+          aria-label="勿擾時段"
+          onCheckedChange={(next) =>
+            onChange(next ? { start: '22:00', end: '07:00' } : { start: null, end: null })
           }
-          className="size-4 accent-foreground"
         />
-        勿擾時段
-      </label>
+      </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <input
           type="time"
@@ -46,7 +44,7 @@ export function QuietHoursInput({
         />
       </div>
       <p className="font-cjk mt-3 text-xs text-muted-foreground">
-        勿擾時段內推播會延後到結束時段後發送。跨午夜時段(例: 22:00 → 07:00)會正確處理。
+        勿擾時段內不推播，通知仍會出現在站內的通知清單。可以跨午夜（例：22:00 到隔天 07:00）。
       </p>
     </div>
   )

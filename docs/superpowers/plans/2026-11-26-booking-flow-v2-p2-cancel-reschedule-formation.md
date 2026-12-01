@@ -209,7 +209,7 @@ terry 的要求是「要能指定幫誰改」。三個入口都做（N3 決議�
 第 1.5 段 A（獨立 PR，序列） 任務 4A→4B→4C→（4D、4E、4N 可平行）→4F   站內通知：紀錄、鈴鐺、兩端通知頁、購買申請通知教練
         ── terry 審並執行 20261126120000、PR 合併 ──
 第 1.5 段 B（獨立 PR，序列） 任務 4G→4H→4I→4J→（4K、4L 可平行）→4M   推播偏好整合（可與第 2、3 段平行）
-        ── terry 審 20261126130000，B 的 PR 部署前一刻執行 ──
+        ── terry 審 20261201100000（原草稿 20261126130000），上線部署前一刻執行 ──
 第 2 段（單一代理，序列）   任務 5→6→7→8（migration 檔定稿）→ 9（型別）→ 10（用語與錯誤對照）
         ── terry 審 SQL（可與第 3 段同時進行；執行後線 A 才能跑測試）──
 第 3 段（四條線平行）
@@ -450,6 +450,13 @@ e2e（需席位）：
 > **一個設定來源、一個發送入口、事件種類的清單只定義一次。**
 > 任務 4G 可以馬上做；4K、4L 要示意圖。沒有待決問題。
 
+> **2026-12-01 現況更新**（以下與本段其他文字不一致時，以這裡為準）
+> - 每日提醒與課前提醒已整個移除（PR #45）：事件清單現在是 11 筆（不含 `pre_event`、`daily_reminder`）；任務 4I Step 3 不做（那兩個排程已不存在）；設定頁不放「每日提醒時間」「課前提醒幾分鐘前」兩個參數（4K Step 1、Step 2 裡提到的這兩項也不做）。轉換 SQL 只轉「預約狀態變更」「每週摘要」兩個舊開關。
+> - 設定頁兩端都改用滑動開關、同一個元件（terry 12/1 決定），不是勾選表；開關樣式沿用「重複」規則頁的黑色開關。
+> - 「請假申請」那一列等請假功能上線才出現（`notification-events.ts` 的 `NOT_YET_LAUNCHED`），現在兩端都不列。
+> - 上線前不公告教練（terry 12/1 決定：正式資料庫目前沒有任何人存過推播設定）。下方「上線順序」表的公告步驟因此不做。
+> - 示意圖：`docs/superpowers/specs/mockups/p2-push-prefs-M16-M17.html`（M16 教練端、M17 學員端）。
+
 ## 設計
 
 **1. 一個設定來源**
@@ -519,8 +526,8 @@ e2e（需席位）：
 
 **Files:** `tests/unit/push-prefs-repro.test.ts`（新；修好後併入 4M 的測試檔）
 
-- [ ] **Step 1:** 用假的資料庫 client 與假的推播套件寫 3 個「期望的正確行為」：① 勾選表把「預約取消」的推播關掉、使用者有訂閱裝置 → 取消通知不應該推播；② 勿擾時段涵蓋現在 → 不應該推播；③ 對照組：把舊開關「預約狀態變更」關掉 → 不推播（現在應該是綠的，證明測試本身沒寫錯）。
-- [ ] **Step 2:** 跑 `npm test -- push-prefs-repro`，把實際結果原文貼進回報。①② 紅、③ 綠＝重現成立，才進任務 4H。
+- [x] **Step 1:** 用假的資料庫 client 與假的推播套件寫 3 個「期望的正確行為」：① 勾選表把「預約取消」的推播關掉、使用者有訂閱裝置 → 取消通知不應該推播；② 勿擾時段涵蓋現在 → 不應該推播；③ 對照組：把舊開關「預約狀態變更」關掉 → 不推播（現在應該是綠的，證明測試本身沒寫錯）。
+- [x] **Step 2:** 跑 `npm test -- push-prefs-repro`，把實際結果原文貼進回報。①② 紅、③ 綠＝重現成立，才進任務 4H。
 - [ ] **Step 3（實機佐證，需席位，可與截圖 T13 同一次做）:** 教練帳號允許推播 → 勾選表關掉「預約取消」→ 學員取消一筆預約 → 教練仍收到推播。結果記在回報。
 
 ### Task 4H: 事件清單只定義一次
@@ -544,10 +551,10 @@ export function configurableEventsFor(audience: 'customer' | 'tenant'): { key: N
 export function notificationLabel(type: string): string
 ```
 
-- [ ] **Step 1:** `NotificationDispatch.type` 的型別由 `string` 改為 `NotificationEventKey`，讓編譯器擋住清單以外的類型。
-- [ ] **Step 2:** 全庫搜尋 `pushToUser(` 與 `recordInAppNotification(`，把每個呼叫處的類型改成對應的事件（目前 18 處；對應關係貼進回報）：新預約 → `booking_created`；確認、成班 → `booking_confirmed`；各種取消（教練取消、拒絕、人數不足、學員臨時取消、關閉時段）→ `booking_cancelled`；改期、代改期 → `booking_rescheduled`；購買核准／拒絕 → `package_approved`；請假申請相關 → `leave_request`；其餘同名。
-- [ ] **Step 3:** 教練端通知頁原本自己寫的類型名稱表與分頁判斷，改用 `notificationLabel`；分頁「購課」的判斷改為 `package_` 開頭（舊紀錄的 `purchase_` 開頭仍要認得）。
-- [ ] **測試：** 清單的鍵不重複；每筆都有名稱；`configurableEventsFor('customer')` 不含「新預約」；舊類型 `booking_status` 查得到名稱；亂給一個字串回「通知」。
+- [x] **Step 1:** `NotificationDispatch.type` 的型別由 `string` 改為 `NotificationEventKey`，讓編譯器擋住清單以外的類型。
+- [x] **Step 2:** 全庫搜尋 `pushToUser(` 與 `recordInAppNotification(`，把每個呼叫處的類型改成對應的事件（目前 18 處；對應關係貼進回報）：新預約 → `booking_created`；確認、成班 → `booking_confirmed`；各種取消（教練取消、拒絕、人數不足、學員臨時取消、關閉時段）→ `booking_cancelled`；改期、代改期 → `booking_rescheduled`；購買核准／拒絕 → `package_approved`；請假申請相關 → `leave_request`；其餘同名。
+- [x] **Step 3:** 教練端通知頁原本自己寫的類型名稱表與分頁判斷，改用 `notificationLabel`；分頁「購課」的判斷改為 `package_` 開頭（舊紀錄的 `purchase_` 開頭仍要認得）。
+- [x] **測試：** 清單的鍵不重複；每筆都有名稱；`configurableEventsFor('customer')` 不含「新預約」；舊類型 `booking_status` 查得到名稱；亂給一個字串回「通知」。
 
 ### Task 4I: 發送入口讀整合後的設定
 
@@ -572,17 +579,17 @@ export function inQuietHours(start: string | null, end: string | null, now: Date
 export function toPushPrefs(row: { channels: unknown; quiet_hours_start: string | null; quiet_hours_end: string | null } | null): PushPrefs | null
 ```
 
-- [ ] **Step 1:** `pushToUser` 改成只讀 `channels, quiet_hours_start, quiet_hours_end`，用 `decidePush` 決定；**移除對四個舊開關的讀取**。不推播時站內紀錄照寫（提醒類被關掉的例外見 Step 3）。讀設定失敗時照常推播並記錄錯誤（不因為讀設定失敗讓通知消失）。
-- [ ] **Step 2:** 時區一律台北時間，沿用 `src/lib/taipei-time.ts`，不自己加 8 小時。
+- [x] **Step 1:** `pushToUser` 改成只讀 `channels, quiet_hours_start, quiet_hours_end`，用 `decidePush` 決定；**移除對四個舊開關的讀取**。不推播時站內紀錄照寫（提醒類被關掉的例外見 Step 3）。讀設定失敗時照常推播並記錄錯誤（不因為讀設定失敗讓通知消失）。
+- [x] **Step 2:** 時區一律台北時間，沿用 `src/lib/taipei-time.ts`，不自己加 8 小時。
 - [ ] **Step 3:** 兩個排程不再用 `daily_reminder_enabled`／`pre_event_enabled` 篩人：有設定紀錄的人一律產生提醒（每日提醒依他設定的時間、課前提醒依他設定的分鐘數），要不要推播交給 `pushToUser` 裡的 `decidePush`；站內一律留。排程裡**不再自己判斷開關**。
-- [ ] **Step 4:** 全庫搜尋四個舊欄位名稱，確認修改後**沒有任何程式再讀或寫它們**（型別檔除外），清單貼進回報。
+- [x] **Step 4:** 全庫搜尋四個舊欄位名稱，確認修改後**沒有任何程式再讀或寫它們**（型別檔除外），清單貼進回報。
 
 ### Task 4J: Migration — 把四個舊開關轉進勾選表
 
-**Files:** `docs/superpowers/plans/sql-drafts/20261126130000_notification_prefs_unify.sql`（草稿；實作時搬回 `supabase/migrations/` 並改檔名時間）
+**Files:** `supabase/migrations/20261201100000_notification_prefs_unify.sql`（2026-12-01 由草稿 `sql-drafts/20261126130000_notification_prefs_unify.sql` 搬入；terry 已同意內容，尚未執行）
 
-- [ ] **Step 1:** 衝突規則已定：「關的優先」（W1 決議），草稿照此。確認事件清單的每個「可以關」的鍵都出現在 SQL 的對應表裡（含 `package_request`、`leave_request`）。
-- [ ] **Step 2:** 回報附轉換前預覽 A、B 與轉換後驗證查詢。**不得自己執行。**
+- [x] **Step 1:** 衝突規則已定：「關的優先」（W1 決議），草稿照此。確認事件清單的每個「可以關」的鍵都出現在 SQL 的對應表裡（含 `package_request`、`leave_request`）。
+- [x] **Step 2:** 回報附轉換前預覽 A、B 與轉換後驗證查詢。**不得自己執行。**
 - **執行時機：** 站內通知 B 的 PR 合併部署**前一刻**。舊版程式只讀舊開關（這個檔不動它們），所以先跑不影響線上；但跑完到部署之間，學員在舊畫面改的設定不會被帶到新的一份，所以要緊接著部署。
 
 ### Task 4K: 共用的推播偏好表單＋教練端設定頁（需示意圖 M16）
@@ -592,19 +599,19 @@ export function toPushPrefs(row: { channels: unknown; quiet_hours_start: string 
 - Modify: `src/components/settings/notification-matrix.tsx`、`quiet-hours-input.tsx`、`src/app/(tenant)/settings/notifications/page.tsx`、`notification-prefs-form.tsx`、`actions.ts`
 - Test: `tests/unit/components/settings/notification-settings-form.test.tsx`（新）、`notification-matrix.test.tsx`、`quiet-hours-input.test.tsx`
 
-- [ ] **Step 1:** 共用表單 `NotificationSettingsForm({ audience, initial })`：事件開關（列來自 `configurableEventsFor(audience)`，只有「推播」一欄）、每日提醒時間、課前提醒幾分鐘前、勿擾時段。兩端共用同一個元件與同一支儲存 action。
-- [ ] **Step 2:** 儲存 action `saveNotificationSettingsAction`：zod 只接受事件清單裡的鍵；寫 `channels.web_push`（與資料庫現有值合併，不覆蓋掉這個畫面沒列出的事件）、勿擾時段、兩個參數。**不寫四個舊開關、不寫 `in_app`。**
-- [ ] **Step 3:** 教練端設定頁改用共用表單；「此裝置訂閱」「所有裝置」「課前簽到提醒（Owner）」三區不動。
-- [ ] **Step 4:** 文字改成與實際行為一致：頁首「選擇哪些事件要推播到裝置，並設定勿擾時段。事件類的通知都會留在站內的通知清單。」；勿擾時段「勿擾時段內不推播，通知仍會出現在站內的通知清單。」。原本的「延後到結束時段後發送」拿掉。
-- [ ] **Step 5:** 動手前全庫搜尋 `in_app`、`NotificationChannel`、`NotificationMatrix`、`saveNotificationPrefsAction` 的使用處並列在回報裡。
+- [x] **Step 1:** 共用表單 `NotificationSettingsForm({ audience, initial })`：事件開關（列來自 `configurableEventsFor(audience)`，只有「推播」一欄）、每日提醒時間、課前提醒幾分鐘前、勿擾時段。兩端共用同一個元件與同一支儲存 action。
+- [x] **Step 2:** 儲存 action `saveNotificationSettingsAction`：zod 只接受事件清單裡的鍵；寫 `channels.web_push`（與資料庫現有值合併，不覆蓋掉這個畫面沒列出的事件）、勿擾時段、兩個參數。**不寫四個舊開關、不寫 `in_app`。**
+- [x] **Step 3:** 教練端設定頁改用共用表單；「此裝置訂閱」「所有裝置」「課前簽到提醒（Owner）」三區不動。
+- [x] **Step 4:** 文字改成與實際行為一致：頁首「選擇哪些事件要推播到裝置，並設定勿擾時段。事件類的通知都會留在站內的通知清單。」；勿擾時段「勿擾時段內不推播，通知仍會出現在站內的通知清單。」。原本的「延後到結束時段後發送」拿掉。
+- [x] **Step 5:** 動手前全庫搜尋 `in_app`、`NotificationChannel`、`NotificationMatrix`、`saveNotificationPrefsAction` 的使用處並列在回報裡。
 
 ### Task 4L: 學員端設定頁改用同一套（需示意圖 M17）
 
 **Files:** `src/components/settings/notification-preferences.tsx`、`src/app/(customer)/account/notifications/page.tsx`、`preferences-form.tsx`（刪除，改用共用表單）、`actions.ts`（刪除，改用共用 action）
 
-- [ ] **Step 1:** 學員端設定頁改用 `NotificationSettingsForm audience="customer"`。學員原本的一個「預約狀態變更」開關，變成依事件分開的開關（預約已確認、預約取消、預約改期、請假申請、購買申請結果）；新增勿擾時段。
-- [ ] **Step 2:** 刪除舊表單與舊 action 前，全庫搜尋使用處確認沒有別的地方引用。
-- [ ] **Step 3:** 從通知清單頁（任務 4D）連過來的入口不變。
+- [x] **Step 1:** 學員端設定頁改用 `NotificationSettingsForm audience="customer"`。學員原本的一個「預約狀態變更」開關，變成依事件分開的開關（預約已確認、預約取消、預約改期、請假申請、購買申請結果）；新增勿擾時段。
+- [x] **Step 2:** 刪除舊表單與舊 action 前，全庫搜尋使用處確認沒有別的地方引用。
+- [x] **Step 3:** 從通知清單頁（任務 4D）連過來的入口不變。
 
 ### Task 4M: 測試與實機
 
@@ -618,7 +625,7 @@ export function toPushPrefs(row: { channels: unknown; quiet_hours_start: string 
 6. e2e（需席位）：學員在設定頁關掉「預約取消」→ 教練取消他的預約 → 鈴鐺有數字、清單有這一則（推播是否送達無法在自動測試驗證，列實機 H20）。
 7. 轉換 SQL 不寫自動化測試（只跑一次）；以檔案內的預覽與驗證查詢為準，由 terry 執行。
 
-- [ ] **PR 範圍（站內通知 B）：** 任務 4G～4M 的檔案。PR 說明寫明 `20261126130000` 是否已執行。
+- [ ] **PR 範圍（站內通知 B）：** 任務 4G～4M 的檔案。PR 說明寫明 `20261201100000` 是否已執行。
 - [ ] **文件回寫：** `docs/usage-guide.md` 與 `docs/user-guides/**` 裡推播設定的說明。
 
 ---
@@ -1074,9 +1081,9 @@ export function LeaveRequestPanel(props: {
 
 | 步驟 | 動作 | 對線上的影響 |
 |---|---|---|
-| 1 | 跑 `20261126130000` 上方的預覽查詢 A、B，記下受影響人數 | 無 |
-| 2 | **公告提醒教練：先前在推播偏好關掉的項目、設定過的勿擾時段，從這次更新起會開始生效**（terry 第六輪決議） | — |
-| 3 | 執行 `20261126130000` 與驗證 SQL | 當下無影響（舊版程式只讀舊開關） |
+| 1 | 跑 `20261201100000` 上方的預覽查詢 A、B，記下受影響人數 | 無 |
+| 2 | ~~公告提醒教練~~ 不做（terry 2026-12-01 決定：正式資料庫目前沒有任何人存過推播設定；預覽查詢 A 若顯示已經有人存過，執行前先回報 terry） | — |
+| 3 | 執行 `20261201100000` 與驗證 SQL | 當下無影響（舊版程式只讀舊開關） |
 | 4 | 立刻合併並部署 PR-2b | 兩端設定頁換成同一套；推播依整合後的設定 |
 
 **PR-3（P2 其餘）**

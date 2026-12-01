@@ -118,10 +118,10 @@
 - [ ] SubNav active 在「通知」
 - [ ] 上方 **Web Push 訂閱卡**(PushOptIn)+ 啟用按鈕(瀏覽器同意 push 權限後 endpoint 寫進 push_subscriptions)
 - [ ] **已訂閱裝置列表**:看到 UA-parsed 裝置名 + 「最後使用」+ 移除 button
-- [ ] **7 events × 2 channels 矩陣**(列= 新預約 / 預約已確認 / 取消 / 改期 / 購買申請 / 購買已核准 / 每週摘要,欄= WEB PUSH / IN-APP)
-- [ ] **無 Email 欄**(本期不做)
-- [ ] **勿擾時段** checkbox + 兩個 time input,跨午夜時段(22:00 → 07:00)可設
-- [ ] 「儲存設定」按鈕 → server action upsert,toast 「儲存成功」+ 「已儲存 HH:MM:SS」
+- [ ] **推播的事件**:每個事件一個滑動開關(新預約 / 預約已確認／已成班 / 預約取消 / 預約改期 / 購買申請 / 每週摘要);沒有「站內」欄、沒有「購買申請結果」「請假申請」
+- [ ] **勿擾時段**用開關啟用(打開帶 22:00 到 07:00)+ 兩個 time input,跨午夜可設;說明是「勿擾時段內不推播,通知仍會出現在站內的通知清單」
+- [ ] Owner 才看得到「課前簽到提醒」,位置在勿擾時段之後、儲存列之前
+- [ ] 「儲存設定」按鈕 → toast「已儲存通知偏好」+「已儲存 HH:MM:SS」;重新整理後開關狀態不變
 
 ### `/calendar/availability`
 - [ ] SubNav active 「作息」
@@ -205,7 +205,7 @@
 
 ### `/account/notifications`(舊路徑 `/settings/notifications` 已被 tenant 用)
 - [ ] 可達(P4 route fix 後)
-- [ ] PushOptIn + 偏好設定(2 個開關:每週預覽 / 預約狀態變更)
+- [ ] PushOptIn + 推播的事件(每個事件一個開關:預約已確認／已成班 / 預約取消 / 預約改期 / 購買申請結果 / 每週摘要;沒有「新預約」「購買申請」)+ 勿擾時段開關 + 「儲存設定」;與教練端同一套元件
 
 ### 頁首鈴鐺 + `/my-notifications`(2026-11 新增)
 - [ ] 學員每一頁的頁首都有鈴鐺;有未讀時顯示未讀則數

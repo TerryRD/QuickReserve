@@ -62,7 +62,7 @@
   /staff                       助教管理（Owner 限定）
   /notifications               通知清單 ?tab=all|bookings|packages|system（標題 + 內文 + 連結；側欄「通知」顯示未讀數）
   /settings/profile            租戶資料 6 sections + sticky save bar（Owner 限定）
-  /settings/notifications      通知偏好 — 事件×通道矩陣（web_push + in_app）+ 勿擾時段
+  /settings/notifications      通知偏好 — 推播的事件開關（channels.web_push）+ 勿擾時段（與學員端共用表單）
   /settings/account            個人帳號設定（姓名 / 密碼 / Email）— Owner & Staff
   /packages                    課堂管理 ?tab=all|1on1|group|draft（按服務分組）（S4）
   /packages/pending            購買申請（審核中）佇列 + 4 KpiCard（S4）
@@ -71,7 +71,7 @@
   /my-bookings                 我的預約 + 4 KpiCard + DateStrip 群組 + 改期 link
   /my-bookings/[bookingId]     預約明細（取消紀錄 + 歷程）（P1）
   /account                     個人帳號設定（姓名 / 密碼 / Email）
-  /account/notifications       通知偏好（學員端,獨立於 tenant /settings/notifications）
+  /account/notifications       通知偏好（學員端；與 /settings/notifications 共用表單與儲存，存同一份設定）
   /my-notifications            通知清單（學員端；頁首鈴鐺點開先列最近 5 則，「看全部通知」進這頁）
 
 [tenantSlug] — 公開預約頁
@@ -539,6 +539,7 @@ Storage RLS（policies on `storage.objects`）：
 - `<Badge variant>` — 5 variant（yellow / black / outline / mutedOutline / neutral）+ `<StatusBadge status>` 4 狀態（pending → yellow / confirmed → black / cancelled → outline / completed → mutedOutline）
 - `<QRMark>` — 自訂 logo SVG（鮮黃扇形 + 白圈）
 - `<ThemeToggle>` — 三態 pill toggle
+- `<Switch checked onCheckedChange>`（`src/components/ui/switch.tsx`）— 滑動開關（開＝黑底、關＝灰底），`role="switch"`；推播設定頁使用（2026-12-01）
 
 字型 className（globals.css 定義）：
 - `font-display` 大標 Anton + CJK fallback
@@ -565,7 +566,7 @@ Storage RLS（policies on `storage.objects`）：
 - `<TimeChip>` — 4 state（open / full / group / selected,含 N/M badge）
 - `<RescheduleBanner>` — 改期模式黃 banner + 退出 link
 - `<DateStrip>` — my-bookings 時間群組 header（today/thisWeek/later/past）
-- `<NotificationMatrix>` — 事件 × {web_push, in_app} 矩陣
+- `<NotificationMatrix>` — 事件 × {web_push, in_app} 矩陣（2026-12-01 移除，改為 `<NotificationSettingsForm>` 的開關清單）
 - `<QuietHoursInput>` — 勿擾時段 time range + 啟用 toggle
 
 **Seed:** `supabase/seed.sql` 增加 demo tenant + services + packages（auth-dependent 部分由既有 `scripts/seed-test-data.mjs` 負責）。
