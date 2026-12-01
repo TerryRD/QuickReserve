@@ -845,11 +845,110 @@
         border-left-width: 3px;
         color: var(--ink);
       }
+      .cklist {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin-top: 4px;
+      }
+      .cklist label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 8px;
+        border-radius: 4px;
+        font-size: 14px;
+      }
+      .ck {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        border: 1px solid #a3a3a3;
+        border-radius: 3px;
+        background: #fff;
+        font-size: 12px;
+        line-height: 14px;
+        text-align: center;
+        color: #fff;
+      }
+      .ck.on {
+        background: var(--ink);
+        border-color: var(--ink);
+      }
+      .kvrow {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        background: #f5f5f5;
+        border-radius: 8px;
+        padding: 8px 12px;
+        margin-top: 8px;
+        font-size: 13px;
+      }
+      .kvrow span:first-child {
+        color: var(--mute);
+      }
+      .gc {
+        display: grid;
+        grid-template-columns: 60px repeat(7, minmax(84px, 1fr));
+        min-width: 720px;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+        font-size: 11px;
+      }
+      .gc > .wh {
+        padding: 8px 4px;
+        text-align: center;
+        font-weight: 600;
+        border-bottom: 1px solid var(--line);
+      }
+      .gc > .wh span {
+        color: var(--mute);
+        font-weight: 400;
+      }
+      .gc > .ad {
+        padding: 3px 4px;
+        border-bottom: 1px solid var(--line);
+        min-height: 22px;
+      }
+      .gc > .ad.lbl,
+      .gc > .tcol {
+        text-align: right;
+        font:
+          10px ui-monospace,
+          monospace;
+        color: var(--mute);
+      }
+      .gc > .tcol,
+      .gc > .dcol {
+        position: relative;
+        height: 264px;
+      }
+      .gc > .tcol span {
+        position: absolute;
+        right: 8px;
+      }
+      .gc > .dcol {
+        border-left: 1px solid var(--line);
+        background: repeating-linear-gradient(to bottom, #fff 0 43px, var(--line) 43px 44px);
+      }
+      .gb {
+        position: absolute;
+        box-sizing: border-box;
+        overflow: hidden;
+        border-left: 2px solid;
+        border-radius: 3px;
+        padding: 2px 3px;
+        font-size: 10px;
+        line-height: 1.3;
+      }
     </style>
   </head>
   <body>
     <div class="wrap">
-      <h1>活動報名示意圖 E1～E9</h1>
+      <h1>活動報名示意圖 E1～E9b</h1>
       <p class="lead">
         2026-11-30 初版；<b>2026-12-01 依 terry 回覆改版</b>（題型 9
         種、候補、名單表格與匯出、退款登記、取消與退費說明、行事曆擋時段）。畫面編號對照規格 §14。
@@ -862,8 +961,9 @@
         <b>目前狀態：草稿，全部是新畫面，還沒有實作。</b
         >版型依現有實際畫面繪製——公開頁（<code>p2-C7-公開頁-demo-wang-coach-1280.png</code>、<code>-390.png</code>）、教練端清單與明細（<code>p2-T1</code>、<code>p2-T4</code>）、儀表板（<code>p2-T10</code>）、對話框（<code>p2-T6</code>），截圖在
         <code>D:\terry\VSProject\dispatch\audits\2026-11-30-QR-P2-shots\</code
-        >。字型與顏色是近似。標了 <span class="tag t-q">待決定</span> 的地方對應規格 §18.3 的
-        N1～N8，圖上先照建議畫。示意資料：「新春桌球體驗營」的報名編號開頭是 B、「親子桌球日」是
+        >。字型與顏色是近似。N1～N8 terry 已在 2026-12-01 決定，圖已照改；還標著
+        <span class="tag t-q">待決定</span> 的只剩 N9（行事曆週檢視，E9 與
+        E9b）。示意資料：「新春桌球體驗營」的報名編號開頭是 B、「親子桌球日」是
         C；人名、電話都是假的。
       </p>
 
@@ -976,12 +1076,16 @@
                 </div>
               </div>
               <div class="lab">
-                帶活動的教練＊ <small>（至少一位；這些人的時段在活動期間不開放預約）</small>
-                <span class="tag t-q">待決定 N3</span>
+                帶活動的教練＊
+                <small>（可以複選，至少一位；勾選的人的時段在活動期間不開放預約）</small>
               </div>
-              <div class="acts new">
-                <span class="opt box on" style="margin: 0">王教練（我）</span
-                ><span class="opt box" style="margin: 0">陳教練</span>
+              <div class="cklist new">
+                <label><span class="ck on">✓</span>王教練（我）</label>
+                <label><span class="ck"></span>陳教練</label>
+                <label><span class="ck"></span>林助教</label>
+              </div>
+              <div class="hint">
+                一行一位，核取方塊沿用行事曆「檢視成員」清單的樣式（<code>member-filter.tsx</code>）。
               </div>
               <div class="lab">地點 <small>（選填）</small></div>
               <div class="inp">市民運動中心 3 樓</div>
@@ -1005,14 +1109,14 @@
                   <div class="inp">12</div>
                 </div>
                 <div>
-                  <div class="lab" style="margin-top: 0">
-                    每筆最多幾人＊ <span class="tag t-q">待決定 N2</span>
-                  </div>
-                  <div class="inp">5　▾</div>
+                  <div class="lab" style="margin-top: 0">每筆最多幾人＊</div>
+                  <div class="inp">5</div>
                 </div>
               </div>
               <div class="hint">
-                一筆報名可以幫朋友一起報，最多 1～5 人。設成 1 人時，表單就不會出現「人數」。
+                一筆報名可以幫朋友一起報，上限由你自己填（最少 1、不能超過名額上限）。設成 1
+                時，表單就不會出現「人數」。填得比名額上限大時，欄位下方顯示「不能超過名額上限
+                12」，不能儲存。
               </div>
               <div class="swrow">
                 <div>
@@ -1053,7 +1157,6 @@
               </div>
               <div class="lab new" style="padding: 4px">
                 取消與退費說明＊ <small>（顯示在活動頁與報名結果頁）</small>
-                <span class="tag t-q">待決定 N6</span>
               </div>
               <div class="inp" style="line-height: 2">
                 1. 活動開始前
@@ -1177,7 +1280,7 @@
         <header>
           <span class="num">E2a</span>
           <h2>題目編輯（9 種題型）</h2>
-          <span class="tag t-new">新畫面</span> <span class="tag t-q">待決定 N1</span>
+          <span class="tag t-new">新畫面</span>
         </header>
         <p class="src">
           在 E2 第 ④ 段按「＋ 新增題目」或某一題的「編輯」。每一題都可以設必填、加一行說明文字（規格
@@ -1623,7 +1726,10 @@
                   ><span class="chip">3 人</span><span class="chip">4 人</span
                   ><span class="chip">5 人</span>
                 </div>
-                <div class="hint">題目只要填你這一份，同行的人不用各填。</div>
+                <div class="hint">
+                  題目只要填你這一份，同行的人不用各填。教練把上限設成超過 5
+                  人時，這一排按鈕改成下拉選單（1～上限）。
+                </div>
               </div>
               <div class="lab">葷食或素食？＊ <small>中午會準備便當</small></div>
               <div class="opt">葷</div>
@@ -1704,7 +1810,6 @@
             </div>
             <p class="state" style="margin-top: 14px">
               額滿，可排候補 <small>（表單照樣能填，按鈕換成「排候補」）</small>
-              <span class="tag t-q">待決定 N5</span>
             </p>
             <div class="screen new">
               <dl class="facts">
@@ -2301,7 +2406,7 @@
         <header>
           <span class="num">E8a</span>
           <h2>候補名單與轉成正式報名</h2>
-          <span class="tag t-new">新畫面</span> <span class="tag t-q">待決定 N5</span>
+          <span class="tag t-new">新畫面</span>
         </header>
         <p class="src">
           名單頁的「候補」區，或上方「看候補」點進來。系統不會自動遞補、不會通知候補的人；教練打電話確認後按「轉成正式報名」，不限順位（規格
@@ -2881,8 +2986,8 @@
       <section class="mock">
         <header>
           <span class="num">E9</span>
-          <h2>教練行事曆上的活動</h2>
-          <span class="tag t-new">改現有畫面</span> <span class="tag t-q">待決定 N3、N4、N8</span>
+          <h2>教練行事曆上的活動（做法 A：沿用現有格子）</h2>
+          <span class="tag t-new">改現有畫面</span> <span class="tag t-q">待決定 N9</span>
         </header>
         <p class="src">
           依現有行事曆版型繪製（<code>src/app/(tenant)/calendar/page.tsx</code>、<code>week-grid.tsx</code>、<code>view-tabs.tsx</code>、<code>member-filter.tsx</code>：頁首、檢視成員、週切換、週／列表／月分頁、7
@@ -3011,9 +3116,31 @@
             </div>
           </div>
           <div class="hint" style="margin-top: 8px">
-            黃底黑邊＝活動方塊（點下去到這場活動的名單頁）；斜線灰底＝活動期間不開放預約；⚠＝活動前就有的預約，照常有效。陳教練不是帶活動的教練，他的時段照常開放。09:00
+            黃底黑邊＝活動標籤（點一下跳出下面的對話框）；斜線灰底＝活動期間不開放預約；⚠＝活動前就有的預約，照常有效。陳教練不是帶活動的教練，他的時段照常開放。09:00
             與 12:00
             只是接在活動前後、沒有重疊，不受影響。手機上行事曆會自動切成列表，活動以同樣的文字顯示。
+          </div>
+        </div>
+        <p class="state">
+          點一下活動標籤（對話框沿用現有時段對話框的樣式，<code>slot-popover.tsx</code>）
+        </p>
+        <div class="screen new" style="max-width: 440px">
+          <div class="sec" style="margin: 0">
+            <h4>新春桌球體驗營</h4>
+            <div class="kvrow">
+              <span>時間</span><span class="mono">12/20（日）10:00-12:00</span>
+            </div>
+            <div class="kvrow"><span>帶活動的教練</span><span>王教練</span></div>
+            <div class="kvrow"><span>狀態</span><span class="pill p-ok">開放報名</span></div>
+            <div class="kvrow"><span>報名人數</span><span>10 / 12</span></div>
+            <div class="kvrow"><span>候補・待核對</span><span>候補 2 筆・待核對 1 筆</span></div>
+            <div class="acts" style="justify-content: flex-end; margin-top: 12px">
+              <span class="btn">編輯活動</span><span class="btn pri">看名單</span>
+            </div>
+          </div>
+          <div class="hint" style="margin-top: 8px">
+            別的教練帶的活動：一樣看得到這張卡，Owner 與助教都能按「看名單」「編輯活動」（terry
+            Q12）。這張卡沒有「刪除」——取消活動要到活動頁填原因。
           </div>
         </div>
         <div class="grid g2">
@@ -3063,87 +3190,231 @@
         </div>
       </section>
 
+      <!-- E9b -->
+      <section class="mock">
+        <header>
+          <span class="num">E9b</span>
+          <h2>行事曆週檢視照 Google 日曆重做（做法 B）</h2>
+          <span class="tag t-new">改現有畫面</span> <span class="tag t-q">待決定 N9</span>
+        </header>
+        <p class="src">
+          terry 2026-12-01：「行事曆可以參考 google calendar 的做法」。這一張畫的是「如果週檢視照
+          Google 日曆的排法」會變成什麼樣子，12/19、12/20 的資料跟 E9
+          一樣，方便對照；另外加了一場跨天的活動示範最上面那一列。頁首、檢視成員、週切換、分頁都不變，只畫格子；只畫
+          08:00～14:00。<b>這不只是加上活動：現有時段的樣子也會全部改變</b>（規格 §13.2）。
+        </p>
+        <div class="screen">
+          <div style="overflow-x: auto">
+            <div class="gc new">
+              <div class="wh"></div>
+              <div class="wh">Mon<br /><span>12/14</span></div>
+              <div class="wh">Tue<br /><span>12/15</span></div>
+              <div class="wh">Wed<br /><span>12/16</span></div>
+              <div class="wh">Thu<br /><span>12/17</span></div>
+              <div class="wh">Fri<br /><span>12/18</span></div>
+              <div class="wh">Sat<br /><span>12/19</span></div>
+              <div class="wh">Sun<br /><span>12/20</span></div>
+
+              <div class="ad lbl">跨天</div>
+              <div class="ad"></div>
+              <div class="ad"></div>
+              <div class="ad" style="grid-column: span 2">
+                <div class="sl sl-ev" style="margin: 0">
+                  <b>陳教練</b> 活動　冬季兩日集訓（12/16–12/17）
+                </div>
+              </div>
+              <div class="ad"></div>
+              <div class="ad"></div>
+              <div class="ad"></div>
+
+              <div class="tcol">
+                <span style="top: 2px">08:00</span><span style="top: 46px">09:00</span
+                ><span style="top: 90px">10:00</span><span style="top: 134px">11:00</span
+                ><span style="top: 178px">12:00</span><span style="top: 222px">13:00</span>
+              </div>
+              <div class="dcol"></div>
+              <div class="dcol">
+                <div class="gb sl-av" style="top: 1px; height: 42px; left: 2px; right: 2px">
+                  <b>我</b> 一對一<br />08:00-09:00
+                </div>
+              </div>
+              <div class="dcol"></div>
+              <div class="dcol"></div>
+              <div class="dcol"></div>
+              <div class="dcol">
+                <div class="gb sl-bk" style="top: 45px; height: 42px; left: 2px; right: 2px">
+                  <b>我</b> 一對一<br />09:00-10:00
+                </div>
+                <div
+                  class="gb sl-av"
+                  style="top: 89px; height: 42px; left: 2px; right: 2px; border-left-style: dashed"
+                >
+                  <b>陳教練</b> 一對一<br />10:00-11:00
+                </div>
+                <div
+                  class="gb sl-av"
+                  style="top: 221px; height: 42px; left: 2px; right: 2px; border-left-style: dashed"
+                >
+                  <b>陳教練</b> 一對一<br />13:00-14:00
+                </div>
+              </div>
+              <div class="dcol">
+                <div class="gb sl-av" style="top: 45px; height: 42px; left: 2px; right: 2px">
+                  <b>我</b> 一對一<br />09:00-10:00
+                </div>
+                <div class="gb sl-ev" style="top: 89px; height: 86px; left: 2px; width: 34%">
+                  <b>我</b> 活動<br /><strong>新春桌球體驗營</strong><br />10:00-12:00<br />10/12
+                </div>
+                <div
+                  class="gb sl-bk"
+                  style="
+                    top: 89px;
+                    height: 42px;
+                    left: 37%;
+                    width: 31%;
+                    box-shadow: 0 0 0 1px #fbbf24;
+                  "
+                >
+                  ⚠ <b>我</b> 一對一<br />已有預約
+                </div>
+                <div
+                  class="gb sl-av"
+                  style="top: 89px; height: 42px; left: 69%; right: 2px; border-left-style: dashed"
+                >
+                  <b>陳教練</b> 一對一
+                </div>
+                <div class="gb sl-blk" style="top: 133px; height: 42px; left: 37%; width: 31%">
+                  <b>我</b> 小團體課<br />不開放預約
+                </div>
+                <div
+                  class="gb sl-av"
+                  style="top: 133px; height: 42px; left: 69%; right: 2px; border-left-style: dashed"
+                >
+                  <b>陳教練</b> 小團體課 2/4
+                </div>
+                <div class="gb sl-av" style="top: 177px; height: 42px; left: 2px; right: 2px">
+                  <b>我</b> 一對一<br />12:00-13:00
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="hint" style="margin-top: 8px">
+            跟 E9 比：方塊的高度就是時間長度（活動 2
+            小時＝兩格高）；同時間的項目左右並排；跨天的活動放在最上面一列。12/20 10:00
+            那一格三個並排，字被切掉——多位教練同時間都有時段時會常常這樣；E9
+            的上下疊字比較完整，但看不出誰比較長。點一下一樣跳出 E9 的對話框。
+          </div>
+        </div>
+        <div class="grid g2">
+          <div>
+            <p class="state">現有的週檢視（E9 的底）</p>
+            <div class="screen">
+              <ul class="refund" style="margin: 0">
+                <li>一小時一列，固定 08:00～21:00</li>
+                <li>時段是小標籤，放在開始的那個小時那一格，同一格上下疊</li>
+                <li>標籤大小跟時段多長無關；9:30 開始的也放在 9 點那一格</li>
+                <li>08:00 以前、22:00 以後開始的，週檢視看不到（列表看得到）</li>
+                <li>沒有放跨天項目的那一列</li>
+                <li>點一下跳出對話框（這一點跟 Google 日曆一樣）</li>
+              </ul>
+            </div>
+          </div>
+          <div>
+            <p class="state">照 Google 日曆重做要改多大</p>
+            <div class="screen">
+              <ul class="refund" style="margin: 0">
+                <li>週檢視的元件整個重寫（照時間定位、同時間並排、最上面那一列、非整點）</li>
+                <li>所有教練每天看的行事曆都換一個長相，不只活動</li>
+                <li>並排的排法要補測試；行事曆的實機測試與截圖要重做</li>
+                <li>列表、月檢視、對話框可以沿用；不動資料庫</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b
+          >操作步數不變。差別是教練要重新習慣行事曆的樣子。建議：活動報名這一張先做 E9（做法
+          A），要不要重做週檢視另外開一張決定（規格 §18.3 N9）。
+        </div>
+      </section>
+
       <!-- 題目 -->
       <section class="qtab">
-        <h2>圖上先照建議畫、要請 terry 決定的地方（規格 §18.3）</h2>
-        <p class="hint">
-          上一版的 17 題已全部決定，見規格 §18.2。下面是這次改版新產生的
-          N1～N8，完整選項與理由在規格 §18.3。
-        </p>
+        <h2>terry 2026-12-01 的決定，與還要決定的一題（規格 §18.3）</h2>
+        <p class="hint">N1～N8 已決定，圖都照改了。還要決定的只有 N9。</p>
         <table>
           <tr>
             <th style="width: 7%">題號</th>
-            <th style="width: 24%">題目</th>
-            <th>選項</th>
-            <th style="width: 24%">建議（圖上的畫法）</th>
+            <th style="width: 26%">題目</th>
+            <th>terry 的決定／選項</th>
+            <th style="width: 26%">圖上的畫法</th>
             <th style="width: 10%">出現在</th>
           </tr>
           <tr>
-            <td>N1 ★</td>
+            <td>N1</td>
             <td>題型做哪些</td>
-            <td>
-              (1) 做 9 種，評分併入線性刻度，不做檔案上傳、方格題、分頁跳題　(2)
-              再加評分（星星）　(3) 還要檔案上傳　(4) 還要方格題
-            </td>
-            <td><span class="rec">(1)</span>；檔案上傳對不用登入的表單風險最高</td>
+            <td>選 1</td>
+            <td>9 種；評分併入線性刻度；不做檔案上傳、方格題、分頁跳題</td>
             <td>E2a</td>
           </tr>
           <tr>
-            <td>N2 ★</td>
-            <td>「要可以限制人數上限」是哪個意思</td>
-            <td>
-              (1) 每場可設「每筆最多幾人」1～5，預設 5　(2) 上限可以大於 5　(3) 指活動的名額上限
-            </td>
-            <td><span class="rec">(1)</span>；若是 (2) 請給上限數字</td>
+            <td>N2</td>
+            <td>每筆最多幾人</td>
+            <td>「一筆的人數上限讓教練自行設定就好」</td>
+            <td>教練自己填數字；最少 1、不能超過名額上限；預設 5</td>
             <td>E2、E5</td>
           </tr>
           <tr>
-            <td>N3 ★</td>
+            <td>N3</td>
             <td>活動擋誰的時段</td>
-            <td>(1) 只擋「帶活動的教練」（預設建立的人自己）　(2) 擋整個團隊</td>
-            <td><span class="rec">(1)</span>；沒參與的教練照常上課</td>
+            <td>選 1；「這有要複選嗎? 如果有的話應該要 checkbox 感覺比較好」</td>
+            <td>只擋帶活動的教練；這一欄改成一行一位的核取方塊清單</td>
             <td>E2、E9</td>
           </tr>
           <tr>
-            <td>N4 ★</td>
+            <td>N4</td>
             <td>活動時間撞到已有預約</td>
-            <td>(1) 列出撞到的預約，教練自己決定　(2) 不准建立　(3) 自動取消預約並退回堂數</td>
-            <td><span class="rec">(1)</span>；(3) 會在教練沒注意時取消學員的課</td>
+            <td>選 1</td>
+            <td>列出來讓教練自己決定，系統不動既有預約</td>
             <td>E9</td>
           </tr>
           <tr>
             <td>N5</td>
             <td>候補的兩個細節</td>
-            <td>
-              (a) 已有人候補時，空出的名額不直接開放，新來的一律排候補　(b)
-              送出時剛好額滿，先問要不要排候補，不自動排
-            </td>
-            <td><span class="rec">兩個都同意</span></td>
+            <td>都同意</td>
+            <td>已有人候補時新來的一律排候補；送出時剛好額滿先問</td>
             <td>E5、E8a</td>
           </tr>
           <tr>
             <td>N6</td>
             <td>取消與退費說明的預設文字</td>
-            <td>
-              (1) 照寫，預設 3 天　(2) 拿掉「名額讓給朋友」　(3) 拿掉「扣除轉帳手續費」　(4)
-              天數預設改成別的
-            </td>
-            <td><span class="rec">(1)</span>；教練每場都能自己改</td>
+            <td>選 1</td>
+            <td>五條照寫，預設 3 天</td>
             <td>E2、E5</td>
           </tr>
           <tr>
-            <td>N7 ★</td>
+            <td>N7</td>
             <td>資料表異動（規格 §19）</td>
-            <td>同意／有要改的</td>
+            <td>同意</td>
             <td>—</td>
             <td>—</td>
           </tr>
           <tr>
             <td>N8</td>
-            <td>行事曆擋時段要改 3 支現有的預約函式</td>
-            <td>(1) 同意方向，實作前再列完整影響清單　(2) 這一版只顯示、不擋，擋時段另開一張</td>
-            <td><span class="rec">(1)</span>（你選了 Q16 的 3）；想讓活動報名先上線可選 (2)</td>
+            <td>擋時段要改 3 支現有的預約函式</td>
+            <td>選 1</td>
+            <td>跟活動報名一起做；實作前先列影響清單</td>
             <td>E9</td>
+          </tr>
+          <tr>
+            <td>N9 ★</td>
+            <td>行事曆週檢視要不要照 Google 日曆重做</td>
+            <td>
+              (1) 這一張只把活動加到現有的格子上（E9），重做另外開一張　(2)
+              這一張就一起重做（E9b），現有時段的樣子也會全部改變　(3) 只做 E9，不考慮重做
+            </td>
+            <td><span class="rec">(1)</span>；重做會改到跟活動無關的現有畫面，值得單獨看過再做</td>
+            <td>E9、E9b</td>
           </tr>
         </table>
       </section>

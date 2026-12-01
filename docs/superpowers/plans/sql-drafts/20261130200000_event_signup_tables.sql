@@ -1,7 +1,10 @@
 -- ============================================================================
 -- 活動報名：資料表、存取規則、名額計算與送出報名的函式
 --
--- 【草稿，尚未執行、尚未做語法檢查；需 terry 同意後由 terry 執行】
+-- 【草稿，尚未在任何正式或測試資料庫執行；需 terry 同意後由 terry 執行】
+-- 語法檢查：2026-12-01 已在本機的記憶體版 Postgres（PGlite，不連任何真實資料庫）連跑兩次通過，
+--   並實際呼叫過 event_signup_create 的主要路徑；前置的表與函式是用空殼代替的，
+--   所以「與正式庫現有物件相容」這一點仍要以正式庫為準（細節見同資料夾 README）。
 -- 可重複執行。只新增，不動任何既有的表、資料、排程。
 -- （每日整理工作的修改在另一個檔：20261130200100_event_signup_daily_cleanup.sql）
 --
@@ -24,14 +27,11 @@
 --      收款帳號只有 Owner 可寫                                   〔規格 §19 #7〕
 --
 -- terry 已定、這一版照著寫的（規格 §18）：
---   名額保留時間每場可選（2/6/12/24/48/72 小時，預設 24）；人數 1～5、每場可設上限；
+--   名額保留時間每場可選（2/6/12/24/48/72 小時，預設 24）；
+--   一筆最多幾人由教練每場自己填（預設 5，最少 1，不得超過該場名額上限）；
+--   題型 9 種；只擋「帶活動的教練」的時段；資料表異動已同意（N1～N8，2026-12-01）；
 --   候補由教練手動轉成正式報名；報名編號＝活動英文字＋流水號；
 --   助教和 Owner 一樣（收款帳號除外）；退款要登記；新報名通知每場自己開關。
---
--- 還沒決定、會影響這個檔的題目（規格 §18.3）：
---   N1 題型清單：這裡寫 9 種；terry 要加評分或其他題型時，改第 2 段的 kind 檢查與第 6 段的逐題檢查
---   N2 每筆最多幾人：這裡上限 5；terry 要更大時改兩個 check（events、event_signups）
---   N3 擋誰的時段：這裡放了 host_member_ids；選「擋整個團隊」時這一欄只剩通知用途
 --
 -- 這個檔「沒有」包含的：
 --   - 其餘 7 支函式（介面見規格 §9.2）：event_signup_get、event_signup_find、
@@ -115,7 +115,7 @@ create table if not exists public.events (
   constraint events_location_check check (char_length(location) <= 100),
   constraint events_time_check check (end_at > start_at),
   constraint events_capacity_check check (capacity between 1 and 500),
-  constraint events_max_per_signup_check check (max_per_signup between 1 and 5),
+  constraint events_max_per_signup_check check (max_per_signup >= 1 and max_per_signup <= capacity),
   constraint events_fee_check check (fee >= 0 and fee <= 999999 and fee = trunc(fee)),
   constraint events_payment_method_check check (payment_method in ('free', 'transfer', 'onsite')),
   -- 免費＝費用 0；有費用就一定是轉帳或現場付款
@@ -138,7 +138,7 @@ comment on column public.events.code is '活動頁網址用的代碼，同一個
 comment on column public.events.signup_prefix is '報名編號開頭的英文字（A、B…Z、AA…），新增時由 trigger 自動給，同一個教練團隊內不重複';
 comment on column public.events.time_changed_at is '有人報名後最後一次改活動時間的時間；報名結果頁用來顯示「活動時間已更改」';
 comment on column public.events.host_member_ids is '帶活動的教練（tenant_members.id）。用於擋住他們同時間的時段、決定通知給誰。由應用程式檢查都屬於同一個教練團隊';
-comment on column public.events.max_per_signup is '一筆報名最多幾人（1＝不能幫別人報）';
+comment on column public.events.max_per_signup is '一筆報名最多幾人，教練每場自己填（1＝不能幫別人報）；不得超過名額上限 capacity';
 comment on column public.events.waitlist_enabled is '額滿後是否接受候補';
 comment on column public.events.fee is '每人費用（元，整數）。0＝免費';
 comment on column public.events.payment_method is 'free 免費／transfer 報名後轉帳／onsite 現場付款';
@@ -296,7 +296,7 @@ create table if not exists public.event_signups (
   constraint event_signups_no_unique unique (event_id, signup_no),
   constraint event_signups_name_check check (char_length(btrim(name)) between 1 and 30),
   constraint event_signups_phone_check check (phone ~ '^09[0-9]{8}$'),
-  constraint event_signups_headcount_check check (headcount between 1 and 5),
+  constraint event_signups_headcount_check check (headcount between 1 and 500),
   constraint event_signups_answers_check check (jsonb_typeof(answers) = 'object'),
   constraint event_signups_status_check check (
     status in ('waitlisted', 'awaiting_transfer', 'transfer_reported', 'registered', 'paid', 'expired', 'cancelled')
@@ -324,7 +324,7 @@ create table if not exists public.event_signups (
 comment on table public.event_signups is '活動報名。報名者沒有帳號，所以姓名電話直接存在這裡。只由 security definer 函式寫入。';
 comment on column public.event_signups.signup_no is '這場活動的第幾筆（依送出順序，不重複使用）。報名編號＝events.signup_prefix＋補零到兩位的這個數字，例 B07';
 comment on column public.event_signups.phone is '只存數字的台灣手機號碼（09 開頭共 10 碼）';
-comment on column public.event_signups.headcount is '這筆報名幾個人；名額與金額都照這個數字算';
+comment on column public.event_signups.headcount is '這筆報名幾個人；名額與金額都照這個數字算。上限是那場活動的 max_per_signup（由 event_signup_create 檢查），這裡的 500 只是對齊名額上限的保底';
 comment on column public.event_signups.answers is
   '題目的回答：{ "<題目 id>": 值 }。簡答、段落、單選、下拉、日期（YYYY-MM-DD）、時間（HH:MM）＝字串；多選＝字串陣列；刻度、數字＝數字。選「其他」時存成「其他：〈他填的文字〉」';
 comment on column public.event_signups.status is
