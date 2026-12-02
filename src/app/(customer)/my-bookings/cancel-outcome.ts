@@ -6,6 +6,7 @@
 //       或 booking.cancelled 那筆的 detail.refund_result 是 'none'（兩個線索擇一即可）
 // 第 (2) 種一律顯示 REFUND_FAILED_TEXT，不可顯示成「不退回」。
 // 歷程讀不到時不可當成「沒有退回失敗」，回 unknown 由畫面顯示讀取失敗。
+import { REFUND_FAILED_TEXT as SHARED_REFUND_FAILED_TEXT } from '@/lib/booking-terms'
 import { isLegacyCancel } from './booking-display'
 
 /** 判斷要用到的歷程事件（activity_log 的 event 與 detail） */
@@ -23,9 +24,8 @@ export type CustomerCancelOutcomeKind =
 
 export type CustomerCancelOutcome = { kind: CustomerCancelOutcomeKind; text: string }
 
-/** 退不了時學員看到的那一句（2026-12-02 定案） */
-// 合併整合分支後改用 booking-terms 的 REFUND_FAILED_TEXT
-export const REFUND_FAILED_TEXT = '這堂課的堂數沒有退回，請聯絡教練。'
+/** 退不了時學員看到的那一句（2026-12-02 定案）：與歷程、通知共用 booking-terms 的同一句 */
+export const REFUND_FAILED_TEXT = SHARED_REFUND_FAILED_TEXT.customer
 /** 歷程讀不到、無法確定堂數有沒有退回時 */
 export const OUTCOME_UNKNOWN_TEXT = '目前無法確認堂數處理結果，請稍後再試'
 
