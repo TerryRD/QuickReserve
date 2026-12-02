@@ -260,7 +260,7 @@ function SlotBlock({
         data-testid="week-slot"
         data-slot-id={s.id}
         style={style}
-        className={`group overflow-hidden rounded-sm border-l-2 px-1 py-0.5 text-left text-[10px] leading-tight transition hover:z-10 hover:shadow-sm ${STATUS_BG[s.status]} ${!s.isOwn ? 'border-dashed opacity-90' : ''} ${s.conflictReason ? 'ring-1 ring-amber-400' : ''}`}
+        className={`group flex flex-col justify-start overflow-hidden rounded-sm border-l-2 px-1 py-0.5 text-left text-[10px] leading-tight transition hover:z-10 hover:shadow-sm ${STATUS_BG[s.status]} ${!s.isOwn ? 'border-dashed opacity-90' : ''} ${s.conflictReason ? 'ring-1 ring-amber-400' : ''}`}
       >
         <div className="flex items-center gap-1">
           {s.conflictReason && <span title={s.conflictReason}>⚠</span>}
@@ -303,7 +303,7 @@ function EventBlock({
       data-testid="week-event"
       data-event-id={event.id}
       style={style}
-      className={`overflow-hidden rounded-sm px-1 py-0.5 text-left text-[10px] leading-tight transition hover:z-10 hover:shadow-sm ${EVENT_CLASS}`}
+      className={`flex flex-col justify-start overflow-hidden rounded-sm px-1 py-0.5 text-left text-[10px] leading-tight transition hover:z-10 hover:shadow-sm ${EVENT_CLASS}`}
     >
       <div className="truncate">
         <span className="font-semibold">{event.title}</span>
