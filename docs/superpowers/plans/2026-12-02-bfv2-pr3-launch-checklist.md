@@ -30,12 +30,21 @@
 | Ⓐ | `20261202100000_event_signup.sql` | 活動報名的資料表與函式（全部是新增） | **可提前**，任何時候 |
 | Ⓑ | `20261201100000_notification_prefs_unify.sql` | 推播偏好整合（純資料，只做一次） | 上線當天，**部署前一刻**；跑完立刻部署 |
 | Ⓒ | `20261202100100_event_signup_cron.sql` | 每日整理工作多呼叫一支函式 | 上線當天，部署成功之後；要在 Ⓐ 之後 |
+| Ⓓ | `20261204100100_event_signup_followups.sql` | 活動報名的兩個補強（收款帳號自動記下誰改的、教練端讀名額的函式） | **可提前**，Ⓐ 之後任何時候 |
+| Ⓔ | `20261204100000_event_slot_blocking.sql` | 活動擋住同時間的時段（預約表多一個檢查、公開頁列時段多一個條件） | 上線當天，**部署成功之後**；要在 Ⓐ 之後。不要提前 |
+
+**一個不要做的事：舊檔 `20261126110000_group_slot_visibility_functions.sql`（團班時段可見性的函式）之後不要再重跑。** Ⓔ 會把裡面那支「列出可預約時段」的函式換成多一個活動條件的版本；重跑舊檔會把它蓋回沒有活動條件的版本，被活動擋住的時段又會出現在公開頁。（Ⓔ 的「還原」就是刻意做這件事，那是唯一的例外。）
 
 - **環境變數**：到 Vercel 把正式環境的 `NEXT_PUBLIC_EVENTS_ENABLED` 設成 `true`。這個值是**建置時就決定**的，所以要在按合併**之前**設好；合併之後才設的話，要再重新部署一次才會生效。沒有設成 `true` 時，活動的入口與頁面都不會出現（不會壞，只是看不到）。
 - 活動報名「查詢我的報名」的防濫用用的是現有的排程密鑰（`CRON_SECRET`），不用另外設定。
-- **擋時段**（活動期間不開放預約）的 SQL 還沒有定稿、不在這份檢查表裡。來得及在同一次上線的話，司令會另外補步驟；來不及就下一次。
+所以這一次要執行的 SQL 一共 **10 份**（第 2 階段 5 份＋上表 5 份）。各步驟放在下面的時間順序裡：
 
-各步驟放在下面的時間順序裡（Ⓐ 在第一段，Ⓑ、Ⓒ 在第二段）。
+| 什麼時候 | 照這個順序 |
+|---|---|
+| 可提前（第一段） | ① → ②；Ⓐ → Ⓓ（兩組互不相干，哪一組先都可以） |
+| 上線當天，部署之前 | 預覽 → ③ → ④ → 確認排程 → Ⓑ |
+| 部署 | 設好環境變數（要更早）→ 合併 → 等部署與自動 e2e |
+| 上線當天，部署成功之後 | ⑤ → Ⓔ → Ⓒ |
 
 ---
 
@@ -132,7 +141,39 @@ select has_function_privilege('authenticated', 'public.event_signup_get(text)', 
 
 還原（還沒有任何活動資料時才可以直接用）：照該檔第 122～140 行的語法，由下往上是它建立的順序。有資料時先問。
 
-> ① ② Ⓐ 做完之後，線上不會有任何變化。上線當天從第二段開始。
+### Ⓓ 活動報名的兩個補強（可提前；Ⓐ 之後任何時候）
+
+- [ ] 執行前確認（唯讀）：
+
+```sql
+select to_regclass('public.tenant_payment_settings') is not null;
+-- 預期：true（Ⓐ 已執行）
+```
+
+- [ ] 執行 `20261204100100_event_signup_followups.sql`，沒有錯誤訊息
+- [ ] 跑驗證：
+
+```sql
+select tgname from pg_trigger
+ where tgrelid = 'public.tenant_payment_settings'::regclass and tgname = 'tenant_payment_settings_stamp';
+-- 預期：1 列
+
+select has_function_privilege('authenticated', 'public.event_seats_taken_for_member(uuid)', 'execute');  -- 預期：true
+select has_function_privilege('anon', 'public.event_seats_taken_for_member(uuid)', 'execute');           -- 預期：false
+select has_function_privilege('authenticated', 'public.tenant_payment_settings_stamp()', 'execute');     -- 預期：false
+```
+
+- [ ] 結果都符合
+
+還原：
+
+```sql
+drop trigger if exists tenant_payment_settings_stamp on public.tenant_payment_settings;
+drop function if exists public.tenant_payment_settings_stamp();
+drop function if exists public.event_seats_taken_for_member(uuid);
+```
+
+> ① ② Ⓐ Ⓓ 做完之後，線上不會有任何變化。上線當天從第二段開始。
 
 ---
 
@@ -147,7 +188,7 @@ select has_function_privilege('authenticated', 'public.event_signup_get(text)', 
 
 ### 開始前確認（全部打勾才開始）
 
-- [ ] ① ② Ⓐ 已經執行、驗證都符合
+- [ ] ① ② Ⓐ Ⓓ 已經執行、驗證都符合
 - [ ] Vercel 正式環境的 `NEXT_PUBLIC_EVENTS_ENABLED` 已經設成 `true`（要在按合併之前）
 - [ ] dev → master 的上線 PR 已經開好、檢查都通過、沒有衝突（先不要按合併）
 - [ ] 上線 PR 的說明有列出這次要執行的 SQL 檔
@@ -339,6 +380,54 @@ select count(*) from public.bookings b join public.availability_slots s on s.id 
 - [ ] 四個結果都符合
 
 被轉換的學員各會收到一則站內通知（不推播）。
+
+### Ⓔ 活動擋住同時間的時段（部署成功之後；Ⓐ 要已經執行）
+
+為什麼放在部署之後：程式先上線、這一份還沒執行時不會壞；反過來先執行、程式還是舊版時，學員被擋會看到通用的「操作失敗，請稍後再試」。
+
+- [ ] 執行前確認（唯讀）：
+
+```sql
+select proname from pg_proc
+ where pronamespace = 'public'::regnamespace
+   and proname in ('slot_blocked_by_event', 'bookings_block_event_slots');
+-- 預期：0 列（重跑這個檔時會是 2 列，也沒關係）
+
+select tgname from pg_trigger where tgrelid = 'public.bookings'::regclass and not tgisinternal;
+-- 預期：bookings_set_updated_at、bookings_fill_cancel_deadline
+
+select to_regclass('public.events') is not null;
+-- 預期：true（Ⓐ 已執行）
+```
+
+- [ ] 執行 `20261204100000_event_slot_blocking.sql`，沒有錯誤訊息
+- [ ] 跑驗證：
+
+```sql
+select tgname, tgenabled from pg_trigger
+ where tgrelid = 'public.bookings'::regclass and tgname = 'bookings_block_event_slots';
+-- 預期：1 列，tgenabled 是 O
+
+select has_function_privilege('anon', 'public.slot_blocked_by_event(uuid)', 'execute');           -- 預期：true
+select has_function_privilege('authenticated', 'public.bookings_block_event_slots()', 'execute'); -- 預期：false
+
+select pg_get_functiondef('public.public_bookable_slots(uuid,uuid,timestamptz,timestamptz)'::regprocedure)
+  like '%slot_blocked_by_event%';
+-- 預期：true
+
+select public.slot_blocked_by_event('00000000-0000-0000-0000-000000000000');
+-- 預期：false
+
+select indexname from pg_indexes where indexname = 'events_host_members_blocking_idx';
+-- 預期：1 列
+```
+
+- [ ] 結果都符合
+- [ ] 用學員帳號打開任一位教練的公開頁，時段照常列得出來、可以走到確認頁（這時還沒有任何活動，不應該有時段被擋）
+
+這一份動到兩個既有的東西：預約表多一個「新增前」的檢查、公開頁列時段的函式多一個條件。**沒有任何活動的教練團隊完全不受影響。**
+
+還原：照該檔第 66～113 行「還原語法」整段執行（會把公開頁列時段的函式換回原本的內容）。程式不用退版。
 
 ### Ⓒ 活動報名的每日整理（部署成功之後；Ⓐ 要已經執行）
 
