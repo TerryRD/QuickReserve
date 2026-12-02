@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   effectiveSignupStatus,
+  estimateHoldDeadline,
   eventDisplayState,
   isInNoRefundWindow,
   isPurgeWarningDue,
+  isWaitlistNotPromoted,
   noRefundDeadline,
   purgeDate,
   seatsLeft,
@@ -20,6 +22,81 @@ const at = (iso: string) => new Date(iso)
 const plus = (iso: string, ms: number) => new Date(new Date(iso).getTime() + ms)
 
 const HOLD = '2026-12-10T02:00:00.000Z'
+
+describe('isWaitlistNotPromoted：活動開始後還在候補＝未遞補（規格 §5.5）', () => {
+  const START = '2026-12-20T02:00:00.000Z'
+  const waitlisted = { status: 'waitlisted' as const }
+
+  it('開始前 1 毫秒：還不算', () => {
+    expect(isWaitlistNotPromoted(waitlisted, START, plus(START, -1))).toBe(false)
+  })
+
+  it('開始時間剛好等於現在：算已經開始', () => {
+    expect(isWaitlistNotPromoted(waitlisted, START, at(START))).toBe(true)
+  })
+
+  it('開始後 1 毫秒：算', () => {
+    expect(isWaitlistNotPromoted(waitlisted, START, plus(START, 1))).toBe(true)
+  })
+
+  it('開始時間也可以傳 Date', () => {
+    expect(isWaitlistNotPromoted(waitlisted, at(START), at(START))).toBe(true)
+  })
+
+  it.each<SignupStatus>([
+    'awaiting_transfer',
+    'transfer_reported',
+    'registered',
+    'paid',
+    'expired',
+    'cancelled',
+  ])('不是候補（%s）一律不算', (status) => {
+    expect(isWaitlistNotPromoted({ status }, START, plus(START, DAY))).toBe(false)
+  })
+})
+
+describe('estimateHoldDeadline：保留期限預告（規則同資料庫 event_hold_deadline）', () => {
+  // 原本在 tests/unit/events-roster/roster-model.test.ts，函式搬進共用基礎後案例照舊搬過來
+  const NOW = new Date('2026-12-10T04:00:00.000Z')
+  const H = 3_600_000
+
+  it('保留期限預告：活動還沒開始取較早的；已開始改成現在＋時數（同 event_hold_deadline）', () => {
+    const farStart = new Date(NOW.getTime() + 100 * 3_600_000).toISOString()
+    expect(estimateHoldDeadline(farStart, 24, NOW).getTime()).toBe(NOW.getTime() + 24 * 3_600_000)
+    const nearStart = new Date(NOW.getTime() + 2 * 3_600_000).toISOString()
+    expect(estimateHoldDeadline(nearStart, 24, NOW).toISOString()).toBe(nearStart)
+    const started = new Date(NOW.getTime() - 3_600_000).toISOString()
+    expect(estimateHoldDeadline(started, 6, NOW).getTime()).toBe(NOW.getTime() + 6 * 3_600_000)
+  })
+
+  it('開始時間剛好等於現在：算已開始（p_start_at <= now()）→ 現在＋保留時數', () => {
+    expect(estimateHoldDeadline(NOW.toISOString(), 24, NOW).getTime()).toBe(NOW.getTime() + 24 * H)
+  })
+
+  it('開始時間在現在之後 1 毫秒：還沒開始 → 取較早的（就是開始時間）', () => {
+    const start = new Date(NOW.getTime() + 1)
+    expect(estimateHoldDeadline(start, 24, NOW).getTime()).toBe(start.getTime())
+  })
+
+  it('開始時間在現在之前 1 毫秒：已開始 → 現在＋保留時數', () => {
+    const start = new Date(NOW.getTime() - 1)
+    expect(estimateHoldDeadline(start, 2, NOW).getTime()).toBe(NOW.getTime() + 2 * H)
+  })
+
+  it('現在＋保留時數剛好等於開始時間：兩者相同', () => {
+    const start = new Date(NOW.getTime() + 24 * H)
+    expect(estimateHoldDeadline(start, 24, NOW).getTime()).toBe(start.getTime())
+  })
+
+  it('現在＋保留時數比開始時間早 1 毫秒：取現在＋保留時數', () => {
+    const start = new Date(NOW.getTime() + 24 * H + 1)
+    expect(estimateHoldDeadline(start, 24, NOW).getTime()).toBe(NOW.getTime() + 24 * H)
+  })
+
+  it('無法辨識的開始時間丟 RangeError（與這個檔其他函式一致）', () => {
+    expect(() => estimateHoldDeadline('not-a-date', 24, NOW)).toThrow(RangeError)
+  })
+})
 
 describe('effectiveSignupStatus／signupOccupiesSeat（保留期限的臨界值）', () => {
   const awaiting = { status: 'awaiting_transfer' as const, hold_expires_at: HOLD }

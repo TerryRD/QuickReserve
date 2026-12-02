@@ -13,6 +13,7 @@ import {
   listEventQuestions,
   listEventSignups,
   listPublicOpenEvents,
+  listSignupStatRows,
   listTenantEvents,
 } from '@/lib/events/queries'
 
@@ -124,6 +125,110 @@ describe('教練端：查無此筆回 null、空清單回空陣列', () => {
     expect(columns).not.toContain('access_token')
     expect(columns).not.toContain('source_hash')
     expect(columns).not.toContain('*')
+  })
+})
+
+describe('listSignupStatRows：整個教練團隊各場活動的統計欄位', () => {
+  function statRow(i: number) {
+    return {
+      id: `s${i}`,
+      event_id: i % 2 === 0 ? 'e1' : 'e2',
+      status: 'paid',
+      headcount: 1,
+      hold_expires_at: null,
+      refund_state: null,
+    }
+  }
+  const page = (from: number, n: number) => Array.from({ length: n }, (_, i) => statRow(from + i))
+
+  /** 每次 from('event_signups') 依序回下一頁；記下每一頁的 builder（看 range 帶什麼） */
+  function pagedClient(results: unknown[]) {
+    const builders: Array<ReturnType<typeof builder>> = []
+    let n = 0
+    const client = fakeAdmin({
+      event_signups: () => {
+        const b = builder(results[n++] ?? { data: [], error: null })
+        b.range = vi.fn(() => b)
+        builders.push(b)
+        return b
+      },
+    })
+    return { client, builders }
+  }
+
+  it('沒有活動：直接回空陣列，不查資料庫', async () => {
+    const { client } = pagedClient([])
+    await expect(listSignupStatRows(client as AnyClient, [])).resolves.toEqual([])
+    expect(client.from).not.toHaveBeenCalled()
+  })
+
+  it('只選統計欄位（不含姓名、電話、回答、報名連結），只搬統計要用的欄位', async () => {
+    const { client, builders } = pagedClient([{ data: page(0, 2), error: null }])
+    const rows = await listSignupStatRows(client as AnyClient, ['e1', 'e2'])
+    const columns = builders[0]!.select.mock.calls[0]![0] as string
+    expect(columns).toBe('id, event_id, status, headcount, hold_expires_at, refund_state')
+    for (const key of ['name', 'phone', 'answers', 'access_token', 'source_hash', '*']) {
+      expect(columns.split(', ')).not.toContain(key)
+    }
+    expect(builders[0]!.in).toHaveBeenCalledWith('event_id', ['e1', 'e2'])
+    expect(rows).toEqual([
+      { event_id: 'e1', status: 'paid', headcount: 1, hold_expires_at: null, refund_state: null },
+      { event_id: 'e2', status: 'paid', headcount: 1, hold_expires_at: null, refund_state: null },
+    ])
+  })
+
+  it('分頁讀到底：第一頁剛好 1000 筆會再讀下一頁，最後一頁不足 1000 筆就停', async () => {
+    const { client, builders } = pagedClient([
+      { data: page(0, 1000), error: null },
+      { data: page(1000, 999), error: null },
+    ])
+    const rows = await listSignupStatRows(client as AnyClient, ['e1', 'e2'])
+    expect(rows).toHaveLength(1999)
+    expect(builders).toHaveLength(2)
+    expect(builders[0]!.range).toHaveBeenCalledWith(0, 999)
+    expect(builders[1]!.range).toHaveBeenCalledWith(1000, 1999)
+    expect(builders[0]!.order).toHaveBeenCalledWith('id', { ascending: true })
+  })
+
+  it('剛好 1000 筆：再讀一頁（0 筆）才停', async () => {
+    const { client, builders } = pagedClient([
+      { data: page(0, 1000), error: null },
+      { data: [], error: null },
+    ])
+    await expect(listSignupStatRows(client as AnyClient, ['e1'])).resolves.toHaveLength(1000)
+    expect(builders).toHaveLength(2)
+  })
+
+  it('999 筆：只讀一頁', async () => {
+    const { client, builders } = pagedClient([{ data: page(0, 999), error: null }])
+    await expect(listSignupStatRows(client as AnyClient, ['e1'])).resolves.toHaveLength(999)
+    expect(builders).toHaveLength(1)
+  })
+
+  it('任何一頁查詢失敗都丟錯，不回部分或空的結果', async () => {
+    silence()
+    const first = pagedClient([{ data: null, error: DB_ERROR }])
+    await expectReadFailed(listSignupStatRows(first.client as AnyClient, ['e1']))
+
+    const second = pagedClient([
+      { data: page(0, 1000), error: null },
+      { data: null, error: DB_ERROR },
+    ])
+    await expectReadFailed(listSignupStatRows(second.client as AnyClient, ['e1']))
+  })
+
+  it('紀錄裡不寫個資：錯誤訊息裡的長數字、id 會先遮掉', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { client } = pagedClient([
+      {
+        data: null,
+        error: { message: 'bad 0912345678 11111111-2222-3333-4444-555555555555', code: 'XX000' },
+      },
+    ])
+    await expectReadFailed(listSignupStatRows(client as AnyClient, ['e1']))
+    const logged = JSON.stringify(spy.mock.calls)
+    expect(logged).not.toContain('0912345678')
+    expect(logged).not.toContain('11111111-2222-3333-4444-555555555555')
   })
 })
 

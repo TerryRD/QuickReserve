@@ -19,11 +19,11 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { REFUND_STATE_LABEL_TENANT } from '@/lib/events/event-terms'
+import { estimateHoldDeadline } from '@/lib/events/event-status'
 import { formatTaipeiDateTime } from '@/lib/taipei-time'
 import { cancelSignupAction, setSignupPaidAction, signupTenantAction } from '../roster-actions'
 import {
   SIGNUP_ACTION_LABEL,
-  estimateHoldDeadline,
   formatNtd,
   refundWindowHint,
   willNeedRefund,
