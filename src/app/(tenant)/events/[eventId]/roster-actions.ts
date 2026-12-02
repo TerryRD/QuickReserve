@@ -14,6 +14,7 @@ import { AppError } from '@/lib/errors'
 import { EVENTS_ENABLED } from '@/lib/events/flags'
 import { EVENT_RPC_ERROR_MESSAGE, toEventAppError } from '@/lib/events/event-rpc-errors'
 import { notifyEventSeatFreed } from '@/lib/notify-event'
+import { revalidateEventSlotBlocking } from '@/lib/events/revalidate'
 import {
   CancelEventSchema,
   CancelSignupResultSchema,
@@ -114,7 +115,7 @@ export const cancelEventAction = actionClient
   .inputSchema(CancelEventSchema)
   .action(async ({ parsedInput }) => {
     requireEnabled()
-    await requireTenantMember()
+    const session = await requireTenantMember()
     const supabase = await createSupabaseServerClient()
     const { error } = await supabase.rpc('event_cancel', {
       p_event_id: parsedInput.eventId,
@@ -122,5 +123,6 @@ export const cancelEventAction = actionClient
     })
     if (error) throw toEventAppError(error)
     revalidateEventPublic(parsedInput.eventId)
+    revalidateEventSlotBlocking(session.tenantId)
     return { ok: true as const }
   })

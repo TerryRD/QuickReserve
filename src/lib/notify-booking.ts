@@ -1,6 +1,6 @@
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { pushToUser } from '@/lib/push'
-import { previewReason } from '@/lib/booking-terms'
+import { previewReason, REFUND_FAILED_TEXT } from '@/lib/booking-terms'
 import { formatTaipeiDate, formatTaipeiDateTime, taipeiDateKey } from '@/lib/taipei-time'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/types'
@@ -18,6 +18,15 @@ type Admin = SupabaseClient<Database>
  * 沒帶（undefined）＝照預約上的堂數處理寫。
  */
 export type RefundOutcome = { kind: 'makeup'; expiresAt: string } | { kind: 'unknown' }
+
+/**
+ * 堂數處理記「不退回」的取消，是不是「該退卻沒退到」（這筆預約有 booking.refund_failed 歷程）。
+ * - failed：有失敗歷程（堂數資料對不上，系統沒有退回）
+ * - ok：沒有失敗歷程（照原本「不退回」的說法）
+ * - unknown：查詢失敗；內文不寫堂數結果（不可當成有退到，也不可寫成「已過取消期限」）
+ * 只在預約的堂數處理是「不退回」時才查、才帶；沒帶＝照預約上的堂數處理寫。
+ */
+export type RefundFailureCheck = 'failed' | 'ok' | 'unknown'
 
 /** 退回時發了補堂，給學員的一句（含到期日，台灣日期） */
 export function makeupSentence(expiresAt: string): string {
@@ -50,6 +59,8 @@ export type CancelNoticeInput = {
   actorRole: string | null
   /** 退回的實際結果；只影響給學員的堂數結果句 */
   refund?: RefundOutcome
+  /** 堂數處理是「不退回」時，是不是退回失敗（見 RefundFailureCheck） */
+  refundFailure?: RefundFailureCheck
 }
 
 export type CancelNotice = {
@@ -68,7 +79,13 @@ function reasonSentence(reason: string | null): string {
 }
 
 /** 教練取消／拒絕時給學員的堂數結果句 */
-function coachDispositionSentence(disposition: string | null, refund?: RefundOutcome): string {
+function coachDispositionSentence(
+  disposition: string | null,
+  refund?: RefundOutcome,
+  refundFailure?: RefundFailureCheck,
+): string {
+  if (disposition === 'forfeited' && refundFailure === 'failed') return REFUND_FAILED_TEXT.customer
+  if (disposition === 'forfeited' && refundFailure === 'unknown') return ''
   if (disposition === 'refunded' && refund) {
     return refund.kind === 'makeup' ? makeupSentence(refund.expiresAt) : ''
   }
@@ -97,6 +114,8 @@ export function purchaseRejectedBody(tenantName: string | null, reason: string |
 export function buildCancelNotice(input: CancelNoticeInput): CancelNotice {
   const customer = input.customerName ?? '學員'
   const coach = input.tenantName ?? '教練'
+  // 只有堂數處理是「不退回」時才看退回失敗與否
+  const failure = input.disposition === 'forfeited' ? input.refundFailure : undefined
 
   if (input.category === 'rescheduled') {
     return {
@@ -129,11 +148,15 @@ export function buildCancelNotice(input: CancelNoticeInput): CancelNotice {
         title: '預約已取消',
         body:
           `${customer} 取消了預約（${input.startAt}）。${reasonSentence(input.reason)}` +
-          (input.disposition === 'forfeited'
-            ? '已過取消期限，不退回。'
-            : input.disposition === 'refunded'
-              ? '已退回 1 堂。'
-              : ''),
+          (failure === 'failed'
+            ? REFUND_FAILED_TEXT.tenant
+            : failure === 'unknown'
+              ? ''
+              : input.disposition === 'forfeited'
+                ? '已過取消期限，不退回。'
+                : input.disposition === 'refunded'
+                  ? '已退回 1 堂。'
+                  : ''),
       },
     }
   }
@@ -146,13 +169,15 @@ export function buildCancelNotice(input: CancelNoticeInput): CancelNotice {
         body:
           `${coach} ${rejected ? '未接受您的預約' : '取消了您的預約'}（${input.startAt}）。` +
           reasonSentence(input.reason) +
-          coachDispositionSentence(input.disposition, input.refund),
+          coachDispositionSentence(input.disposition, input.refund, failure),
       },
     }
     if (input.actorRole === 'staff') {
       notice.toOwners = {
         title: rejected ? '助教拒絕了預約' : '助教取消了預約',
-        body: `${customer} 的 ${input.serviceName ?? ''}（${input.startAt}）。${reasonSentence(input.reason)}`,
+        body:
+          `${customer} 的 ${input.serviceName ?? ''}（${input.startAt}）。${reasonSentence(input.reason)}` +
+          (failure === 'failed' ? REFUND_FAILED_TEXT.tenant : ''),
       }
     }
     return notice
@@ -230,12 +255,55 @@ export function buildSlotClosedOwnerNotice(input: {
   startAt: string
   cancelledCount: number
   reason: string | null
+  /** 其中堂數退回失敗的筆數（沒帶或 0＝不提） */
+  refundFailedCount?: number
 }): NoticeCopy {
+  const failed = input.refundFailedCount ?? 0
   return {
     title: '助教關閉了時段',
     body:
       `${input.serviceName ?? '課程'}（${input.startAt}）已關閉，取消了 ${input.cancelledCount} 筆預約。` +
-      reasonSentence(input.reason),
+      reasonSentence(input.reason) +
+      (failed > 0 ? `其中 ${failed} 筆${REFUND_FAILED_TEXT.tenant}` : ''),
+  }
+}
+
+/**
+ * 人數不足、系統自動取消：給學員與給該時段教練的文案。純函式。
+ * refundFailure：這位學員這筆預約是不是退回失敗（沒帶＝照原本「已退回」的說法）。
+ */
+export function buildGroupAutoCancelNotice(input: {
+  serviceName: string
+  startAt: string
+  refundFailure?: RefundFailureCheck
+}): { toCustomer: NoticeCopy; toCoach: NoticeCopy } {
+  const head = `${input.serviceName} (${input.startAt})`
+  switch (input.refundFailure) {
+    case 'failed':
+      return {
+        toCustomer: {
+          title: '課程取消',
+          body: `${head} 因人數不足取消，${REFUND_FAILED_TEXT.customer}`,
+        },
+        toCoach: {
+          title: '團班取消',
+          body: `${head} 因人數不足，系統已自動取消。有學員的${REFUND_FAILED_TEXT.tenant}`,
+        },
+      }
+    case 'unknown':
+      // 查不到有沒有退到：不提堂數，不冒充「已退回」
+      return {
+        toCustomer: { title: '課程取消', body: `${head} 因人數不足取消。` },
+        toCoach: { title: '團班取消', body: `${head} 因人數不足，系統已自動取消。` },
+      }
+    default:
+      return {
+        toCustomer: { title: '課程取消', body: `${head} 因人數不足取消，已退回 1 堂。` },
+        toCoach: {
+          title: '團班取消',
+          body: `${head} 因人數不足，系統已自動取消，並把堂數退回給學員。`,
+        },
+      }
   }
 }
 
@@ -382,6 +450,72 @@ export async function loadRefundOutcome(
 }
 
 /**
+ * 這筆預約有沒有「堂數退回失敗」的歷程（資料庫退不回去時會寫 booking.refund_failed）。
+ * 查詢失敗回 unknown——呼叫端改用不提堂數的說法，不可當成有退到。
+ * 只在預約的堂數處理是「不退回」時呼叫（請假同意退回的通知也用這一支）。
+ */
+export async function loadRefundFailure(
+  admin: Admin,
+  bookingId: string,
+): Promise<RefundFailureCheck> {
+  try {
+    const { data, error } = await admin
+      .from('activity_log')
+      .select('id')
+      .eq('booking_id', bookingId)
+      .eq('event', 'booking.refund_failed')
+    if (error || !data) {
+      console.error('[notify-booking] 讀取退回失敗紀錄失敗，通知不寫堂數結果', bookingId, error)
+      return 'unknown'
+    }
+    return data.length > 0 ? 'failed' : 'ok'
+  } catch (err) {
+    console.error('[notify-booking] 讀取退回失敗紀錄失敗，通知不寫堂數結果', bookingId, err)
+    return 'unknown'
+  }
+}
+
+/**
+ * 人數不足自動取消的那一筆預約有沒有退回失敗。排程只給學員與上課時間（沒有預約 id），
+ * 所以查這位學員的退回失敗歷程，再挑出「人數不足取消、上課時間相同」的那一筆。
+ * 查詢失敗回 unknown（不可當成有退到）。
+ */
+async function loadAutoCancelRefundFailure(
+  admin: Admin,
+  customerId: string,
+  slotStartAt: string,
+): Promise<RefundFailureCheck> {
+  try {
+    const { data, error } = await admin
+      .from('activity_log')
+      .select('booking_id, bookings(cancel_category, availability_slots(start_at))')
+      .eq('customer_id', customerId)
+      .eq('event', 'booking.refund_failed')
+    if (error || !data) {
+      console.error('[notify-group-auto-cancel] 讀取退回失敗紀錄失敗，通知不寫堂數結果', error)
+      return 'unknown'
+    }
+    const target = new Date(slotStartAt).getTime()
+    const rows = data as unknown as {
+      bookings: {
+        cancel_category: string | null
+        availability_slots: { start_at: string } | null
+      } | null
+    }[]
+    const hit = rows.some(
+      (r) =>
+        r.bookings?.cancel_category === 'under_min' &&
+        r.bookings.availability_slots != null &&
+        new Date(r.bookings.availability_slots.start_at).getTime() === target,
+    )
+    return hit ? 'failed' : 'ok'
+  } catch (err) {
+    console.error('[notify-group-auto-cancel] 讀取退回失敗紀錄失敗，通知不寫堂數結果', err)
+    return 'unknown'
+  }
+}
+
+/**
  * 租戶在職的 Owner。查詢失敗記錄後回 null——呼叫端不發，log 看得出是查詢失敗，
  * 不以空名單冒充「沒有 Owner」。
  */
@@ -402,16 +536,27 @@ async function activeOwnerUserIds(admin: Admin, tenantId: string): Promise<strin
 /**
  * 已取消的一筆預約：依取消紀錄通知學員／教練／Owner。
  * 取消紀錄讀不到（沒有取消人身分）時不發，因為決定不了通知對象。
+ * 回傳這筆的退回失敗檢查結果（有查才有；關閉時段給 Owner 的那則要算筆數）。
  */
 async function sendCancelNotices(
   admin: Admin,
   booking: BookingForNotice,
   options: { notifyOwners: boolean },
-): Promise<void> {
+): Promise<RefundFailureCheck | undefined> {
   if (!booking.cancelActorRole) {
     console.error('[notify-booking] 取消的預約沒有取消紀錄，無法決定通知對象', booking.id)
-    return
+    return undefined
   }
+
+  // 堂數處理記「不退回」：可能是該退卻沒退到（堂數資料對不上），多查一次退回失敗的歷程。
+  // 學員臨時取消本來就不退回；改期、請假的通知不在這裡寫堂數結果，都不用查。
+  const refundFailure =
+    booking.classDisposition === 'forfeited' &&
+    booking.cancelCategory !== 'late_cancel' &&
+    booking.cancelCategory !== 'rescheduled' &&
+    booking.cancelCategory !== 'leave'
+      ? await loadRefundFailure(admin, booking.id)
+      : undefined
 
   // 教練取消且退回：原購買已過期時改發補堂，學員的通知要寫補堂與到期日
   const coachRefund =
@@ -432,6 +577,7 @@ async function sendCancelNotices(
     disposition: booking.classDisposition,
     actorRole: booking.cancelActorRole,
     refund,
+    refundFailure,
   })
 
   if (notice.toCustomer && booking.customerUserId) {
@@ -474,6 +620,7 @@ async function sendCancelNotices(
       })
     }
   }
+  return refundFailure
 }
 
 export async function notifyPurchaseDecision(
@@ -801,6 +948,7 @@ export async function notifySlotClosed(
 
     let first: BookingForNotice | null = null
     let cancelledCount = 0
+    let refundFailedCount = 0
     for (const bookingId of cancelledBookingIds) {
       const booking = await loadBookingForNotice(admin, bookingId)
       if (!booking) {
@@ -809,7 +957,8 @@ export async function notifySlotClosed(
       }
       first ??= booking
       cancelledCount++
-      await sendCancelNotices(admin, booking, { notifyOwners: false })
+      const failure = await sendCancelNotices(admin, booking, { notifyOwners: false })
+      if (failure === 'failed') refundFailedCount++
     }
 
     if (first?.cancelActorRole !== 'staff') return
@@ -819,6 +968,7 @@ export async function notifySlotClosed(
       startAt: first.startAt,
       cancelledCount,
       reason: first.cancelReason,
+      refundFailedCount,
     })
     for (const ownerUserId of owners ?? []) {
       await pushToUser(admin, {
@@ -846,13 +996,14 @@ export async function notifyGroupAutoCancel(
   try {
     const admin = createSupabaseAdminClient()
     const startLabel = formatTaipeiDateTime(slotStartAt, { withYear: true })
+    const refundFailure = await loadAutoCancelRefundFailure(admin, customerId, slotStartAt)
+    const notice = buildGroupAutoCancelNotice({ serviceName, startAt: startLabel, refundFailure })
     // Customer notification
     await pushToUser(admin, {
       userId: customerId,
       type: 'booking_cancelled',
       payload: {
-        title: '課程取消',
-        body: `${serviceName} (${startLabel}) 因人數不足取消，已退回 1 堂。`,
+        ...notice.toCustomer,
         url: '/my-bookings',
         tag: `auto-cancel-${slotStartAt}-${customerId}`,
       },
@@ -864,10 +1015,13 @@ export async function notifyGroupAutoCancel(
         userId: memberUserId,
         type: 'booking_cancelled',
         payload: {
-          title: '團班取消',
-          body: `${serviceName} (${startLabel}) 因人數不足，系統已自動取消，並把堂數退回給學員。`,
+          ...notice.toCoach,
           url: '/calendar',
-          tag: `auto-cancel-${slotStartAt}`,
+          // 同一堂的教練通知共用一個 tag（後到的會蓋掉先到的）；退回失敗那則另給 tag，不被「已退回」那則蓋掉
+          tag:
+            refundFailure === 'failed'
+              ? `auto-cancel-${slotStartAt}-refund-failed-${customerId}`
+              : `auto-cancel-${slotStartAt}`,
         },
         relatedId: customerId,
       })

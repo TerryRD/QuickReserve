@@ -58,6 +58,16 @@ export function classDispositionText(disposition: ClassDisposition): string {
   }
 }
 
+/**
+ * 堂數退回失敗（預約掛著的購買已用堂數對不上，系統沒有退回堂數）時的說法，歷程與通知共用。
+ * 學員端請學員聯絡教練；教練端要看得出得人工處理，請教練聯絡平台客服。
+ * 不可說成「不退回」——那是學員臨時取消、逾期取消時的說法。
+ */
+export const REFUND_FAILED_TEXT: Record<Viewer, string> = {
+  customer: '這堂課的堂數沒有退回，請聯絡教練。',
+  tenant: '堂數資料對不上，系統沒有退回堂數，請聯絡平台客服協助處理。',
+}
+
 /** 清單摘要與推播內文裡的原因最多顯示幾個字，超過截斷加「…」，完整原因在明細頁看 */
 export const REASON_PREVIEW_MAX = 40
 
