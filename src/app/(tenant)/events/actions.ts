@@ -20,6 +20,7 @@ import {
   listEventSignups,
 } from '@/lib/events/queries'
 import { signupOccupiesSeat } from '@/lib/events/event-status'
+import { revalidateEventSlotBlocking } from '@/lib/events/revalidate'
 import {
   eventPayloadIssues,
   intentAllowed,
@@ -182,6 +183,7 @@ export const saveEventAction = actionClient
     }
 
     revalidateEventPages(p.eventId)
+    revalidateEventSlotBlocking(session.tenantId)
     return { eventId: p.eventId }
   })
 
@@ -257,7 +259,7 @@ export const changeEventStatusAction = actionClient
   .inputSchema(StatusSchema)
   .action(async ({ parsedInput }) => {
     requireEnabled()
-    await requireTenantMember()
+    const session = await requireTenantMember()
     const supabase = await createSupabaseServerClient()
     const from = parsedInput.to === 'closed' ? 'open' : 'closed'
     const { data, error } = await supabase
@@ -271,6 +273,7 @@ export const changeEventStatusAction = actionClient
       throw new AppError('NOT_ALLOWED', EVENT_RPC_ERROR_MESSAGE.NOT_ALLOWED)
     }
     revalidateEventPages(parsedInput.eventId)
+    revalidateEventSlotBlocking(session.tenantId)
     return { ok: true }
   })
 
@@ -281,7 +284,7 @@ export const deleteDraftEventAction = actionClient
   .inputSchema(IdSchema)
   .action(async ({ parsedInput }) => {
     requireEnabled()
-    await requireTenantMember()
+    const session = await requireTenantMember()
     const supabase = await createSupabaseServerClient()
     const { data, error } = await supabase
       .from('events')
@@ -294,6 +297,7 @@ export const deleteDraftEventAction = actionClient
       throw new AppError('NOT_ALLOWED', EVENT_RPC_ERROR_MESSAGE.NOT_ALLOWED)
     }
     revalidateEventPages()
+    revalidateEventSlotBlocking(session.tenantId)
     return { ok: true }
   })
 
