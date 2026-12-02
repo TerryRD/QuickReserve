@@ -6,6 +6,8 @@ import WeekGrid from './week-grid'
 import CalendarListView from './list-view'
 import MonthView from './month-view'
 import ViewTabs from './view-tabs'
+import type { SlotRosterEntry } from './slot-roster'
+import type { ViewerRole } from './slot-popover-rules'
 
 type View = 'week' | 'list' | 'month'
 
@@ -23,6 +25,14 @@ type SlotDisplay = {
   conflictReason: string | null
   bookingCount: number
   maxCapacity: number
+  // 以下只有時段視窗（slot-popover.tsx）讀，三個檢視原樣往下傳
+  viewerRole: ViewerRole
+  roster: SlotRosterEntry[]
+  activeCount: number
+  minAttendance?: number
+  formedAt: string | null
+  hasBookingHistory: boolean
+  cancelDeadlineHours?: number
 }
 
 export default function CalendarPanel({
