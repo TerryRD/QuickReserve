@@ -1,14 +1,14 @@
 # 預約流程改版 v2 第 2 階段（請假與改期）— 上線檢查表（給 terry 照著做）
 
 - 日期：2026-12-02；QR-C 整理。**這份文件沒有執行任何 SQL、沒有連正式資料庫。**
-- 依據：`2026-12-02-bfv2-pr3-sql-review-pack.md`（SQL 審閱包）、`2026-12-02-bfv2-pr3-split.md`「上線當晚的順序」、5 份 SQL 檔頭寫的驗證查詢與還原方式。
+- 依據：`2026-12-02-bfv2-pr3-sql-review-pack.md`（SQL 審閱包）、`2026-12-02-bfv2-pr3-split.md`「上線當天的順序」、5 份 SQL 檔頭寫的驗證查詢與還原方式。
 - 查詢都是從各個 SQL 檔的檔頭原樣抄過來的；兩邊不一致時**以 SQL 檔為準**，並請告訴司令修這份文件。
 - 每一步都是：**你執行 → 跑驗證 → 結果符合才做下一步**。任何一步不符合就停，不要往下做，把畫面貼給司令。
 
 ## 先看這裡
 
-1. SQL 一共 5 份，檔名的順序就是執行的順序。**前 2 份可以提前**（任何時候，舊程式不受影響），**後 3 份只能在上線當晚**。
-2. 上線當晚真正有風險的只有一段：**執行第 3 份 → 第 4 份 → 部署完成**。這段時間線上是「新規則配舊畫面」，要連著做完、中間不要停。預估 15～20 分鐘（部署約佔一半）。
+1. SQL 一共 5 份，檔名的順序就是執行的順序。**前 2 份可以提前**（任何時候，舊程式不受影響），**後 3 份只能在上線當天**。
+2. 上線當天真正有風險的只有一段：**執行第 3 份 → 第 4 份 → 部署完成**。這段時間線上是「新規則配舊畫面」，要連著做完、中間不要停。預估 15～20 分鐘（部署約佔一半）。
 3. 第 5 份（資料轉換）**沒有一鍵還原**，要等新版程式部署成功之後才執行。
 4. 還原做得到，但順序跟執行相反，而且**一定先退程式、再退 SQL**。
 
@@ -16,22 +16,26 @@
 |---|---|---|---|
 | ① | `20261203100000_bfv2_p2_tables.sql` | 可提前 | 不受影響 |
 | ② | `20261203100100_bfv2_p2_cron_gates.sql` | 可提前（① 之後） | 不受影響 |
-| ③ | `20261203100200_bfv2_p2_booking_functions.sql` | 上線當晚 | **會**（見「空窗期」） |
+| ③ | `20261203100200_bfv2_p2_booking_functions.sql` | 上線當天 | **會**（見「空窗期」） |
 | ④ | `20261203100300_bfv2_p2_leave_functions.sql` | 緊接 ③ | 不受影響 |
 | — | 合併 dev → master，等部署成功 | 緊接 ④ | — |
 | ⑤ | `20261203100400_bfv2_p2_data_conversion.sql` | 部署成功之後 | 要配新版程式 |
 
 ## 同一次上線還有別的 SQL（不在這 5 份裡）
 
-dev 上還有下面 3 個檔等著執行。它們不屬於第 2 階段，但 dev → master 是同一張上線 PR，所以列在這裡提醒。**哪些已經執行過，請司令在上線前跟你對一次**（這份文件沒有查正式資料庫）。
+**terry 2026-12-02 的決定（司令轉達）：上線選平日白天；活動報名在同一次上線一起打開。** 所以這一次要執行的 SQL 一共 8 份（第 2 階段 5 份＋下面 3 份），外加一個環境變數。**哪些已經執行過，請司令在上線前跟你對一次**（這份文件沒有查正式資料庫）；已經執行過的步驟直接打勾跳過。
 
-| 檔 | 內容 | 檔頭寫的執行時機 |
-|---|---|---|
-| `20261201100000_notification_prefs_unify.sql` | 推播偏好整合（純資料，只做一次） | 部署前一刻執行，跑完立刻部署 |
-| `20261202100000_event_signup.sql` | 活動報名的四張表與函式 | 可提前 |
-| `20261202100100_event_signup_cron.sql` | 每日整理工作多呼叫一支函式 | 上線時；要在上一個檔之後 |
+| 代號 | 檔 | 內容 | 什麼時候 |
+|---|---|---|---|
+| Ⓐ | `20261202100000_event_signup.sql` | 活動報名的資料表與函式（全部是新增） | **可提前**，任何時候 |
+| Ⓑ | `20261201100000_notification_prefs_unify.sql` | 推播偏好整合（純資料，只做一次） | 上線當天，**部署前一刻**；跑完立刻部署 |
+| Ⓒ | `20261202100100_event_signup_cron.sql` | 每日整理工作多呼叫一支函式 | 上線當天，部署成功之後；要在 Ⓐ 之後 |
 
-另外，活動報名的入口由環境變數 `NEXT_PUBLIC_EVENTS_ENABLED` 控制，沒有設成 `true` 就不會顯示。要不要在這次上線打開，是另一個決定（見最後一節）。
+- **環境變數**：到 Vercel 把正式環境的 `NEXT_PUBLIC_EVENTS_ENABLED` 設成 `true`。這個值是**建置時就決定**的，所以要在按合併**之前**設好；合併之後才設的話，要再重新部署一次才會生效。沒有設成 `true` 時，活動的入口與頁面都不會出現（不會壞，只是看不到）。
+- 活動報名「查詢我的報名」的防濫用用的是現有的排程密鑰（`CRON_SECRET`），不用另外設定。
+- **擋時段**（活動期間不開放預約）的 SQL 還沒有定稿、不在這份檢查表裡。來得及在同一次上線的話，司令會另外補步驟；來不及就下一次。
+
+各步驟放在下面的時間順序裡（Ⓐ 在第一段，Ⓑ、Ⓒ 在第二段）。
 
 ---
 
@@ -90,13 +94,51 @@ select jobname, command from cron.job where jobname in ('checkin-reminder', 'aut
 
 還原：重新執行 `20261130160000_cron_gate_and_cleanup.sql` 的第 1、2 段（那兩支函式原本的內容）。
 
-> ① ② 做完之後，線上不會有任何變化。上線當晚從第二段開始。
+### Ⓐ 活動報名的資料表與函式（可提前；跟 ① ② 沒有先後關係）
+
+- [ ] 執行前先確認名稱沒有被用掉（兩個查詢都應該**查不到任何一列**）：
+
+```sql
+select tablename from pg_tables
+ where schemaname = 'public'
+   and tablename in ('events','event_questions','event_signups','tenant_payment_settings');
+
+select proname from pg_proc
+ where pronamespace = 'public'::regnamespace
+   and (proname like 'event%' or proname = 'events_assign_prefix');
+```
+
+- [ ] 執行 `20261202100000_event_signup.sql`，沒有錯誤訊息
+- [ ] 跑驗證（檔頭還有更多權限檢查，這裡列最要緊的；要全部跑請看該檔第 88～120 行）：
+
+```sql
+select tablename, rowsecurity from pg_tables
+ where schemaname = 'public'
+   and tablename in ('events','event_questions','event_signups','tenant_payment_settings');
+-- 預期：4 列，rowsecurity 都是 true
+
+select count(*) from pg_policies
+ where schemaname = 'public'
+   and tablename in ('events','event_questions','event_signups','tenant_payment_settings');
+-- 預期：9
+
+select has_table_privilege('anon', 'public.event_signups', 'select');            -- 預期：false
+select has_table_privilege('anon', 'public.tenant_payment_settings', 'select');  -- 預期：false
+select has_function_privilege('service_role', 'public.event_signup_get(text)', 'execute');  -- 預期：true
+select has_function_privilege('authenticated', 'public.event_signup_get(text)', 'execute'); -- 預期：false
+```
+
+- [ ] 結果都符合
+
+還原（還沒有任何活動資料時才可以直接用）：照該檔第 122～140 行的語法，由下往上是它建立的順序。有資料時先問。
+
+> ① ② Ⓐ 做完之後，線上不會有任何變化。上線當天從第二段開始。
 
 ---
 
-## 第二段：上線當晚
+## 第二段：上線當天
 
-### 當晚注意（先讀過一次；QR-B 2026-12-02 整理資料庫測試時發現的）
+### 當天注意（先讀過一次；QR-B 2026-12-02 整理資料庫測試時發現的）
 
 1. **不要為了「試試看」手動呼叫這三支函式**：`auto_cancel_unformed_slots`、`expire_leave_requests`、`leave_requests_due_reminder`。它們不分教練團隊，用後端金鑰呼叫一次就會處理**全站的真實資料**，而且不會發通知（通知是排程路由發的）。讓排程自己跑就好。
 2. **想代學員或教練做動作，要用真實帳號登入**。後端金鑰呼叫不了確認、取消、學員臨時取消、代改期、關閉時段、請假送出／撤回／處理這 8 支（它們需要知道是誰做的）；只有預約與簽到可以。
@@ -105,7 +147,8 @@ select jobname, command from cron.job where jobname in ('checkin-reminder', 'aut
 
 ### 開始前確認（全部打勾才開始）
 
-- [ ] ① ② 已經執行、驗證都符合
+- [ ] ① ② Ⓐ 已經執行、驗證都符合
+- [ ] Vercel 正式環境的 `NEXT_PUBLIC_EVENTS_ENABLED` 已經設成 `true`（要在按合併之前）
 - [ ] dev → master 的上線 PR 已經開好、檢查都通過、沒有衝突（先不要按合併）
 - [ ] 上線 PR 的說明有列出這次要執行的 SQL 檔
 - [ ] 四個分頁都沒有在跑整合測試或 e2e（跟司令確認）
@@ -213,6 +256,21 @@ select j.jobname, d.status, d.start_time, d.return_message
 -- 預期：最近幾筆都是 succeeded
 ```
 
+### Ⓑ 推播偏好整合（部署前一刻；只做一次）
+
+- [ ] 跑該檔檔頭的「轉換前預覽」A（第 39～49 行），看會影響多少人。12/1 的狀況是正式資料庫沒有任何人存過推播設定，所以預期 `users_with_prefs` 是 0 或很小；數字很大 → **停**，先問。
+- [ ] 執行 `20261201100000_notification_prefs_unify.sql`，沒有錯誤訊息
+- [ ] 跑驗證：
+
+```sql
+select key, value from public.platform_settings where key = 'notification_prefs_unified_at';
+-- 預期：1 列
+```
+
+（檔頭第 71～85 行還有一個「舊開關是關、勾選表卻是開」的檢查，預期 0 列；有人存過設定時請一起跑。）
+
+- [ ] 符合。這一份不用還原資料：舊開關的值沒有被動到，程式退版後行為跟轉換前相同。
+
 ### 部署
 
 - [ ] 在上線 PR 按合併（dev → master）
@@ -281,6 +339,47 @@ select count(*) from public.bookings b join public.availability_slots s on s.id 
 - [ ] 四個結果都符合
 
 被轉換的學員各會收到一則站內通知（不推播）。
+
+### Ⓒ 活動報名的每日整理（部署成功之後；Ⓐ 要已經執行）
+
+- [ ] 執行前先看現在的排程：
+
+```sql
+select jobname, schedule, command from cron.job order by jobid;
+-- 預期：3 筆，其中 cleanup-cron-history 的 command 只有一句 delete
+```
+
+- [ ] 執行 `20261202100100_event_signup_cron.sql`
+- [ ] 跑驗證：
+
+```sql
+select jobname, schedule, command from cron.job order by jobid;
+-- 預期：仍然 3 筆；cleanup-cron-history 的 schedule 仍是 17 3 * * *，command 多了 event_daily_cleanup()
+```
+
+- [ ] 符合。隔天再看一次這個工作有沒有成功（它每天台北時間 11:17 跑）：
+
+```sql
+select status, return_message, start_time from cron.job_run_details
+ where jobid = (select jobid from cron.job where jobname = 'cleanup-cron-history')
+ order by start_time desc limit 3;
+```
+
+- 要留意：這支每日整理會把活動結束滿 90 天的報名資料**真的刪除**，刪了救不回來（這是規格定的）。「一個工作放兩句指令」的寫法沒有在真的排程上實測過，所以隔天那一次確認不要省。
+- 還原（改回只清排程紀錄）：
+
+```sql
+select cron.schedule(
+  'cleanup-cron-history', '17 3 * * *',
+  $$delete from cron.job_run_details where coalesce(end_time, start_time) < now() - interval '7 days'$$
+);
+```
+
+### 活動報名打開後的確認
+
+- [ ] 用教練帳號登入，側欄看得到「活動」；點進去清單頁不報錯
+- [ ] 沒看到「活動」→ 多半是環境變數在合併之後才設：到 Vercel 確認 `NEXT_PUBLIC_EVENTS_ENABLED` 是 `true`，再重新部署一次
+- [ ] 各包列的實機項目（建立活動、公開報名、名單與匯出、行事曆上的活動）照司令給的清單走
 
 ### 上線後的確認
 
@@ -379,7 +478,7 @@ delete from public.platform_settings where key = 'bfv2_p2_converted_at';
 
 | # | 題目 | 選項（每項一句影響） | 建議 |
 |---|---|---|---|
-| L1 ★ | 上線選什麼時間 | (1) 平日白天學員最少的時段（例如上午）：出事時各分頁都在、可以馬上處理<br>(2) 晚上：使用的人少，但先前觀察過正式資料庫晚上 8 點左右起會變慢或沒回應，SQL 可能卡住 | **(1)** |
-| L2 | ① ② 什麼時候執行 | (1) 現在就可以，上線當晚少兩步、也讓「讀取」類的新畫面可以先在本機看<br>(2) 留到上線當晚一起 | **(1)**（你在 12/2 已選提前，這裡只是提醒還沒執行） |
-| L3 | 活動報名要不要同一次上線打開 | (1) 這次只上請假與改期，`NEXT_PUBLIC_EVENTS_ENABLED` 先不開：一次只驗一件事<br>(2) 同一次打開：少一次上線，但出問題時比較難分辨是哪個功能 | **(1)** |
+| L1 ★ | 上線選什麼時間 | **已決定（terry 2026-12-02）：平日白天。** 當時的選項：(1) 平日白天學員最少的時段：出事時各分頁都在、可以馬上處理 (2) 晚上：使用的人少，但先前觀察過正式資料庫晚上 8 點左右起會變慢或沒回應 | — |
+| L2 | ① ② 什麼時候執行 | (1) 現在就可以，上線當天少兩步、也讓「讀取」類的新畫面可以先在本機看<br>(2) 留到上線當天一起 | **(1)**（你在 12/2 已選提前，這裡只是提醒還沒執行） |
+| L3 | 活動報名要不要同一次上線打開 | **已決定（terry 2026-12-02）：同一次打開。** 步驟已加進上面（Ⓐ、Ⓑ、Ⓒ 與環境變數）。出問題時先看是預約那一側還是活動那一側，兩邊的還原互不相干 | — |
 | L4 | 預覽一出現「會被自動取消」的時段時怎麼辦 | (1) 照規則讓它被取消（學員會收到通知、堂數退回）<br>(2) 上線前你先聯絡教練處理那幾堂（補人或手動取消），再上線 | 看當天的數量；1～2 堂建議 (2) |
