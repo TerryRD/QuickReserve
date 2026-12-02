@@ -347,3 +347,30 @@ describe.each(['Asia/Taipei', 'UTC', 'America/Los_Angeles'])(
     })
   },
 )
+
+describe('tenantEventStatusLabel（教練端標題旁的活動狀態）', () => {
+  const END = '2026-12-20T04:00:00Z'
+  const end = new Date(END)
+  const before = new Date(end.getTime() - 1)
+
+  it('開放報名、停止報名：結束前照資料庫的狀態顯示', async () => {
+    const { tenantEventStatusLabel } = await import('@/lib/events/event-status')
+    expect(tenantEventStatusLabel({ status: 'open', end_at: END }, before)).toBe('開放報名')
+    expect(tenantEventStatusLabel({ status: 'closed', end_at: END }, before)).toBe('停止報名')
+  })
+
+  it('過了結束時間顯示「已結束」；剛好等於結束時間也算', async () => {
+    const { tenantEventStatusLabel } = await import('@/lib/events/event-status')
+    expect(tenantEventStatusLabel({ status: 'open', end_at: END }, end)).toBe('已結束')
+    expect(tenantEventStatusLabel({ status: 'closed', end_at: END }, end)).toBe('已結束')
+    expect(
+      tenantEventStatusLabel({ status: 'open', end_at: END }, new Date(end.getTime() + 86_400_000)),
+    ).toBe('已結束')
+  })
+
+  it('草稿與已取消不受結束時間影響', async () => {
+    const { tenantEventStatusLabel } = await import('@/lib/events/event-status')
+    expect(tenantEventStatusLabel({ status: 'draft', end_at: END }, end)).toBe('草稿')
+    expect(tenantEventStatusLabel({ status: 'cancelled', end_at: END }, end)).toBe('已取消')
+  })
+})
