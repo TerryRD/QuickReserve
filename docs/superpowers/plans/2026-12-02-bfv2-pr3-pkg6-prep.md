@@ -24,6 +24,7 @@
 | D-8 | `tests/tutorials/routes.ts` 補齊 8 條路由 |
 | D-9 | `tests/unit/notification-events.test.ts` 加進包 6 可碰清單 |
 
+- `scripts/e2e-verify.mjs` 的第 7 步早就失效（QR-B 做包 5 時發現，細節在 `D:\terry\VSProject\dispatch\audits\2026-12-02-QR-PR3-包5-資料庫測試-結果與疑點.md`）：司令指定放進包 6 處理。
 - 測試資料清單（第 3 節）：包 6 要實際跑之前，司令再上看板請 terry 同意；在那之前不建。
 - 包 6 的實作等包 3a、3b、4b 合進整合分支之後才開工。
 - 上線檢查表的 L1（上線時間）、L3（活動報名是否同一次打開）已上看板等 terry；L2 terry 已選提前、尚未執行；L4 上線當天看預覽的數量再決定。
