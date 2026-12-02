@@ -4,6 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactElement } from 'react'
 import { ForbiddenError } from '@/lib/errors'
 
+// 第一次載入整個頁面模組比較慢；電腦同時在跑別的測試時會超過預設的 5 秒，所以放寬
+vi.setConfig({ testTimeout: 20_000 })
+
 /**
  * 名單頁 /events/[eventId]：
  *   - 功能開關沒開 → 找不到頁面（連身分都不檢查）

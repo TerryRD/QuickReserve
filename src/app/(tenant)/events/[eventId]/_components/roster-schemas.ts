@@ -27,6 +27,8 @@ export const SetPaidSchema = z.object({
   eventId: Uuid,
   signupId: Uuid,
   paid: z.boolean(),
+  /** 逾期的報名按已收款會超過名額上限時，教練確認後帶 true 再送（只對已收款有作用） */
+  force: z.boolean().default(false),
 })
 
 /** 不用填原因的報名動作 */
@@ -52,12 +54,6 @@ export const CancelSignupSchema = z.object({
   eventId: Uuid,
   signupId: Uuid,
   reason: ReasonSchema,
-})
-
-/** 停止報名／重新開放 */
-export const SetEventOpenSchema = z.object({
-  eventId: Uuid,
-  open: z.boolean(),
 })
 
 /** 取消整場活動 */

@@ -56,12 +56,16 @@ export type RosterSignup = {
   transferReportedAt: string | null
   holdExpiresAt: string | null
   promotedAt: string | null
+  /** 按「轉成正式報名」的教練名稱；查不到（帳號已刪除、不是在職成員）是 null */
+  promotedByName: string | null
   statusBeforePaid: SignupStatus | null
   paidAt: string | null
   /** 按「已收款」的教練名稱；查不到（例如帳號已刪除）是 null */
   paidByName: string | null
   cancelledAt: string | null
   cancelledBy: CancelledBy | null
+  /** 教練取消這筆、或取消整場活動時按下去的教練名稱；報名者自己取消、或查不到是 null */
+  cancelledByName: string | null
   cancelReason: string | null
   refundState: RefundState | null
   refundMarkedAt: string | null
@@ -127,11 +131,13 @@ export function toRosterSignups(
       transferReportedAt: r.transfer_reported_at,
       holdExpiresAt: r.hold_expires_at,
       promotedAt: r.promoted_at,
+      promotedByName: nameOf(r.promoted_by),
       statusBeforePaid: optionalOneOf(SIGNUP_STATUSES, r.status_before_paid, '報名狀態'),
       paidAt: r.paid_at,
       paidByName: nameOf(r.paid_by),
       cancelledAt: r.cancelled_at,
       cancelledBy: optionalOneOf(['self', 'tenant', 'event'] as const, r.cancelled_by, '取消者'),
+      cancelledByName: nameOf(r.cancelled_by_user_id),
       cancelReason: r.cancel_reason,
       refundState: optionalOneOf(REFUND_STATES, r.refund_state, '退款紀錄'),
       refundMarkedAt: r.refund_marked_at,

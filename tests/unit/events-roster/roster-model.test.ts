@@ -129,9 +129,50 @@ describe('toRosterSignups：挑欄位', () => {
     expect(list[3]!.statusBeforePaid).toBe('transfer_reported')
   })
 
+  it('誰轉成正式報名、哪位教練取消：換成名稱；查不到（帳號已刪除、不是在職成員）或空的是 null', () => {
+    const list = toRosterSignups(
+      [
+        signupDbRow({ id: '1', signup_no: 1, promoted_at: PAST, promoted_by: 'user-wang' }),
+        signupDbRow({ id: '2', signup_no: 2, promoted_at: PAST, promoted_by: 'user-gone' }),
+        signupDbRow({
+          id: '3',
+          signup_no: 3,
+          status: 'cancelled',
+          cancelled_at: PAST,
+          cancelled_by: 'tenant',
+          cancelled_by_user_id: 'user-wang',
+        }),
+        signupDbRow({
+          id: '4',
+          signup_no: 4,
+          status: 'cancelled',
+          cancelled_at: PAST,
+          cancelled_by: 'tenant',
+          cancelled_by_user_id: 'user-gone',
+        }),
+        signupDbRow({
+          id: '5',
+          signup_no: 5,
+          status: 'cancelled',
+          cancelled_at: PAST,
+          cancelled_by: 'self',
+        }),
+      ],
+      { signupPrefix: 'B', memberNameByUserId: members, now: NOW },
+    )
+    expect(list.map((s) => s.promotedByName)).toEqual(['王教練', null, null, null, null])
+    expect(list.map((s) => s.cancelledByName)).toEqual([null, null, '王教練', null, null])
+    expect(list[4]!.cancelledBy).toBe('self')
+  })
+
   it('不帶報名連結的隨機字串、來源雜湊、教練的使用者 id', () => {
     const row = {
-      ...signupDbRow({ paid_by: 'user-wang' }),
+      ...signupDbRow({
+        paid_by: 'user-wang',
+        promoted_by: 'user-wang',
+        cancelled_by_user_id: 'user-wang',
+        refund_marked_by: 'user-gone',
+      }),
       access_token: 'deadbeefdeadbeefdeadbeefdeadbeef',
       source_hash: 'secret-hash',
     }
@@ -144,6 +185,9 @@ describe('toRosterSignups：挑欄位', () => {
     expect(json).not.toContain('deadbeef')
     expect(json).not.toContain('secret-hash')
     expect(json).not.toContain('user-wang')
+    expect(json).not.toContain('user-gone')
+    expect(s!.promotedByName).toBe('王教練')
+    expect(s!.cancelledByName).toBe('王教練')
     expect(Object.keys(s!)).not.toContain('access_token')
     expect(Object.keys(s!)).not.toContain('tenant_id')
   })

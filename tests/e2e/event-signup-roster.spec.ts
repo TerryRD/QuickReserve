@@ -289,6 +289,25 @@ test.describe('名單頁（卡片）', () => {
     await expect(card(page, 'E2E候補')).toContainText('待付款')
     await expect(card(page, 'E2E候補')).toContainText('由候補轉入')
   })
+
+  test('逾期釋出的直接按已收款：名額已滿時先確認，確認後才登記', async ({ page }) => {
+    // 接在候補轉正之後：名額已經超過上限，逾期這筆再佔 1 人一定會超過
+    await login(page, ctx.owner.email)
+    await page.goto(rosterUrl())
+    const c = card(page, 'E2E逾期')
+    await c.getByRole('button', { name: '更多動作' }).click()
+    // 待核對那筆卡片上也有「已收款」，只點「更多」裡的
+    await page
+      .locator('[data-slot="popover-content"]')
+      .getByRole('button', { name: '已收款', exact: true })
+      .click()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toContainText('會超過名額上限')
+    await dialog.getByRole('button', { name: '仍要登記已收款' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(c).toContainText('按已收款')
+    await expectNoForbiddenTerms(page)
+  })
 })
 
 test.describe('表格與匯出', () => {
@@ -334,6 +353,7 @@ test.describe('活動層級的動作', () => {
   }) => {
     await login(page, ctx.owner.email)
     await page.goto(rosterUrl())
+    // 停止報名／重新開放用的是活動頁（B 包）的同一個動作
     await page.getByRole('button', { name: '停止報名' }).click()
     await expect(page.getByRole('button', { name: '重新開放' })).toBeVisible()
     await page.getByRole('button', { name: '重新開放' }).click()
