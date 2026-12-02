@@ -14,6 +14,7 @@ import { safeErrorForLog } from '@/lib/events/event-rpc-errors'
 import { EVENT_READ_FAILED_MESSAGE } from '@/lib/events/queries'
 import {
   EVENT_STATUS_LABEL,
+  NOT_PROMOTED_LABEL,
   PAYMENT_METHOD_LABEL,
   REFUND_STATE_LABEL_TENANT,
   SIGNUP_STATUS_LABEL_TENANT,
@@ -32,7 +33,6 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { KpiCard } from '@/components/ui/kpi-card'
 import { loadRoster } from './_components/roster-data'
 import {
-  NOT_PROMOTED_LABEL,
   ROSTER_FILTERS,
   ROSTER_FILTER_LABEL,
   eventActions,

@@ -51,6 +51,30 @@ export function signupOccupiesSeat(signup: SignupTimeFields, now: Date): boolean
   )
 }
 
+/**
+ * 這一筆是不是「未遞補」：活動開始後還在候補（規格 §5.5）。
+ * 開始時間剛好等於現在算已經開始。文字用 event-terms.ts 的 NOT_PROMOTED_LABEL。
+ */
+export function isWaitlistNotPromoted(
+  signup: { status: SignupStatus },
+  eventStartAt: TimeInput,
+  now: Date,
+): boolean {
+  return signup.status === 'waitlisted' && toMs(eventStartAt) <= now.getTime()
+}
+
+/**
+ * 預估轉帳報名的名額保留期限（轉成正式報名、恢復報名前，讓確認對話框能預告）。
+ * 資料庫是最終依據（event_hold_deadline），這裡只是讓畫面能預告，規則與它一致：
+ * - 活動已開始（開始時間剛好等於現在也算，同 p_start_at <= now()）→ 現在＋保留時數
+ * - 活動還沒開始 → 現在＋保留時數 與 開始時間 取較早的
+ */
+export function estimateHoldDeadline(startAt: TimeInput, holdHours: number, now: Date): Date {
+  const start = toMs(startAt)
+  const byHours = now.getTime() + holdHours * 3_600_000
+  return new Date(start <= now.getTime() ? byHours : Math.min(byHours, start))
+}
+
 export type EventTimeFields = {
   status: EventStatus
   start_at: string

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { NOT_PROMOTED_LABEL } from '@/lib/events/event-terms'
 import {
-  NOT_PROMOTED_LABEL,
-  estimateHoldDeadline,
   filterSignups,
   formatNtd,
-  formatPhone,
   parsePurgeSummary,
   parseRosterFilter,
   parseRosterView,
@@ -298,9 +296,8 @@ describe('顯示用', () => {
     )
   })
 
+  // 電話格式的案例搬到 tests/unit/events/phone.test.ts（formatTwMobile）
   it('電話、金額格式', () => {
-    expect(formatPhone('0912345678')).toBe('0912-345-678')
-    expect(formatPhone('123')).toBe('123')
     expect(formatNtd(1000)).toBe('NT$ 1,000')
   })
 
@@ -315,14 +312,7 @@ describe('顯示用', () => {
     expect(phoneListText([])).toBe('')
   })
 
-  it('保留期限預告：活動還沒開始取較早的；已開始改成現在＋時數（同 event_hold_deadline）', () => {
-    const farStart = new Date(NOW.getTime() + 100 * 3_600_000).toISOString()
-    expect(estimateHoldDeadline(farStart, 24, NOW).getTime()).toBe(NOW.getTime() + 24 * 3_600_000)
-    const nearStart = new Date(NOW.getTime() + 2 * 3_600_000).toISOString()
-    expect(estimateHoldDeadline(nearStart, 24, NOW).toISOString()).toBe(nearStart)
-    const started = new Date(NOW.getTime() - 3_600_000).toISOString()
-    expect(estimateHoldDeadline(started, 6, NOW).getTime()).toBe(NOW.getTime() + 6 * 3_600_000)
-  })
+  // 保留期限預告的案例搬到 tests/unit/events/event-status.test.ts（estimateHoldDeadline）
 })
 
 describe('refundWindowHint：取消時的不退費參考', () => {

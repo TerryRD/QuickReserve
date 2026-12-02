@@ -2,13 +2,13 @@
 // 活動清單（示意圖 E1）的純函式：分類、每張卡的統計與狀態文字。
 // 不碰資料庫；「現在」一律由參數傳入。
 import {
+  EVENT_DISPLAY_STATE_LABEL_TENANT,
   EVENT_STATUS_LABEL,
   PAYMENT_METHOD_LABEL,
   type EventStatus,
   type PaymentMethod,
-  type RefundState,
-  type SignupStatus,
 } from '@/lib/events/event-terms'
+import type { SignupStatRow } from '@/lib/events/queries'
 import {
   effectiveSignupStatus,
   eventDisplayState,
@@ -25,7 +25,7 @@ import {
 export const EVENT_LIST_TABS = [
   { id: 'active', label: '進行中' },
   { id: 'draft', label: EVENT_STATUS_LABEL.draft },
-  { id: 'ended', label: '已結束' },
+  { id: 'ended', label: EVENT_DISPLAY_STATE_LABEL_TENANT.ended },
   { id: 'cancelled', label: EVENT_STATUS_LABEL.cancelled },
 ] as const
 
@@ -59,13 +59,8 @@ export function eventTab(e: Pick<EventListRow, 'status' | 'end_at'>, now: Date):
   return 'active'
 }
 
-export type SignupStatRow = {
-  event_id: string
-  status: SignupStatus
-  headcount: number
-  hold_expires_at: string | null
-  refund_state: RefundState | null
-}
+// 統計用的報名欄位定義在共用的查詢（只用型別，瀏覽器端元件 import 這個檔不會帶進伺服器端程式）
+export type { SignupStatRow }
 
 export type EventStats = {
   seatsTaken: number
@@ -124,14 +119,14 @@ export function eventCardStatus(
   })
   switch (state) {
     case 'ended':
-      return { label: '已結束', tone: 'muted' }
+      return { label: EVENT_DISPLAY_STATE_LABEL_TENANT.ended, tone: 'muted' }
     case 'closed':
       return { label: EVENT_STATUS_LABEL.closed, tone: 'off' }
     case 'signup_closed':
-      return { label: '報名已截止', tone: 'off' }
+      return { label: EVENT_DISPLAY_STATE_LABEL_TENANT.signup_closed, tone: 'off' }
     case 'full':
     case 'full_waitlist':
-      return { label: '額滿', tone: 'off' }
+      return { label: EVENT_DISPLAY_STATE_LABEL_TENANT[state], tone: 'off' }
     default:
       return { label: EVENT_STATUS_LABEL.open, tone: 'ok' }
   }

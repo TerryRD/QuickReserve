@@ -1,8 +1,9 @@
 // 卡片檢視的一筆報名（示意圖 E8、E8a、E8c）。伺服器端元件；動作鈕是瀏覽器端的 SignupActions。
 import { Phone } from 'lucide-react'
 import { REFUND_STATE_LABEL_TENANT, type SignupStatus } from '@/lib/events/event-terms'
+import { formatTwMobile } from '@/lib/events/phone'
 import { formatTaipeiMonthDayTime } from '@/lib/taipei-time'
-import { formatNtd, formatPhone, type RosterSignup, type SignupActionSet } from './roster-model'
+import { formatNtd, type RosterSignup, type SignupActionSet } from './roster-model'
 import { SignupActions, type ActionEvent } from './signup-actions'
 
 // 狀態標籤的顏色沿用預約管理（待處理琥珀、完成綠、已取消與不佔名額的灰）
@@ -139,7 +140,7 @@ export function SignupCard({
             className="inline-flex items-center gap-1 font-mono text-sm text-muted-foreground hover:text-foreground"
           >
             <Phone className="size-3.5" />
-            {formatPhone(signup.phone)}
+            {formatTwMobile(signup.phone)}
           </a>
           {detail && <p className="font-cjk text-sm text-muted-foreground">{detail}</p>}
           {answersSummary && (

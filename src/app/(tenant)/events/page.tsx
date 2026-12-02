@@ -3,7 +3,11 @@ import { requireTenantMember } from '@/lib/auth/get-session'
 import { getTenantContext } from '@/lib/auth/get-tenant-context'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { EVENTS_ENABLED } from '@/lib/events/flags'
-import { getTenantPaymentSettings, listTenantEvents } from '@/lib/events/queries'
+import {
+  getTenantPaymentSettings,
+  listSignupStatRows,
+  listTenantEvents,
+} from '@/lib/events/queries'
 import type { EventStatus, PaymentMethod } from '@/lib/events/event-terms'
 import EventListView, { type EventListViewProps } from './_components/event-list-view'
 import {
@@ -12,7 +16,6 @@ import {
   eventTab,
   parseEventListTab,
 } from './_components/event-list-logic'
-import { loadSignupStatRows } from './_components/server-data'
 import { safeErrorForLog } from '@/lib/events/event-rpc-errors'
 
 export default async function EventsPage({
@@ -42,7 +45,7 @@ export default async function EventsPage({
       fee: Number(r.fee),
     }))
     const inTabIds = events.filter((e) => eventTab(e, now) === tab).map((e) => e.id)
-    const stats = computeEventStats(await loadSignupStatRows(supabase, inTabIds), now)
+    const stats = computeEventStats(await listSignupStatRows(supabase, inTabIds), now)
     props = {
       tab,
       loadError: false,

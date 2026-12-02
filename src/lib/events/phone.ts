@@ -11,3 +11,14 @@ export function normalizeTwMobile(input: string | null | undefined): string | nu
   const digits = (input ?? '').replace(/[^0-9]/g, '')
   return TW_MOBILE_RE.test(digits) ? digits : null
 }
+
+/**
+ * 畫面上顯示手機號碼：0912345678 → 0912-345-678。
+ * 不是 09 開頭 10 碼（例如已經有連字號、位數不對）就原樣回傳。
+ * 只給畫面顯示用；匯出檔與複製電話照存進資料庫的原樣，不要經過這支。
+ */
+export function formatTwMobile(phone: string): string {
+  return TW_MOBILE_RE.test(phone)
+    ? `${phone.slice(0, 4)}-${phone.slice(4, 7)}-${phone.slice(7)}`
+    : phone
+}

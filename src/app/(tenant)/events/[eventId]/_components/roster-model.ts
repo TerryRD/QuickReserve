@@ -7,6 +7,7 @@
 // - 「哪個狀態能按哪些動作」只寫在 signupActions，畫面只讀它的結果（規格 §5.8，以資料庫函式的實際行為為準）。
 import type { TenantSignupRow } from '@/lib/events/queries'
 import {
+  NOT_PROMOTED_LABEL,
   PAYMENT_METHODS,
   REFUND_STATES,
   REFUND_STATE_LABEL_TENANT,
@@ -21,16 +22,13 @@ import {
 import {
   effectiveSignupStatus,
   isInNoRefundWindow,
+  isWaitlistNotPromoted,
   noRefundDeadline,
   seatsLeft,
   signupCode,
   signupOccupiesSeat,
 } from '@/lib/events/event-status'
 import { formatTaipeiDateTime } from '@/lib/taipei-time'
-
-// TODO(D→QR-B)：「未遞補」（規格 §5.5：活動開始後還在候補的報名）不在 event-terms.ts 的用語表，
-// 先在這裡放一份；共用基礎補上後改用那裡的常數。
-export const NOT_PROMOTED_LABEL = '未遞補'
 
 // ---------- 型別與欄位挑選 ----------
 
@@ -466,9 +464,7 @@ export function signupStatusText(
   eventStartAt: string,
   now: Date,
 ): string {
-  if (s.status === 'waitlisted' && new Date(eventStartAt).getTime() <= now.getTime()) {
-    return NOT_PROMOTED_LABEL
-  }
+  if (isWaitlistNotPromoted(s, eventStartAt, now)) return NOT_PROMOTED_LABEL
   return signupStatusLabelTenant(s.effectiveStatus, s.paymentMethod)
 }
 
@@ -494,24 +490,6 @@ export function refundWindowHint(
   return isInNoRefundWindow(event, now)
     ? `依你的說明，這筆已在不退費期限內（活動開始前 ${event.no_refund_days} 天內，${when} 之後）。退不退由你決定，這只是參考。`
     : `依你的說明，這筆在不退費期限外（${when} 之前），照說明應全額退費。退不退由你決定，這只是參考。`
-}
-
-/**
- * 轉成正式報名或恢復報名之後的保留期限（只給確認對話框預告用；真正的期限由資料庫 event_hold_deadline 算）。
- * 規則同 event_hold_deadline：活動還沒開始 → min(現在＋保留時數, 開始時間)；已開始 → 現在＋保留時數。
- */
-// TODO(D→QR-B)：event-status.ts 沒有保留期限的計算，先在這裡照資料庫函式寫一份；共用基礎補上後改用那裡的。
-export function estimateHoldDeadline(startAt: string, holdHours: number, now: Date): Date {
-  const start = new Date(startAt).getTime()
-  const byHours = now.getTime() + holdHours * 3_600_000
-  return new Date(start <= now.getTime() ? byHours : Math.min(byHours, start))
-}
-
-/** 手機號碼顯示成 0912-345-678（不是 10 碼就照原樣） */
-export function formatPhone(phone: string): string {
-  return /^[0-9]{10}$/.test(phone)
-    ? `${phone.slice(0, 4)}-${phone.slice(4, 7)}-${phone.slice(7)}`
-    : phone
 }
 
 /** 金額顯示成 NT$ 1,000 */
