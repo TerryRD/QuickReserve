@@ -10,6 +10,7 @@ import { requireTenantMember } from '@/lib/auth/get-session'
 import { getTenantContext } from '@/lib/auth/get-tenant-context'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { EVENTS_ENABLED } from '@/lib/events/flags'
+import { safeErrorForLog } from '@/lib/events/event-rpc-errors'
 import { EVENT_READ_FAILED_MESSAGE } from '@/lib/events/queries'
 import {
   EVENT_STATUS_LABEL,
@@ -138,7 +139,7 @@ export default async function EventRosterPage({
   try {
     tenantSlug = (await getTenantContext(session.tenantId)).slug
   } catch (err) {
-    console.error('[events-roster] 讀取教練團隊失敗', err)
+    console.error('[events-roster] 讀取教練團隊失敗', safeErrorForLog(err))
     return <ReadError />
   }
 

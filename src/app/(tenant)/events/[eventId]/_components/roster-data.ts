@@ -4,7 +4,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/types'
-import { eventErrorCode } from '@/lib/events/event-rpc-errors'
+import { eventErrorCode, safeErrorForLog } from '@/lib/events/event-rpc-errors'
 import { EVENT_STATUSES, PAYMENT_METHODS } from '@/lib/events/event-terms'
 import {
   getTenantEvent,
@@ -48,7 +48,7 @@ export async function loadRoster(
       const code = eventErrorCode(refreshError)
       // 沒有這場（EVENT_NOT_FOUND），或是別的教練團隊的（NOT_ALLOWED）：一律當成找不到，不透露是否存在
       if (code === 'EVENT_NOT_FOUND' || code === 'NOT_ALLOWED') return { kind: 'not_found' }
-      console.error('[events-roster] 更新逾期狀態失敗', refreshError)
+      console.error('[events-roster] 更新逾期狀態失敗', safeErrorForLog(refreshError))
       return { kind: 'error' }
     }
 
@@ -77,7 +77,7 @@ export async function loadRoster(
     })
     return { kind: 'ok', data: { event, questions, signups } }
   } catch (err) {
-    console.error('[events-roster] 讀取名單失敗', err)
+    console.error('[events-roster] 讀取名單失敗', safeErrorForLog(err))
     return { kind: 'error' }
   }
 }

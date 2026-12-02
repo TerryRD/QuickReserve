@@ -3,6 +3,7 @@
 // 任何一步失敗都回錯誤狀態碼與白話訊息，不回空白或一半的檔案；回應不快取。
 import { z } from 'zod'
 import { EVENTS_ENABLED } from '@/lib/events/flags'
+import { safeErrorForLog } from '@/lib/events/event-rpc-errors'
 import { getSession } from '@/lib/auth/get-session'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { loadRoster } from '../_components/roster-data'
@@ -58,7 +59,7 @@ export async function GET(
   try {
     csv = buildRosterCsv(filterSignups(signups, filter), questions)
   } catch (err) {
-    console.error('[events-roster] 產生匯出檔失敗', event.id, err)
+    console.error('[events-roster] 產生匯出檔失敗', event.id, safeErrorForLog(err))
     return textResponse(EXPORT_FAILED_MESSAGE, 500)
   }
 
