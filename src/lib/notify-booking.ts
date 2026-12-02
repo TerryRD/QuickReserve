@@ -158,7 +158,7 @@ export async function notifyBookingChange(
     if (event === 'created' && memberUserId) {
       await pushToUser(admin, {
         userId: memberUserId,
-        type: 'booking_status',
+        type: 'booking_created',
         payload: {
           title: '新預約申請',
           body: `${customer?.display_name ?? '學員'} 申請 ${service?.name ?? '服務'} (${startAt})`,
@@ -170,7 +170,7 @@ export async function notifyBookingChange(
     } else if (event === 'confirmed' && customerUserId) {
       await pushToUser(admin, {
         userId: customerUserId,
-        type: 'booking_status',
+        type: 'booking_confirmed',
         payload: {
           title: '預約已確認',
           body: `${tenant?.name ?? ''} 確認您的 ${service?.name ?? ''} (${startAt})`,
@@ -198,7 +198,7 @@ export async function notifyBookingChange(
       if (notice.toCustomer && customerUserId) {
         await pushToUser(admin, {
           userId: customerUserId,
-          type: 'booking_status',
+          type: 'booking_cancelled',
           payload: {
             ...notice.toCustomer,
             url: `/my-bookings/${bookingId}`,
@@ -210,7 +210,9 @@ export async function notifyBookingChange(
       if (notice.toCoach && memberUserId) {
         await pushToUser(admin, {
           userId: memberUserId,
-          type: 'booking_status',
+          // 改期時給教練的是「預約已改期」，其餘是學員自己取消
+          type:
+            booking.cancel_category === 'rescheduled' ? 'booking_rescheduled' : 'booking_cancelled',
           payload: {
             ...notice.toCoach,
             url: `/bookings/${bookingId}`,
@@ -231,7 +233,7 @@ export async function notifyBookingChange(
           if (!owner.user_id) continue
           await pushToUser(admin, {
             userId: owner.user_id,
-            type: 'booking_status',
+            type: 'booking_cancelled',
             payload: {
               ...notice.toOwners,
               url: `/bookings/${bookingId}`,
@@ -274,7 +276,7 @@ export async function notifyPurchaseDecision(
 
     await pushToUser(admin, {
       userId: p.customer_id,
-      type: 'booking_status',
+      type: 'package_approved',
       payload: {
         title,
         body,
@@ -415,7 +417,7 @@ export async function notifyGroupAutoConfirm(slotId: string): Promise<void> {
         : ''
       await pushToUser(admin, {
         userId: b.customer_id,
-        type: 'booking_status',
+        type: 'booking_confirmed',
         payload: {
           title: '團班已開課',
           body: `${tenant?.name ?? ''} ${svc?.name ?? '課程'} (${startLabel}) 已達開課人數，課程確認`,
@@ -442,7 +444,7 @@ export async function notifyGroupAutoCancel(
     // Customer notification
     await pushToUser(admin, {
       userId: customerId,
-      type: 'booking_status',
+      type: 'booking_cancelled',
       payload: {
         title: '課程取消',
         body: `${serviceName} (${startLabel}) 因人數不足取消，已退回 1 堂。`,
@@ -455,7 +457,7 @@ export async function notifyGroupAutoCancel(
     if (memberUserId) {
       await pushToUser(admin, {
         userId: memberUserId,
-        type: 'booking_status',
+        type: 'booking_cancelled',
         payload: {
           title: '團班取消',
           body: `${serviceName} (${startLabel}) 因人數不足，系統已自動取消，並把堂數退回給學員。`,

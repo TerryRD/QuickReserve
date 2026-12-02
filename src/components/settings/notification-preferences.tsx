@@ -1,19 +1,11 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import PushOptIn from '@/components/push-opt-in'
-import PreferencesForm from '@/app/(customer)/account/notifications/preferences-form'
-
-const DEFAULT_PREFS = {
-  weekly_summary_enabled: true,
-  booking_status_changes_enabled: true,
-}
+import { NotificationSettingsForm } from '@/components/settings/notification-settings-form'
+import { loadNotificationSettings } from '@/lib/notification-settings'
 
 export default async function NotificationPreferences({ userId }: { userId: string }) {
   const supabase = await createSupabaseServerClient()
-  const { data: prefs } = await supabase
-    .from('notification_preferences')
-    .select('weekly_summary_enabled, booking_status_changes_enabled')
-    .eq('user_id', userId)
-    .maybeSingle()
+  const settings = await loadNotificationSettings(supabase, userId, 'customer')
 
   return (
     <div className="space-y-6">
@@ -24,9 +16,12 @@ export default async function NotificationPreferences({ userId }: { userId: stri
         <h1 className="font-display mt-2 text-3xl uppercase">
           通知<span className="font-cjk">設定</span>
         </h1>
+        <p className="font-cjk mt-2 text-sm text-muted-foreground">
+          選擇哪些事件要推播到裝置，並設定勿擾時段。事件類的通知都會留在站內的通知清單。
+        </p>
       </header>
       <PushOptIn />
-      <PreferencesForm initial={prefs ?? DEFAULT_PREFS} />
+      <NotificationSettingsForm audience="customer" initial={settings} />
     </div>
   )
 }

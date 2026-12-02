@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   NOTIFICATION_EVENTS,
+  configurableEventsFor,
   isLatestUnreadOnly,
   notificationLabel,
   toInAppUrl,
@@ -67,5 +68,40 @@ describe('toInAppUrl', () => {
     ['/', '/'],
   ])('%s → %s', (input, expected) => {
     expect(toInAppUrl(input)).toBe(expected)
+  })
+})
+
+describe('configurableEventsFor', () => {
+  const keysFor = (audience: 'customer' | 'tenant') =>
+    configurableEventsFor(audience).map((e) => e.key as string)
+
+  it('學員的設定頁不含「新預約」「購買申請」', () => {
+    const keys = keysFor('customer')
+    expect(keys).not.toContain('booking_created')
+    expect(keys).not.toContain('package_request')
+    expect(keys).toContain('package_approved')
+  })
+
+  it('教練的設定頁不含「購買申請結果」', () => {
+    const keys = keysFor('tenant')
+    expect(keys).not.toContain('package_approved')
+    expect(keys).toContain('booking_created')
+    expect(keys).toContain('package_request')
+  })
+
+  it.each(['customer', 'tenant'] as const)(
+    '%s 都不含還沒上線的「請假申請」與不可關的簽到三種',
+    (audience) => {
+      const keys = keysFor(audience)
+      for (const k of ['leave_request', 'checkin_reminder', 'checkin_missing', 'checkin_done']) {
+        expect(keys).not.toContain(k)
+      }
+    },
+  )
+
+  it('每一列都帶清單上的名稱', () => {
+    for (const e of configurableEventsFor('tenant')) {
+      expect(e.label).toBe(notificationLabel(e.key))
+    }
   })
 })

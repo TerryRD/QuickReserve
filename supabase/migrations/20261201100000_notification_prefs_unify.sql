@@ -1,34 +1,33 @@
 -- ============================================================================
 -- 推播偏好整合成一份（站內通知 B；純資料，只做一次）
--- 【草稿，尚未執行；需 terry 同意後由 terry 執行】不改任何資料表結構。
--- 執行時機：站內通知 B 的 PR 合併部署「前一刻」。跑完立刻部署。
+-- 【terry 2026-12-01 已同意內容；尚未執行，上線（dev → master）部署前一刻由 terry 執行】
+-- 不改任何資料表結構。跑完立刻部署。
 --
 -- 白話說明：
 --   現況：同一位使用者的推播設定有兩份，存在 notification_preferences 同一列的不同欄位——
---     A. 四個舊開關（有作用，學員端畫面在改）：
+--     A. 舊開關（學員端畫面在改）。發送時真的有在看的只有兩個：
 --          booking_status_changes_enabled 預約狀態變更
---          pre_event_enabled              課前提醒
---          daily_reminder_enabled         每日提醒
 --          weekly_summary_enabled         每週摘要
+--        （課前提醒、每日提醒兩個舊開關對應的通知已整個移除，不再轉換。）
 --     B. 勾選表（沒有作用，教練端畫面在改）：channels 這個 JSON 欄位裡的 web_push 一組，
 --        每個事件一個開關。
---   terry 2026-11-26 決定：整合成一份，以勾選表（B）為唯一來源；四個舊開關轉進去之後停用。
+--   terry 2026-11-26 決定：整合成一份，以勾選表（B）為唯一來源；舊開關轉進去之後停用。
 --
 --   這個檔做的事：把 A 的值搬進 B。對每一位有設定紀錄的使用者、每一個事件：
 --       新的值 ＝ 「對應的舊開關是開的」而且「勾選表原本不是關的」
 --     也就是「關的優先」：任何一邊關過，轉換後就是關。
 --       * 學員以前用舊開關關掉的通知 → 轉換後仍然是關（不會被打開）。
 --       * 教練以前在勾選表關掉、但一直沒有作用的勾選 → 轉換後開始有作用。
---         （terry 2026-11-26 決定採用「關的優先」。上線時要公告提醒教練：
---           先前在推播偏好關掉的項目會開始生效。）
+--         （terry 2026-11-26 決定採用「關的優先」。原本要在上線時公告提醒教練；
+--           terry 2026-12-01 決定不公告：正式資料庫目前沒有任何人存過推播設定。）
 --   舊開關對應到哪些事件：
 --       預約狀態變更 → 新預約、預約已確認、預約取消、預約改期、購買申請、購買申請結果、請假申請
---       課前提醒 → 課前提醒；每日提醒 → 每日提醒；每週摘要 → 每週摘要
+--       每週摘要 → 每週摘要
 --
 --   不動的東西：
---     * 四個舊開關的欄位與值都留著（新版程式不再讀寫；之後確定不需要退版時可以另外清掉）。
+--     * 舊開關的欄位與值都留著（新版程式不再讀寫；之後確定不需要退版時可以另外清掉）。
 --     * 每日提醒的時間 daily_reminder_hour、課前提醒的分鐘數 pre_event_minutes：這兩個是參數不是開關，
---       繼續沿用原欄位。
+--       對應的通知已移除，欄位與值都不動。
 --     * 勿擾時段 quiet_hours_start／quiet_hours_end：沿用原欄位。
 --     * channels 裡沒有作用的 in_app 一組：留著不讀。
 --     * 沒有設定紀錄的使用者：不新增紀錄，維持「全部開」。
@@ -41,8 +40,6 @@
 --   select
 --     count(*) as users_with_prefs,
 --     count(*) filter (where not booking_status_changes_enabled) as legacy_booking_off,
---     count(*) filter (where not pre_event_enabled)              as legacy_pre_event_off,
---     count(*) filter (where not daily_reminder_enabled)         as legacy_daily_off,
 --     count(*) filter (where not weekly_summary_enabled)         as legacy_weekly_off,
 --     count(*) filter (where exists (
 --       select 1 from jsonb_each(coalesce(channels -> 'web_push', '{}'::jsonb)) e
@@ -64,8 +61,6 @@
 --       ('package_request',     np.booking_status_changes_enabled),
 --       ('package_approved',    np.booking_status_changes_enabled),
 --       ('leave_request',       np.booking_status_changes_enabled),
---       ('pre_event',           np.pre_event_enabled),
---       ('daily_reminder',      np.daily_reminder_enabled),
 --       ('weekly_summary',      np.weekly_summary_enabled)
 --     ) as m(event_key, legacy_on)
 --    where not (m.legacy_on
@@ -84,8 +79,6 @@
 --       ('package_request',     np.booking_status_changes_enabled),
 --       ('package_approved',    np.booking_status_changes_enabled),
 --       ('leave_request',       np.booking_status_changes_enabled),
---       ('pre_event',           np.pre_event_enabled),
---       ('daily_reminder',      np.daily_reminder_enabled),
 --       ('weekly_summary',      np.weekly_summary_enabled)
 --     ) as m(event_key, legacy_on)
 --    where not m.legacy_on
@@ -93,7 +86,7 @@
 --   select key, value from public.platform_settings where key = 'notification_prefs_unified_at';  -- 1 列
 --
 -- 還原：
---   四個舊開關的值沒有被動到，所以程式退版後行為與轉換前完全相同，不需要還原資料。
+--   舊開關的值沒有被動到，所以程式退版後行為與轉換前完全相同，不需要還原資料。
 --   勾選表被改過的值沒辦法逐筆復原（被改掉的都是以前沒有作用的值）。
 --   要重新轉換時：delete from public.platform_settings where key = 'notification_prefs_unified_at';
 -- ============================================================================
@@ -124,8 +117,6 @@ begin
                  ('package_request',     np.booking_status_changes_enabled),
                  ('package_approved',    np.booking_status_changes_enabled),
                  ('leave_request',       np.booking_status_changes_enabled),
-                 ('pre_event',           np.pre_event_enabled),
-                 ('daily_reminder',      np.daily_reminder_enabled),
                  ('weekly_summary',      np.weekly_summary_enabled)
                ) as m(event_key, legacy_on)
            ),

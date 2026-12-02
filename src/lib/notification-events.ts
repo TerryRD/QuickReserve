@@ -102,6 +102,26 @@ export const NOTIFICATION_EVENTS = [
 
 export type NotificationEventKey = (typeof NOTIFICATION_EVENTS)[number]['key']
 
+/**
+ * 已列在清單、但功能還沒上線的事件：設定頁先不顯示這一列。
+ * 請假功能上線時把 leave_request 從這裡拿掉。
+ */
+const NOT_YET_LAUNCHED: ReadonlySet<NotificationEventKey> = new Set<NotificationEventKey>([
+  'leave_request',
+])
+
+/** 推播設定頁要畫的列：這個身分會收到、可以關、而且已經上線的事件 */
+export function configurableEventsFor(
+  audience: 'customer' | 'tenant',
+): { key: NotificationEventKey; label: string }[] {
+  return NOTIFICATION_EVENTS.filter(
+    (e) =>
+      e.configurable &&
+      (e.audience as readonly string[]).includes(audience) &&
+      !NOT_YET_LAUNCHED.has(e.key),
+  ).map((e) => ({ key: e.key, label: e.label }))
+}
+
 /** 頁首通知小視窗列出最近幾則 */
 export const RECENT_NOTIFICATION_LIMIT = 5
 
