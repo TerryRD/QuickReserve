@@ -82,6 +82,8 @@
   /book/[slotId]               預約確認頁 + 剩餘堂數 radio cards
   /[slug]/packages             購買堂數（N 堂課瀏覽）+ POPULAR pill + in-card 申請（S4）
   /[slug]/purchases            購課紀錄（學員看自己的剩餘堂數）（S4）
+  /[slug]/events/[code]        活動頁＋報名表單＋查詢我的報名（不用登入；NEXT_PUBLIC_EVENTS_ENABLED 沒開時找不到頁面）
+  /[slug]/events/[code]/s/[token]  報名結果頁（報名連結；轉帳資訊、填末 5 碼、自己取消；不被搜尋引擎收錄）
 
 API
   /api/cron/materialize-recurring    每日 00:30 UTC+8（90 天滑動視窗）
