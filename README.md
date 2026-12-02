@@ -66,6 +66,8 @@
   /settings/account            個人帳號設定（姓名 / 密碼 / Email）— Owner & Staff
   /packages                    課堂管理 ?tab=all|1on1|group|draft（按服務分組）（S4）
   /packages/pending            購買申請（審核中）佇列 + 4 KpiCard（S4）
+  /events/[eventId]            活動名單與對帳（卡片 / 表格 ?view=cards|table、篩選 ?filter=all|active|waitlist|cancelled、核對收款、候補轉正、取消與登記退款、停止報名、取消活動）
+  /events/[eventId]/export     名單匯出 CSV（route handler；帶同一個 ?filter；要登入且是教練團隊成員，不快取）
 
 (customer) — 學員後台
   /my-bookings                 我的預約 + 4 KpiCard + DateStrip 群組 + 改期 link
