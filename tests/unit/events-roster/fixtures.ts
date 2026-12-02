@@ -40,7 +40,8 @@ export function rosterSignup(over: Partial<RosterSignup> = {}): RosterSignup {
 
 /** 資料庫的一列報名（不含報名連結與來源雜湊，同 listEventSignups） */
 export function signupDbRow(over: Partial<TenantSignupRow> = {}): TenantSignupRow {
-  return {
+  // 先組成一般物件再轉型：資料表之後多欄位時（例如記下是誰取消、誰轉正），這裡不必同一張 PR 跟著改
+  const base = {
     id: '00000000-0000-4000-8000-000000000001',
     event_id: '00000000-0000-4000-8000-0000000000e1',
     tenant_id: '00000000-0000-4000-8000-0000000000a1',
@@ -67,6 +68,6 @@ export function signupDbRow(over: Partial<TenantSignupRow> = {}): TenantSignupRo
     refund_marked_by: null,
     created_at: '2026-11-28T01:12:00.000Z',
     updated_at: '2026-11-28T01:12:00.000Z',
-    ...over,
   }
+  return { ...base, ...over } as TenantSignupRow
 }
