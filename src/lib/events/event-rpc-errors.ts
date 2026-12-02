@@ -78,6 +78,24 @@ export function eventErrorCode(
   return findCode(error)
 }
 
+/**
+ * 對照不到的錯誤要留紀錄供除錯，但不可把個資寫進紀錄：
+ * 資料庫的原始錯誤可能帶著輸入值（例如唯一索引衝突的 details 會列出電話、格式錯誤的訊息會引用輸入的字串）。
+ * 所以只記錯誤類別代碼與訊息，不記 details／hint，訊息裡連續 5 個以上的數字、16 個以上的十六進位字元一律遮掉
+ * （電話、末 5 碼、報名連結、來源雜湊、id）。
+ */
+export function safeErrorForLog(error: unknown): { code: string | null; message: string } {
+  const o = typeof error === 'object' && error !== null ? (error as Record<string, unknown>) : {}
+  const code = typeof o.code === 'string' ? o.code : null
+  const raw = typeof o.message === 'string' ? o.message : ''
+  const message = raw
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '〈id〉')
+    .replace(/[0-9a-f]{16,}/gi, '〈略〉')
+    .replace(/[0-9]{5,}/g, '〈略〉')
+    .slice(0, 300)
+  return { code, message }
+}
+
 /** 把活動相關函式的錯誤轉成給使用者看的 AppError。對照不到回通用訊息，並記錄原始錯誤供除錯。 */
 export function toEventAppError(
   error: { message?: string } | null | undefined,
@@ -88,6 +106,6 @@ export function toEventAppError(
     return new AppError(code, `這場活動一次最多報 ${ctx.maxPerSignup} 人`)
   }
   if (code) return new AppError(code, EVENT_RPC_ERROR_MESSAGE[code])
-  console.error('[event-rpc]', error)
+  console.error('[event-rpc]', safeErrorForLog(error))
   return new AppError('UNKNOWN', GENERIC_MESSAGE)
 }
