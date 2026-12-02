@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Kicker } from '@/components/ui/kicker'
 import { SubNav } from '@/components/shell/sub-nav'
-import { formatTaipeiDateTime } from '@/lib/taipei-time'
+import { formatTaipeiDate, formatTaipeiTime } from '@/lib/taipei-time'
 import { cn } from '@/lib/utils'
 import { savePaymentSettingsAction } from '../actions'
 import { paymentSettingsIssues } from './payment-schema'
@@ -136,7 +136,7 @@ export default function PaymentSettingsView({
           {lastUpdated && (
             <p className="text-xs text-muted-foreground">
               最後修改：{lastUpdated.byName ? `${lastUpdated.byName}・` : ''}
-              {formatTaipeiDateTime(lastUpdated.at, { withYear: true })}
+              {formatTaipeiDate(lastUpdated.at)} {formatTaipeiTime(lastUpdated.at)}
             </p>
           )}
           {formError && (

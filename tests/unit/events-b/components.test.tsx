@@ -236,8 +236,9 @@ describe('EventForm（E2）', () => {
       />,
     )
     expect(screen.getByLabelText(/每人費用/)).toBeDisabled()
-    for (const r of screen.getAllByRole('radio', { name: /轉帳|現場付款/ }))
-      expect(r).toBeDisabled()
+    // 鎖住的付款方式：一個灰框顯示目前的方式，不再顯示可以選的選項（示意圖 E2）
+    expect(screen.getByTestId('payment-method-locked')).toHaveTextContent('報名後轉帳')
+    expect(screen.queryByRole('radio', { name: /轉帳|現場付款/ })).toBeNull()
     expect(screen.getByLabelText(/活動開始前/)).toBeDisabled()
     expect(
       screen.getByText(/已經有人報名，費用、付款方式、「幾天內不退費」不能再改/),
@@ -281,6 +282,41 @@ describe('EventForm（E2）', () => {
     expect(screen.getByText('這場活動已取消，不能再修改。')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /儲存/ })).toBeNull()
     expect(screen.getByLabelText('活動名稱＊')).toBeDisabled()
+  })
+  it('已取消（收費活動）：沒有「修改」收款帳號連結、兩個文字框也是唯讀', () => {
+    render(
+      <EventForm
+        {...formProps({
+          status: 'cancelled',
+          hasSignups: true,
+          initialValues: values({ fee: '500' }),
+        })}
+      />,
+    )
+    expect(screen.queryByRole('link', { name: '修改' })).toBeNull()
+    expect(screen.getByLabelText(/^說明/)).toBeDisabled()
+    expect(screen.getByLabelText('取消與退費說明的補充文字')).toBeDisabled()
+  })
+  it('編輯頁沒有新增頁的副標題；費用鎖住時不顯示填寫提示', () => {
+    render(
+      <EventForm
+        {...formProps({ status: 'open', hasSignups: true, initialValues: values({ fee: '500' }) })}
+      />,
+    )
+    expect(screen.queryByText('填好名稱和時間就可以開放報名，其他都有預設值')).toBeNull()
+    expect(screen.queryByText('0～999,999 的整數')).toBeNull()
+  })
+  it('新增頁有副標題；付款方式一欄一個、選到的是報名後轉帳', () => {
+    render(<EventForm {...formProps({ initialValues: values({ fee: '500' }) })} />)
+    expect(screen.getByText('填好名稱和時間就可以開放報名，其他都有預設值')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /報名後轉帳/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(screen.getByRole('radio', { name: /活動當天現場付款/ })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
   })
   it('草稿：可以刪除草稿', () => {
     render(<EventForm {...formProps({ status: 'draft' })} />)
@@ -395,6 +431,9 @@ describe('QuestionSection（E2a）', () => {
     expect(screen.getByLabelText(/^題型/)).not.toBeDisabled()
     expect(screen.getByRole('button', { name: '刪除' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '刪除選項 1' })).toBeInTheDocument()
+    // 動作列照示意圖 E2a ②：上移、下移、複製這一題、停用、刪除
+    for (const name of ['上移', '下移', '複製這一題', '停用'])
+      expect(screen.getByRole('button', { name })).toBeInTheDocument()
   })
   it('有人報名後：題型鎖住、沒有刪除（只能停用）、原本的選項不能刪改、可以加選項', () => {
     render(
@@ -482,7 +521,7 @@ describe('PaymentSettingsView（E3）', () => {
     )
     expect(screen.getByLabelText(/^帳號/)).not.toHaveAttribute('readonly')
     expect(screen.getByRole('button', { name: '儲存' })).toBeInTheDocument()
-    expect(screen.getByText('最後修改：王教練・2026/11/30（一）14:20')).toBeInTheDocument()
+    expect(screen.getByText('最後修改：王教練・2026/11/30 14:20')).toBeInTheDocument()
   })
   it('助教：唯讀、沒有儲存鈕、說明只有 Owner 可以改', () => {
     render(

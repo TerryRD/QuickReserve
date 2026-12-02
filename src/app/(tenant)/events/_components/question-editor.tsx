@@ -31,6 +31,7 @@ import {
   type EditableQuestion,
   type FieldIssues,
 } from './event-form-logic'
+import { CheckSquare, RadioDot, optRow } from './option-marks'
 
 export type QuestionSectionProps = {
   questions: EditableQuestion[]
@@ -324,13 +325,32 @@ function QuestionCard({
               <button type="button" className={linkBtn} onClick={onDuplicate} disabled={atLimit}>
                 複製這一題
               </button>
-              <button
-                type="button"
-                className={linkBtn}
-                onClick={() => onChange({ ...q, is_active: !q.is_active })}
-              >
-                {q.is_active ? '停用這一題' : '重新啟用'}
-              </button>
+              {!q.is_active ? (
+                <button
+                  type="button"
+                  className={linkBtn}
+                  onClick={() => onChange({ ...q, is_active: true })}
+                >
+                  重新啟用
+                </button>
+              ) : rules.canDelete ? (
+                <button
+                  type="button"
+                  className={linkBtn}
+                  onClick={() => onChange({ ...q, is_active: false })}
+                >
+                  停用
+                </button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onChange({ ...q, is_active: false })}
+                >
+                  停用這一題
+                </Button>
+              )}
               {rules.canDelete && (
                 <button
                   type="button"
@@ -350,6 +370,17 @@ function QuestionCard({
         </fieldset>
       )}
     </div>
+  )
+}
+
+/** 編輯選項時前面的記號：單選圓圈、多選方塊、下拉選單是序號（照示意圖 E2a） */
+function OptionMark({ kind, index }: { kind: EditableQuestion['kind']; index: number }) {
+  if (kind === 'single') return <RadioDot />
+  if (kind === 'multi') return <CheckSquare />
+  return (
+    <span aria-hidden className="w-5 shrink-0 text-xs text-muted-foreground">
+      {index + 1}.
+    </span>
   )
 }
 
@@ -375,13 +406,17 @@ function OptionsEditor({
         {q.options.map((o, i) => {
           const locked = rules.optionLocked(o)
           return (
-            <li key={o.key} className="flex items-center gap-1.5">
-              <Input
+            <li key={o.key} className={cn(optRow, 'mb-0 gap-1.5 py-1', locked && 'bg-muted')}>
+              <OptionMark kind={q.kind} index={i} />
+              <input
                 value={o.text}
                 aria-label={`選項 ${i + 1}`}
                 placeholder={`選項 ${i + 1}`}
                 readOnly={locked}
-                className={cn(locked && 'bg-muted')}
+                className={cn(
+                  'h-7 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground',
+                  locked && 'text-muted-foreground',
+                )}
                 onChange={(e) =>
                   setOptions(
                     q.options.map((x) => (x.key === o.key ? { ...x, text: e.target.value } : x)),
@@ -420,8 +455,9 @@ function OptionsEditor({
           )
         })}
         {q.allow_other && (
-          <li className="flex items-center justify-between rounded-lg border px-3 py-1.5 text-sm text-muted-foreground">
-            其他：（報名者自己填）
+          <li className={cn(optRow, 'mb-0 text-muted-foreground')}>
+            <OptionMark kind={q.kind} index={q.options.length} />
+            <span className="flex-1">其他：（報名者自己填）</span>
             <button
               type="button"
               className={linkBtn}
@@ -545,9 +581,10 @@ export function QuestionPreview({ q }: { q: EditableQuestion }) {
       break
     case 'single':
       body = (
-        <div className="space-y-1">
+        <div>
           {[...options, ...(q.allow_other ? ['其他：＿＿＿'] : [])].map((t, i) => (
-            <div key={i} className={box}>
+            <div key={i} className={cn(optRow, 'text-muted-foreground')}>
+              <RadioDot />
               {t}
             </div>
           ))}

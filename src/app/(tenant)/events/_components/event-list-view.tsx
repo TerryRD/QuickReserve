@@ -104,7 +104,7 @@ export default function EventListView({ tab, cards, loadError, hasAnyEvent }: Ev
               className="rounded-2xl border bg-card p-4 sm:p-5"
               data-testid="event-card"
             >
-              <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <h2 className="mr-1 text-base font-semibold break-all">{c.title}</h2>
@@ -129,7 +129,7 @@ export default function EventListView({ tab, cards, loadError, hasAnyEvent }: Ev
                     <span>{c.feeText}</span>
                   </div>
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                   {c.publicPath && (
                     <CopyButton
                       value={c.publicPath}

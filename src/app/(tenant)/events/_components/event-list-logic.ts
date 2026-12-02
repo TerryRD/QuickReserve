@@ -14,7 +14,12 @@ import {
   eventDisplayState,
   signupOccupiesSeat,
 } from '@/lib/events/event-status'
-import { formatTaipeiDateTime, formatTaipeiSlotRange, taipeiDateKey } from '@/lib/taipei-time'
+import {
+  formatTaipeiDateTime,
+  formatTaipeiSlotRange,
+  formatTaipeiTime,
+  taipeiDateKey,
+} from '@/lib/taipei-time'
 
 /** 清單的分類（一次選一個） */
 export const EVENT_LIST_TABS = [
@@ -136,6 +141,13 @@ export function eventCardStatus(
 export function formatEventRange(startAt: string, endAt: string): string {
   if (taipeiDateKey(startAt) === taipeiDateKey(endAt)) return formatTaipeiSlotRange(startAt, endAt)
   return `${formatTaipeiDateTime(startAt, { withYear: true })}–${formatTaipeiDateTime(endAt, { withYear: true })}`
+}
+
+/** 不帶年份的活動時間：同一天「12/20（日）10:00–12:00」，跨天兩端都寫日期（撞期提醒用，照示意圖 E9） */
+export function formatEventRangeShort(startAt: string, endAt: string): string {
+  if (taipeiDateKey(startAt) === taipeiDateKey(endAt))
+    return `${formatTaipeiDateTime(startAt)}–${formatTaipeiTime(endAt)}`
+  return `${formatTaipeiDateTime(startAt)}–${formatTaipeiDateTime(endAt)}`
 }
 
 /** 費用：「NT$ 500・報名後轉帳」；免費「免費」 */

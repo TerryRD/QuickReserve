@@ -2,7 +2,7 @@
 
 // 建立／編輯活動（示意圖 E2、E2a、E9 下半）。只吃 props；資料由伺服器端頁面查好傳進來。
 // 鎖定規則來自 eventEditRules／questionRules，檢查來自 eventPayloadIssues（伺服器端會再跑一次）。
-import { useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useAction } from 'next-safe-action/hooks'
@@ -32,7 +32,7 @@ import {
 } from '../actions'
 import BookingConflictsNotice, { type ConflictCheckState } from './booking-conflicts-notice'
 import CopyButton from './copy-button'
-import { formatEventRange } from './event-list-logic'
+import { formatEventRangeShort } from './event-list-logic'
 import {
   eventEditRules,
   eventPayloadIssues,
@@ -51,6 +51,7 @@ import {
   type TimeAndHosts,
 } from './event-form-logic'
 import QuestionSection from './question-editor'
+import { RadioDot, optRow } from './option-marks'
 
 export type EventFormProps = {
   /** 新活動也先給一個 id（頁面產生），重送時不會多建一場 */
@@ -96,6 +97,55 @@ const errCls = 'mt-1 text-xs text-destructive'
 const amber = 'mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900'
 const gray = 'mt-3 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground'
 const lockPill = 'ml-1 rounded-full bg-slate-200 px-1.5 py-px text-[10px] text-slate-600'
+/** 鎖住的欄位：示意圖的 .inp.lock（灰底、灰字） */
+const lockedBox = 'rounded-lg border bg-muted px-2.5 py-1.5 text-sm text-muted-foreground'
+const textareaCls =
+  'w-full resize-none overflow-hidden rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50'
+
+/** 付款方式的兩個選項（名稱與說明照示意圖 E2） */
+const PAID_METHOD_OPTIONS = [
+  ['transfer', PAYMENT_METHOD_LABEL.transfer, '報名完會看到你的收款帳號，轉帳後回來填帳號末 5 碼'],
+  ['onsite', '活動當天現場付款', '報名就算數，當天你收到錢再按「已收款」'],
+] as const
+
+/** 隨內容長高的文字框（預設文字要整段看得到，手機上也不被切掉） */
+function AutoTextarea({
+  value,
+  onChange,
+  minRows,
+  className,
+  ...rest
+}: {
+  value: string
+  onChange: (text: string) => void
+  minRows: number
+  className?: string
+  id?: string
+  'aria-label'?: string
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const fit = () => {
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight + 2}px`
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [value])
+  return (
+    <textarea
+      ref={ref}
+      rows={minRows}
+      className={cn(textareaCls, className)}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      {...rest}
+    />
+  )
+}
 
 function Field({
   id,
@@ -305,9 +355,11 @@ export default function EventForm(props: EventFormProps) {
             />
           )}
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          填好名稱和時間就可以開放報名，其他都有預設值
-        </p>
+        {status === null && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            填好名稱和時間就可以開放報名，其他都有預設值
+          </p>
+        )}
       </div>
 
       {rules.readOnly && (
@@ -411,7 +463,7 @@ export default function EventForm(props: EventFormProps) {
                 （可以複選，至少一位；勾選的人的時段在活動期間不開放預約）
               </small>
             </div>
-            <div className="flex flex-col gap-0.5 rounded-lg border p-1.5">
+            <div className="mt-1 flex flex-col gap-0.5">
               {hostOptions.map((m) => (
                 <label
                   key={m.id}
@@ -454,12 +506,11 @@ export default function EventForm(props: EventFormProps) {
             }
             error={issues.description}
           >
-            <textarea
+            <AutoTextarea
               id="ev-description"
-              rows={4}
-              className="w-full rounded-lg border bg-background px-2.5 py-1.5 text-sm"
+              minRows={3}
               value={v.description}
-              onChange={(e) => patch({ description: e.target.value })}
+              onChange={(text) => patch({ description: text })}
             />
           </Field>
           <Field
@@ -577,7 +628,9 @@ export default function EventForm(props: EventFormProps) {
               </>
             }
             error={issues.fee}
-            hint={`0～${EVENT_FEE_MAX.toLocaleString('en-US')} 的整數`}
+            hint={
+              rules.feeLocked ? undefined : `0～${EVENT_FEE_MAX.toLocaleString('en-US')} 的整數`
+            }
           >
             <Input
               id="ev-fee"
@@ -598,34 +651,34 @@ export default function EventForm(props: EventFormProps) {
                 怎麼付款＊
                 {rules.paymentMethodLocked && <span className={lockPill}>已鎖住</span>}
               </div>
-              <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="怎麼付款">
-                {(
-                  [
-                    ['transfer', '報名完會看到你的收款帳號，轉帳後回來填帳號末 5 碼'],
-                    ['onsite', '報名就算數，當天你收到錢再按「已收款」'],
-                  ] as const
-                ).map(([method, desc]) => (
-                  <button
-                    key={method}
-                    type="button"
-                    role="radio"
-                    aria-checked={v.paymentMethod === method}
-                    disabled={rules.paymentMethodLocked}
-                    onClick={() => changeMethod(method)}
-                    className={cn(
-                      'rounded-xl border p-3 text-left text-sm disabled:opacity-60',
-                      v.paymentMethod === method
-                        ? 'border-primary ring-2 ring-primary/30'
-                        : 'hover:bg-muted',
-                    )}
-                  >
-                    <b>
-                      {method === 'onsite' ? '活動當天現場付款' : PAYMENT_METHOD_LABEL.transfer}
-                    </b>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">{desc}</span>
-                  </button>
-                ))}
-              </div>
+              {rules.paymentMethodLocked ? (
+                <div className={lockedBox} data-testid="payment-method-locked">
+                  {PAYMENT_METHOD_LABEL[v.paymentMethod]}
+                </div>
+              ) : (
+                <div role="radiogroup" aria-label="怎麼付款">
+                  {PAID_METHOD_OPTIONS.map(([method, title, desc]) => (
+                    <button
+                      key={method}
+                      type="button"
+                      role="radio"
+                      aria-checked={v.paymentMethod === method}
+                      onClick={() => changeMethod(method)}
+                      className={cn(
+                        optRow,
+                        'w-full text-left disabled:opacity-60',
+                        v.paymentMethod === method ? 'border-foreground' : 'hover:bg-muted',
+                      )}
+                    >
+                      <RadioDot on={v.paymentMethod === method} />
+                      <span>
+                        <b>{title}</b>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">{desc}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {isTransfer && (
                 <>
@@ -660,7 +713,7 @@ export default function EventForm(props: EventFormProps) {
                     <div className={gray}>
                       收款帳號：{paymentSummary.bankName}（{paymentSummary.bankCode}）・帳號末 4 碼{' '}
                       {paymentSummary.accountLast4}・戶名 {paymentSummary.accountName}
-                      {isOwner && (
+                      {isOwner && !rules.readOnly && (
                         <Link
                           href="/settings/payment"
                           target="_blank"
@@ -670,7 +723,7 @@ export default function EventForm(props: EventFormProps) {
                         </Link>
                       )}
                     </div>
-                  ) : (
+                  ) : rules.readOnly ? null : (
                     <div className={amber} data-testid="payment-missing">
                       {isOwner ? (
                         <>
@@ -722,12 +775,12 @@ export default function EventForm(props: EventFormProps) {
                   {issues.noRefundDays && <p className={errCls}>{issues.noRefundDays}</p>}
                 </div>
               )}
-              <textarea
+              <AutoTextarea
                 aria-label="取消與退費說明的補充文字"
-                rows={5}
-                className="mt-2 w-full rounded-lg border bg-background px-2.5 py-1.5 text-sm"
+                className="mt-2"
+                minRows={5}
                 value={v.refundNote}
-                onChange={(e) => patch({ refundNote: e.target.value })}
+                onChange={(text) => patch({ refundNote: text })}
               />
               <p className={hintCls}>這一段可以自由改、刪。</p>
               {issues.refundNote && <p className={errCls}>{issues.refundNote}</p>}
@@ -759,7 +812,7 @@ export default function EventForm(props: EventFormProps) {
         <BookingConflictsNotice
           state={conflict}
           hostNames={hostNames}
-          rangeText={startIso && endIso ? formatEventRange(startIso, endIso) : ''}
+          rangeText={startIso && endIso ? formatEventRangeShort(startIso, endIso) : ''}
           pending={busy}
           onChangeTime={() => {
             setConflict({ kind: 'idle' })

@@ -18,6 +18,7 @@ import {
   type PaymentSettingsRow,
 } from '@/lib/events/queries'
 import { signupOccupiesSeat } from '@/lib/events/event-status'
+import { CONFLICTING_BOOKING_STATUSES } from '@/lib/events/slot-blocking'
 import type { EventStatus, SignupStatus } from '@/lib/events/event-terms'
 import type { SignupStatRow } from './event-list-logic'
 import {
@@ -130,8 +131,7 @@ export async function loadHasLine(supabase: Client, tenantId: string): Promise<b
 
 // ---------- 撞到已有的預約（示意圖 E9 下半） ----------
 
-// 規則定義見 src/lib/events/slot-blocking.ts；#57 合進 dev 後改成 import CONFLICTING_BOOKING_STATUSES
-const CONFLICTING_BOOKING_STATUSES = ['pending', 'confirmed'] as const
+// 「什麼算撞到」的規則定義見 src/lib/events/slot-blocking.ts（擋時段的資料庫函式會照同一條規則）
 
 /**
  * 帶活動的教練名下、時間與活動重疊、待確認或已確認的預約。條件都在資料庫端篩：
