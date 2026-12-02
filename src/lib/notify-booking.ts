@@ -432,6 +432,20 @@ export async function notifyGroupAutoConfirm(slotId: string): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 預約流程 v2 第 2 階段的通知：簽章先定，內容由通知那一包補上；現在呼叫不會發任何通知。
+// 空實作：不讀資料庫、不發通知、不丟錯，讓呼叫端（Server Action、排程）可以先接上。
+// ---------------------------------------------------------------------------
+
+/** 成班：通知這堂課的所有學員與該時段的教練（之後取代 notifyGroupAutoConfirm） */
+export async function notifySlotFormed(_slotId: string): Promise<void> {}
+
+/** 改期：學員自己改期通知教練；教練代改期通知學員。newBookingId 是改期後的新預約 */
+export async function notifyRescheduled(
+  _newBookingId: string,
+  _by: 'customer' | 'tenant',
+): Promise<void> {}
+
 export async function notifyGroupAutoCancel(
   customerId: string,
   memberUserId: string | null,

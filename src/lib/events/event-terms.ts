@@ -2,6 +2,7 @@
 // 活動報名的畫面用語與數字上限（規格 §2、§3、§5.1、§5.2）。
 // 畫面、通知、匯出一律從這裡取用語；數字上限一律從這裡取，不在各頁各寫一份。
 // 這個檔不含伺服器端專用程式，瀏覽器端元件也可以 import。
+import type { EventDisplayState } from './event-status'
 
 export const EVENT_STATUSES = ['draft', 'open', 'closed', 'cancelled'] as const
 export type EventStatus = (typeof EVENT_STATUSES)[number]
@@ -46,6 +47,22 @@ export const EVENT_STATUS_LABEL: Record<EventStatus, string> = {
   cancelled: '已取消',
 }
 
+/**
+ * 活動的顯示狀態（eventDisplayState 的結果）→ 教練端的文字（活動清單的卡片等）。
+ * not_found：教練端只會傳進自己的活動，會得到這個結果的只有草稿，所以顯示「草稿」。
+ * full、full_waitlist：教練端一律顯示「額滿」（報名者看的「額滿，可排候補」另外寫在公開端）。
+ */
+export const EVENT_DISPLAY_STATE_LABEL_TENANT: Record<EventDisplayState, string> = {
+  not_found: EVENT_STATUS_LABEL.draft,
+  cancelled: EVENT_STATUS_LABEL.cancelled,
+  ended: '已結束',
+  closed: EVENT_STATUS_LABEL.closed,
+  signup_closed: '報名已截止',
+  full_waitlist: '額滿',
+  full: '額滿',
+  open: EVENT_STATUS_LABEL.open,
+}
+
 /** 報名狀態，教練端（規格 §3.2）。registered 依付款方式不同，請用 signupStatusLabelTenant */
 export const SIGNUP_STATUS_LABEL_TENANT: Record<SignupStatus, string> = {
   waitlisted: '候補',
@@ -67,6 +84,9 @@ export const SIGNUP_STATUS_LABEL_PUBLIC: Record<SignupStatus, string> = {
   expired: '名額已釋出',
   cancelled: '已取消',
 }
+
+/** 活動開始後還在候補的報名（規格 §5.5）；判斷用 event-status.ts 的 isWaitlistNotPromoted */
+export const NOT_PROMOTED_LABEL = '未遞補'
 
 /**
  * 教練端的報名狀態文字。registered 依付款方式：

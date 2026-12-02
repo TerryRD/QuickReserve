@@ -52,3 +52,73 @@ export function cancelSummary(row: {
   if (reason) parts.push(`原因：${reason}`)
   return parts.join(' · ')
 }
+
+/**
+ * 教練端預約卡片／明細頁可以出現的動作：
+ * confirm 確認、reject 拒絕（待確認）、cancel 取消（已確認）、late_cancel 學員臨時取消、
+ * reschedule 代改期、handle_leave 處理請假（連到明細頁）。
+ */
+export type TenantBookingAction =
+  | 'confirm'
+  | 'reject'
+  | 'cancel'
+  | 'late_cancel'
+  | 'reschedule'
+  | 'handle_leave'
+
+export type TenantBookingViewer = {
+  role: 'tenant_owner' | 'tenant_staff'
+  /** 這筆預約的時段是不是這位成員自己的（availability_slots.member_id = 自己） */
+  isOwnSlot: boolean
+}
+
+export type TenantBookingActionInput = {
+  /** bookings.status */
+  status: string
+  /** availability_slots.start_at */
+  startAt: string
+  /** bookings.cancel_deadline_at；舊資料可能沒有，沒有時用開課時間減 deadlineHours 推算 */
+  cancelDeadlineAt: string | null
+  /** services.cancel_deadline_hours（只在 cancelDeadlineAt 沒有值時用到） */
+  deadlineHours: number
+  /** 這筆預約有沒有審核中的請假申請 */
+  hasPendingLeave: boolean
+}
+
+/**
+ * 教練端這筆預約要顯示哪些動作（依顯示順序）。純資料進、純資料出，之後的包可以整個換掉
+ * page.tsx 與 [bookingId]/page.tsx 現在用 canActOnBooking＋狀態判斷按鈕的寫法。
+ * 規則（臨界值照 20261203100200 的 confirm_booking、cancel_booking、late_cancel_booking、reschedule_booking
+ * 與 20261203100300 的 resolve_leave_request）：
+ * - 助教看別人時段的預約：什麼都不顯示（Owner 看整個租戶）。
+ * - 待確認：「確認」（資料庫沒有時間限制，沿用現況）；開課前有「拒絕」。
+ * - 已確認、開課前（開課時間一到就算開課）：「取消」「代改期」；
+ *   超過取消期限（剛好等於期限還不算）而且是 Owner：多「學員臨時取消」；
+ *   有審核中的請假申請：多「處理請假」。
+ * 這只決定畫面要不要顯示；真正的權限與時間檢查在資料庫函式。
+ */
+export function tenantBookingActions(
+  viewer: TenantBookingViewer,
+  booking: TenantBookingActionInput,
+  now: Date,
+): TenantBookingAction[] {
+  if (viewer.role === 'tenant_staff' && !viewer.isOwnSlot) return []
+
+  const nowMs = now.getTime()
+  const startMs = new Date(booking.startAt).getTime()
+  const beforeStart = nowMs < startMs
+
+  if (booking.status === 'pending') {
+    return beforeStart ? ['confirm', 'reject'] : ['confirm']
+  }
+  if (booking.status !== 'confirmed' || !beforeStart) return []
+
+  const deadlineMs = booking.cancelDeadlineAt
+    ? new Date(booking.cancelDeadlineAt).getTime()
+    : startMs - booking.deadlineHours * 3600_000
+  const actions: TenantBookingAction[] = ['cancel']
+  if (viewer.role === 'tenant_owner' && nowMs > deadlineMs) actions.push('late_cancel')
+  actions.push('reschedule')
+  if (booking.hasPendingLeave) actions.push('handle_leave')
+  return actions
+}

@@ -8,8 +8,15 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { AppError } from '@/lib/errors'
 import type { Database } from '@/lib/supabase/types'
-import type { EventStatus, PaymentMethod, QuestionKind } from './event-terms'
+import type {
+  EventStatus,
+  PaymentMethod,
+  QuestionKind,
+  RefundState,
+  SignupStatus,
+} from './event-terms'
 import { EVENT_READ_FAILED_MESSAGE } from './event-terms'
+import { safeErrorForLog } from './event-rpc-errors'
 
 type Client = SupabaseClient<Database>
 
@@ -17,8 +24,8 @@ type Client = SupabaseClient<Database>
 export { EVENT_READ_FAILED_MESSAGE }
 
 function readFailed(where: string, error: unknown): AppError {
-  // 只記錄查哪一支與資料庫的錯誤，不記錄查詢參數（避免把電話、報名連結寫進紀錄）
-  console.error(`[events] ${where} 讀取失敗`, error)
+  // 只記錄查哪一支與資料庫的錯誤，不記錄查詢參數；資料庫的原始錯誤也先去掉可能帶到的個資
+  console.error(`[events] ${where} 讀取失敗`, safeErrorForLog(error))
   return new AppError('EVENT_READ_FAILED', EVENT_READ_FAILED_MESSAGE)
 }
 
@@ -39,7 +46,7 @@ const QUESTION_COLUMNS =
  * 與 source_hash（來源雜湊，不給任何人看）。
  */
 const SIGNUP_COLUMNS =
-  'id, event_id, tenant_id, signup_no, name, phone, headcount, answers, status, payment_method, amount, transfer_last5, transfer_reported_at, hold_expires_at, promoted_at, status_before_paid, paid_at, paid_by, cancelled_at, cancelled_by, cancel_reason, refund_state, refund_marked_at, refund_marked_by, created_at, updated_at' as const
+  'id, event_id, tenant_id, signup_no, name, phone, headcount, answers, status, payment_method, amount, transfer_last5, transfer_reported_at, hold_expires_at, promoted_at, promoted_by, status_before_paid, paid_at, paid_by, cancelled_at, cancelled_by, cancelled_by_user_id, cancel_reason, refund_state, refund_marked_at, refund_marked_by, created_at, updated_at' as const
 
 export type TenantSignupRow = Omit<
   Database['public']['Tables']['event_signups']['Row'],
@@ -106,6 +113,52 @@ export async function listEventSignups(
   return data
 }
 
+/** 活動清單統計用的報名欄位（不含姓名、電話、回答） */
+export type SignupStatRow = {
+  event_id: string
+  status: SignupStatus
+  headcount: number
+  hold_expires_at: string | null
+  refund_state: RefundState | null
+}
+
+/** 資料庫一次最多回 1000 筆 */
+const STAT_PAGE = 1000
+
+/**
+ * 這幾場活動（整個教練團隊的活動清單）全部報名的統計欄位，只選統計要用的欄位。
+ * 分頁讀到底：資料庫一次最多回 1000 筆，不分頁會少算。任何一頁查詢失敗都丟錯，不回部分或空的結果。
+ * eventIds 是空的直接回空陣列，不查資料庫。
+ */
+export async function listSignupStatRows(
+  supabase: Client,
+  eventIds: readonly string[],
+): Promise<SignupStatRow[]> {
+  if (eventIds.length === 0) return []
+  const rows: SignupStatRow[] = []
+  for (let from = 0; ; from += STAT_PAGE) {
+    const { data, error } = await supabase
+      .from('event_signups')
+      .select('id, event_id, status, headcount, hold_expires_at, refund_state')
+      .in('event_id', [...eventIds])
+      .order('id', { ascending: true })
+      .range(from, from + STAT_PAGE - 1)
+    // 記錄前先去掉個資（沿用搬過來之前的記錄方式）
+    if (error || !data) throw readFailed('listSignupStatRows', error)
+    for (const r of data) {
+      rows.push({
+        event_id: r.event_id,
+        status: r.status as SignupStatus,
+        headcount: r.headcount,
+        hold_expires_at: r.hold_expires_at,
+        refund_state: r.refund_state as RefundState | null,
+      })
+    }
+    if (data.length < STAT_PAGE) break
+  }
+  return rows
+}
+
 /** 收款帳號；還沒設定回 null */
 export async function getTenantPaymentSettings(
   supabase: Client,
@@ -127,7 +180,7 @@ export async function getTenantPaymentSettings(
  * 建立者（created_by）、刪除前的統計（purge_summary）、報名編號開頭（signup_prefix）。
  */
 const PUBLIC_EVENT_COLUMNS =
-  'id, code, title, description, location, start_at, end_at, capacity, max_per_signup, waitlist_enabled, fee, payment_method, no_refund_days, refund_note, signup_close_at, status, cancel_reason, time_changed_at, signups_purged_at' as const
+  'id, code, title, description, location, start_at, end_at, capacity, max_per_signup, waitlist_enabled, fee, payment_method, transfer_hold_hours, no_refund_days, refund_note, signup_close_at, status, cancel_reason, time_changed_at, signups_purged_at' as const
 
 export type PublicEvent = {
   id: string
@@ -142,6 +195,8 @@ export type PublicEvent = {
   waitlist_enabled: boolean
   fee: number
   payment_method: PaymentMethod
+  /** 轉帳的報名名額保留幾小時（報名表單上要寫給報名者看） */
+  transfer_hold_hours: number
   no_refund_days: number
   refund_note: string
   signup_close_at: string | null
@@ -187,6 +242,7 @@ function toPublicEvent(row: PublicEventDbRow): PublicEvent {
     waitlist_enabled: row.waitlist_enabled,
     fee: Number(row.fee),
     payment_method: row.payment_method as PaymentMethod,
+    transfer_hold_hours: row.transfer_hold_hours,
     no_refund_days: row.no_refund_days,
     refund_note: row.refund_note,
     signup_close_at: row.signup_close_at,

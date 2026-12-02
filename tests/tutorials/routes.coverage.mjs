@@ -17,8 +17,20 @@ export const ALL_ROUTES = [
   { id: '(tenant)/bookings', match: (p) => p === '/bookings' },
   { id: '(tenant)/staff', match: (p) => p === '/staff' },
   { id: '(tenant)/notifications', match: (p) => p === '/notifications' },
+  {
+    id: '(tenant)/events/[eventId]',
+    match: (p) => /^\/events\/[^/]+$/.test(p) && p !== '/events/new',
+  },
   { id: '(tenant)/settings/profile', match: (p) => p === '/settings/profile' },
   { id: '(tenant)/settings/notifications', match: (p) => p === '/settings/notifications' },
+  // 活動報名（教練端建立與設定）
+  { id: '(tenant)/events', match: (p) => p === '/events' },
+  { id: '(tenant)/events/new', match: (p) => p === '/events/new' },
+  {
+    id: '(tenant)/events/[eventId]/edit',
+    match: (p) => /^\/events\/[^/]+\/edit$/.test(p),
+  },
+  { id: '(tenant)/settings/payment', match: (p) => p === '/settings/payment' },
   { id: '(customer)/my-bookings', match: (p) => p === '/my-bookings' },
   { id: '(customer)/account/notifications', match: (p) => p === '/account/notifications' },
   { id: '[tenantSlug]', match: (p) => /^\/demo-[^/]+-coach$/.test(p) },

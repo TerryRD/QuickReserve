@@ -7,12 +7,15 @@ import { buttonVariants } from '@/components/ui/button'
 import { Kicker } from '@/components/ui/kicker'
 import { SubNav } from '@/components/shell/sub-nav'
 import { RuleToggle, RuleDeleteButton } from './rule-row-actions'
+import { EVENTS_ENABLED } from '@/lib/events/flags'
 
 const SETTINGS_NAV_ITEMS = [
   { href: '/settings/profile', label: '公開頁', eng: 'PROFILE' },
   { href: '/settings/notifications', label: '通知', eng: 'NOTIF' },
   { href: '/calendar/availability', label: '作息', eng: 'AVAILABILITY' },
   { href: '/calendar/rules', label: '重複', eng: 'RULES' },
+  // 活動報名的收款帳號；上線開關沒開時不顯示
+  ...(EVENTS_ENABLED ? [{ href: '/settings/payment', label: '收款', eng: 'PAYMENT' }] : []),
 ]
 
 const WEEKDAY_LABEL = ['', '一', '二', '三', '四', '五', '六', '日']
