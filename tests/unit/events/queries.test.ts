@@ -15,6 +15,7 @@ import {
   listPublicOpenEvents,
   listSignupStatRows,
   listTenantEvents,
+  listTenantEventsInRange,
 } from '@/lib/events/queries'
 
 /** fakeBuilder 再加上這裡會用到的 order、gt、maybeSingle（都回自己，可以一路串接） */
@@ -229,6 +230,64 @@ describe('listSignupStatRows：整個教練團隊各場活動的統計欄位', (
     const logged = JSON.stringify(spy.mock.calls)
     expect(logged).not.toContain('0912345678')
     expect(logged).not.toContain('11111111-2222-3333-4444-555555555555')
+  })
+})
+
+describe('listTenantEventsInRange：教練端行事曆這段期間的活動', () => {
+  const FROM = '2026-11-29T16:00:00.000Z'
+  const TO = '2026-12-06T16:00:00.000Z'
+
+  it('只選行事曆要的欄位；只要開放報名、停止報名；與期間重疊（開始 < 結束點、結束 > 開始點）', async () => {
+    const b = builder({ data: [fullEventRow], error: null })
+    const client = fakeAdmin({ events: () => b })
+    const result = await listTenantEventsInRange(client as AnyClient, 't1', FROM, TO)
+    expect(b.select).toHaveBeenCalledWith(
+      'id, title, start_at, end_at, status, host_member_ids, capacity',
+    )
+    expect(b.eq).toHaveBeenCalledWith('tenant_id', 't1')
+    expect(b.in).toHaveBeenCalledWith('status', ['open', 'closed'])
+    expect(b.lt).toHaveBeenCalledWith('start_at', TO)
+    expect(b.gt).toHaveBeenCalledWith('end_at', FROM)
+    expect(b.order).toHaveBeenCalledWith('start_at', { ascending: true })
+    // 就算資料庫多回了欄位，也只搬行事曆要的
+    expect(result).toEqual([
+      {
+        id: 'e1',
+        title: '週末登山',
+        start_at: '2026-12-20T02:00:00.000Z',
+        end_at: '2026-12-20T06:00:00.000Z',
+        status: 'open',
+        host_member_ids: ['m1'],
+        capacity: 10,
+      },
+    ])
+  })
+
+  it('就算資料庫回了草稿或已取消的也拿掉', async () => {
+    const client = fakeAdmin({
+      events: () =>
+        builder({
+          data: [
+            { ...fullEventRow, id: 'd', status: 'draft' },
+            { ...fullEventRow, id: 'c', status: 'cancelled' },
+            { ...fullEventRow, id: 'k', status: 'closed' },
+          ],
+          error: null,
+        }),
+    })
+    const result = await listTenantEventsInRange(client as AnyClient, 't1', FROM, TO)
+    expect(result.map((r) => [r.id, r.status])).toEqual([['k', 'closed']])
+  })
+
+  it('沒有活動回空陣列', async () => {
+    const client = fakeAdmin({ events: () => builder({ data: [], error: null }) })
+    await expect(listTenantEventsInRange(client as AnyClient, 't1', FROM, TO)).resolves.toEqual([])
+  })
+
+  it('查詢失敗丟錯，不回空陣列', async () => {
+    silence()
+    const client = fakeAdmin({ events: () => builder({ data: null, error: DB_ERROR }) })
+    await expectReadFailed(listTenantEventsInRange(client as AnyClient, 't1', FROM, TO))
   })
 })
 

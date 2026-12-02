@@ -27,12 +27,20 @@ export type SlotDisplay = {
   maxCapacity: number
 }
 
-/** 週檢視上的活動（活動資料表還沒建，先只放畫面要用的欄位） */
+/** 週檢視上的活動。id、時間、名稱以外的欄位沒給就不顯示 */
 export type WeekGridEvent = {
   id: string
   startAt: string
   endAt: string
   title: string
+  /** 帶活動的教練的顯示名稱 */
+  hostLabels?: string[]
+  /** 目前登入的人是帶活動的教練之一：同順位時排在別人帶的活動前面 */
+  isOwnHost?: boolean
+  /** 報名 N／上限 的 N（已佔名額） */
+  seatsTaken?: number
+  /** 報名 N／上限 的上限 */
+  capacity?: number
 }
 
 const STATUS_BG: Record<SlotDisplay['status'], string> = {
@@ -87,7 +95,12 @@ export default function WeekGrid({
   // 項目一律加上種類前綴，避免時段與活動的 id 撞在一起
   const entries = new Map<string, Entry>()
   const layoutItems: WeekLayoutItem[] = []
-  for (const e of events) {
+  // 自己帶的活動排在別人帶的前面（同順位、同開始時間時的次序；其餘照傳進來的順序）
+  const orderedEvents = [
+    ...events.filter((e) => e.isOwnHost),
+    ...events.filter((e) => !e.isOwnHost),
+  ]
+  for (const e of orderedEvents) {
     const layoutId = `event:${e.id}`
     entries.set(layoutId, { kind: 'event', event: e })
     layoutItems.push({ id: layoutId, startAt: e.startAt, endAt: e.endAt, rank: WEEK_RANK.event })
@@ -297,6 +310,17 @@ function EventBlock({
   const label = multiDay
     ? `${formatTaipeiMonthDayTime(event.startAt)}–${formatTaipeiMonthDayTime(event.endAt)}`
     : timeRange(event.startAt, event.endAt)
+  const hosts = event.hostLabels?.length ? event.hostLabels.join('、') : null
+  const seats =
+    event.seatsTaken !== undefined && event.capacity !== undefined
+      ? `${event.seatsTaken}/${event.capacity}`
+      : null
+  // 高度不夠（不到 45 分鐘高）時只顯示名稱
+  const hostChip = hosts && !compact && (
+    <span className="mr-1 rounded bg-white/60 px-1 font-semibold" data-testid="week-event-hosts">
+      {hosts}
+    </span>
+  )
   const trigger = (
     <button
       type="button"
@@ -306,11 +330,18 @@ function EventBlock({
       className={`flex flex-col justify-start overflow-hidden rounded-sm px-1 py-0.5 text-left text-[10px] leading-tight transition hover:z-10 hover:shadow-sm ${EVENT_CLASS}`}
     >
       <div className="truncate">
+        {hostChip}
         <span className="font-semibold">{event.title}</span>
-        {/* 最上面一列只有一行高：日期時間接在名稱後面 */}
+        {/* 最上面一列只有一行高：日期時間、人數接在名稱後面 */}
         {multiDay && <span className="opacity-80">　{label}</span>}
+        {multiDay && seats && <span className="opacity-80">　{seats}</span>}
       </div>
       {!multiDay && !compact && <div className="truncate opacity-80">{label}</div>}
+      {!multiDay && !compact && seats && (
+        <div className="text-[9px] opacity-70" data-testid="week-event-seats">
+          {seats}
+        </div>
+      )}
     </button>
   )
   return <>{renderEvent ? renderEvent(event, trigger) : trigger}</>

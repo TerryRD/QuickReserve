@@ -20,6 +20,7 @@ import {
   type SlotBookingSummary,
 } from './slot-roster'
 import type { ViewerRole } from './slot-popover-rules'
+import { loadCalendarEvents } from './load-calendar-events'
 
 type View = 'week' | 'list' | 'month'
 
@@ -234,6 +235,19 @@ export default async function CalendarPage({
     }
   })
 
+  // 活動（開放報名、停止報名）與報名統計：只看「檢視成員」篩選到的教練所帶的；
+  // 開關沒開時不查，讀取失敗時時段照常顯示、上方另外提示
+  const { events: calendarEvents, loadFailed: eventsLoadFailed } = await loadCalendarEvents({
+    supabase,
+    tenantId: session.tenantId,
+    from: fetchStart,
+    to: fetchEndExclusive,
+    memberIds: effectiveIds,
+    selfMemberId: session.memberId,
+    memberLabels: new Map(allMembers.map((m) => [m.id, m.label])),
+    now: new Date(),
+  })
+
   return (
     <div className="space-y-5">
       <SectionHead
@@ -304,6 +318,8 @@ export default async function CalendarPage({
           monthAnchor={monthStartKey}
           slots={slotDisplays}
           showMemberLabel={!viewingSelfOnly}
+          events={calendarEvents}
+          eventsLoadFailed={eventsLoadFailed}
         />
       </Suspense>
     </div>
