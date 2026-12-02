@@ -16,10 +16,11 @@ import { buttonVariants } from '@/components/ui/button'
 import { EVENT_STATUS_LABEL } from '@/lib/events/event-terms'
 import { formatEventTime, type CalendarEventDisplay } from './calendar-events'
 
-const STATUS_CLASS: Record<CalendarEventDisplay['status'], string> = {
-  open: 'bg-emerald-100 text-emerald-900',
-  closed: 'bg-slate-200 text-slate-700',
-}
+// 開放報名用綠色；停止報名、已結束用灰色
+const statusClass = (label: string) =>
+  label === EVENT_STATUS_LABEL.open
+    ? 'bg-emerald-100 text-emerald-900'
+    : 'bg-slate-200 text-slate-700'
 
 const ROW_CLASS = 'flex items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2'
 
@@ -59,9 +60,9 @@ export default function EventPopover({
           <div className={ROW_CLASS}>
             <span className="text-sm text-muted-foreground">狀態</span>
             <span
-              className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLASS[event.status]}`}
+              className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusClass(event.statusLabel)}`}
             >
-              {EVENT_STATUS_LABEL[event.status]}
+              {event.statusLabel}
             </span>
           </div>
           <div className={ROW_CLASS}>

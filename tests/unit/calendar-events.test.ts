@@ -118,6 +118,34 @@ describe('visibleCalendarEventRows：只留篩選到的教練所帶的活動', (
   })
 })
 
+describe('toCalendarEvents：狀態文字（過了結束時間顯示「已結束」）', () => {
+  // NOW = 2026-12-02T04:00:00.000Z
+  const statusOf = (status: 'open' | 'closed', endAt: string) =>
+    toCalendarEvents({
+      rows: [row({ id: 'e1', status, end_at: endAt })],
+      statRows: [],
+      memberIds: ['m-self'],
+      selfMemberId: 'm-self',
+      memberLabels: new Map(),
+      now: NOW,
+    })[0]!.statusLabel
+
+  it('結束前：照資料庫的狀態', () => {
+    expect(statusOf('open', '2026-12-02T04:00:00.001Z')).toBe('開放報名')
+    expect(statusOf('closed', '2026-12-02T04:00:00.001Z')).toBe('停止報名')
+  })
+
+  it('剛好等於結束時間：已結束', () => {
+    expect(statusOf('open', '2026-12-02T04:00:00.000Z')).toBe('已結束')
+    expect(statusOf('closed', '2026-12-02T04:00:00.000Z')).toBe('已結束')
+  })
+
+  it('結束後：已結束', () => {
+    expect(statusOf('open', '2026-12-02T03:00:00.000Z')).toBe('已結束')
+    expect(statusOf('closed', '2026-12-01T00:00:00.000Z')).toBe('已結束')
+  })
+})
+
 describe('toCalendarEvents', () => {
   const labels = new Map([
     ['m-self', '我'],
@@ -138,7 +166,8 @@ describe('toCalendarEvents', () => {
       memberIds: ['m-self', 'm-other'],
       selfMemberId: 'm-self',
       memberLabels: labels,
-      now: NOW,
+      // 活動還沒結束（結束時間 04:00Z）
+      now: new Date('2026-12-02T01:00:00.000Z'),
     })
     expect(events).toEqual([
       {
@@ -147,6 +176,7 @@ describe('toCalendarEvents', () => {
         startAt: '2026-12-02T02:00:00.000Z',
         endAt: '2026-12-02T04:00:00.000Z',
         status: 'open',
+        statusLabel: '開放報名',
         hostLabels: ['陳教練', '我'],
         isOwnHost: true,
         seatsTaken: 11,

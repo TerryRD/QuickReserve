@@ -111,7 +111,13 @@ export default function CalendarPanel({
         />
       )}
       {view === 'list' && (
-        <CalendarListView slots={slots} showMemberLabel={showMemberLabel} events={events} />
+        <CalendarListView
+          slots={slots}
+          showMemberLabel={showMemberLabel}
+          events={events}
+          // 抓的是一週的資料時，顯示範圍從這一週第一天開始（月檢視抓的是整個月曆格，不收攏）
+          rangeStartKey={initialView === 'month' ? undefined : weekStart}
+        />
       )}
       {view === 'month' && <MonthView monthAnchor={monthAnchor} slots={slots} events={events} />}
     </div>

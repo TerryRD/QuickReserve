@@ -81,6 +81,24 @@ describe('行事曆：活動的接線', () => {
     expect(screen.getByTestId('event-popover').dataset.eventId).toBe('event-short')
   })
 
+  it('已結束的活動：對話框的狀態寫「已結束」（用伺服器端算好的文字）', () => {
+    renderPanel({ events: [{ ...EVENT_SHORT, statusLabel: '已結束' }] })
+    fireEvent.click(screen.getByTestId('week-event'))
+    expect(screen.getByTestId('event-popover').textContent).toContain('狀態已結束')
+  })
+
+  it('列表檢視：上一週延續進來的活動放在這一週（週一）', () => {
+    const continued = {
+      ...EVENT_LONG,
+      startAt: '2026-11-29T10:00:00+08:00',
+      endAt: '2026-12-01T18:00:00+08:00',
+    }
+    const { container } = renderPanel({ initialView: 'list', slots: [], events: [continued] })
+    const header = container.querySelector('section header')!
+    expect(header.textContent).toMatch(/^11\/30 /)
+    expect(screen.getByTestId('list-event-time').textContent).toBe('（續）-12/01 18:00')
+  })
+
   it('月檢視：有活動的那天有「活動」標記', () => {
     renderPanel({ initialView: 'month', events: [EVENT_SHORT] })
     expect(screen.getByTestId('month-event-count').dataset.date).toBe('2026-12-02')

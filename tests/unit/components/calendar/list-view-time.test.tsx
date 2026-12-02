@@ -90,4 +90,75 @@ describe.each(ZONES)('行事曆清單檢視（執行環境時區 $tz）', ({ tz,
     const { container } = render(<CalendarListView slots={SLOTS} showMemberLabel={false} />)
     expect(container.querySelector('[data-testid="list-event"]')).toBeNull()
   })
+
+  it('從上一週延續進來的活動：放在這一週的第一天、排在最前面，時間欄寫「（續）-結束的日期時間」', () => {
+    // 台灣 11/29（上一週日）10:00～12/01 18:00；這一週從 11/30 開始
+    const continued = {
+      ...EVENT_LONG,
+      id: 'event-continued',
+      startAt: '2026-11-29T10:00:00+08:00',
+      endAt: '2026-12-01T18:00:00+08:00',
+    }
+    const earlyMonday = {
+      ...SLOTS[0]!,
+      id: 'slot-monday',
+      startAt: '2026-11-30T08:00:00+08:00',
+      endAt: '2026-11-30T09:00:00+08:00',
+    }
+    const { container } = render(
+      <CalendarListView
+        slots={[earlyMonday]}
+        events={[continued]}
+        showMemberLabel={false}
+        rangeStartKey="2026-11-30"
+      />,
+    )
+    const sections = container.querySelectorAll('section')
+    // 沒有上一週（11/29）的區塊
+    expect(sections).toHaveLength(1)
+    expect(sections[0]!.querySelector('header')!.textContent).toMatch(/^11\/30 /)
+    const rows = Array.from(sections[0]!.querySelectorAll('li'))
+    expect(rows[0]!.dataset.eventId).toBe('event-continued')
+    expect(rows[0]!.querySelector('[data-testid="list-event-time"]')!.textContent).toBe(
+      '（續）-12/01 18:00',
+    )
+  })
+
+  it('延續到下一週的活動：維持放在開始的那一天，寫出結束的日期時間', () => {
+    // 台灣 12/06（這一週日）10:00～12/08 18:00
+    const intoNextWeek = {
+      ...EVENT_LONG,
+      id: 'event-next',
+      startAt: '2026-12-06T10:00:00+08:00',
+      endAt: '2026-12-08T18:00:00+08:00',
+    }
+    const { container } = render(
+      <CalendarListView
+        slots={[]}
+        events={[intoNextWeek]}
+        showMemberLabel={false}
+        rangeStartKey="2026-11-30"
+      />,
+    )
+    const sections = container.querySelectorAll('section')
+    expect(sections).toHaveLength(1)
+    expect(sections[0]!.querySelector('header')!.textContent).toMatch(/^12\/6 /)
+    expect(sections[0]!.querySelector('[data-testid="list-event-time"]')!.textContent).toBe(
+      '10:00-12/08 18:00',
+    )
+  })
+
+  it('在這一週開始的活動不受顯示範圍影響', () => {
+    const { container } = render(
+      <CalendarListView
+        slots={[]}
+        events={[EVENT_LONG]}
+        showMemberLabel={false}
+        rangeStartKey="2026-11-30"
+      />,
+    )
+    expect(container.querySelector('[data-testid="list-event-time"]')!.textContent).toBe(
+      '10:00-12/03 18:00',
+    )
+  })
 })

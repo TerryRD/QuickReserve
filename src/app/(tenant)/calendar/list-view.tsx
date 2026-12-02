@@ -22,7 +22,10 @@ type SlotDisplay = {
 }
 
 /** 一天裡的一列：時段或活動 */
-type Row = { kind: 'slot'; slot: SlotDisplay } | { kind: 'event'; event: CalendarEventDisplay }
+type Row =
+  | { kind: 'slot'; slot: SlotDisplay }
+  /** continued：在顯示範圍之前就開始、延續進來的活動 */
+  | { kind: 'event'; event: CalendarEventDisplay; continued: boolean }
 
 const rowStartMs = (r: Row) =>
   new Date(r.kind === 'slot' ? r.slot.startAt : r.event.startAt).getTime()
@@ -31,11 +34,17 @@ export default function CalendarListView({
   slots,
   showMemberLabel,
   events = [],
+  rangeStartKey,
 }: {
   slots: SlotDisplay[]
   showMemberLabel: boolean
   /** 這段期間的活動；跨天的放在開始的那一天 */
   events?: CalendarEventDisplay[]
+  /**
+   * 目前顯示範圍的第一天（台灣日期）。在這之前就開始、延續進來的活動放在這一天，
+   * 時間欄寫「（續）-結束的日期時間」。沒給就一律放在開始的那一天。
+   */
+  rangeStartKey?: string
 }) {
   if (slots.length === 0 && events.length === 0) {
     return (
@@ -52,7 +61,11 @@ export default function CalendarListView({
     byDay[key].push(row)
   }
   for (const s of slots) add(taipeiDateKey(s.startAt), { kind: 'slot', slot: s })
-  for (const e of events) add(taipeiDateKey(e.startAt), { kind: 'event', event: e })
+  for (const e of events) {
+    const startKey = taipeiDateKey(e.startAt)
+    const continued = !!rangeStartKey && startKey < rangeStartKey
+    add(continued ? rangeStartKey! : startKey, { kind: 'event', event: e, continued })
+  }
   const sortedKeys = Object.keys(byDay).sort()
 
   return (
@@ -83,7 +96,11 @@ export default function CalendarListView({
                     showMemberLabel={showMemberLabel}
                   />
                 ) : (
-                  <EventRow key={`event:${row.event.id}`} event={row.event} />
+                  <EventRow
+                    key={`event:${row.event.id}`}
+                    event={row.event}
+                    continued={row.continued}
+                  />
                 ),
               )}
             </ul>
@@ -129,7 +146,7 @@ function SlotRow({ slot: s, showMemberLabel }: { slot: SlotDisplay; showMemberLa
   )
 }
 
-function EventRow({ event: e }: { event: CalendarEventDisplay }) {
+function EventRow({ event: e, continued }: { event: CalendarEventDisplay; continued: boolean }) {
   // 跨天的活動：時間欄寫出結束的日期時間
   const endLabel = eventSpansDays(e) ? formatTaipeiMonthDayTime(e.endAt) : formatTaipeiTime(e.endAt)
   return (
@@ -140,7 +157,8 @@ function EventRow({ event: e }: { event: CalendarEventDisplay }) {
         className="flex cursor-pointer items-center gap-3 border-l-[3px] border-l-amber-800 bg-amber-50 px-4 py-2.5 text-amber-950 transition hover:bg-amber-100/70"
       >
         <div className="w-24 font-mono text-xs text-amber-900/80" data-testid="list-event-time">
-          <span>{formatTaipeiTime(e.startAt)}-</span>
+          {/* 延續進來的活動：開始時間寫「（續）」 */}
+          <span>{continued ? '（續）' : formatTaipeiTime(e.startAt)}-</span>
           <span className="whitespace-nowrap">{endLabel}</span>
         </div>
         <div className="min-w-0 flex-1">

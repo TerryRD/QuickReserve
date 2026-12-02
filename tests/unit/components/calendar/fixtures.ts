@@ -83,6 +83,7 @@ export const LONG_EVENT = {
 // ---------- 活動（E2：活動接進行事曆） ----------
 const eventBase = {
   status: 'open' as const,
+  statusLabel: '開放報名',
   hostLabels: ['我'],
   isOwnHost: true,
   seatsTaken: 10,
@@ -119,6 +120,7 @@ export const EVENT_LONG = {
   hostLabels: ['陳教練'],
   isOwnHost: false,
   status: 'closed' as const,
+  statusLabel: '停止報名',
   startAt: '2026-12-02T10:00:00+08:00',
   endAt: '2026-12-03T18:00:00+08:00',
 }

@@ -4,6 +4,7 @@ import type { CalendarEventRow, SignupStatRow } from '@/lib/events/queries'
 import { computeEventStats } from '@/app/(tenant)/events/_components/event-list-logic'
 import { formatTaipeiDateTime, formatTaipeiTime, taipeiDateKey } from '@/lib/taipei-time'
 import { addDaysKey } from '@/lib/date-key'
+import { tenantEventStatusLabel } from '@/lib/events/event-status'
 
 /** 三個檢視與活動對話框用的活動資料 */
 export type CalendarEventDisplay = {
@@ -12,6 +13,11 @@ export type CalendarEventDisplay = {
   startAt: string
   endAt: string
   status: CalendarEventRow['status']
+  /**
+   * 對話框顯示的狀態文字：開放報名／停止報名／已結束（過了結束時間）。
+   * 在伺服器端用同一個「現在」先算好，避免伺服器與瀏覽器算出不同的文字。
+   */
+  statusLabel: string
   /** 帶活動的教練的顯示名稱（跟時段的成員標籤同一個來源） */
   hostLabels: string[]
   /** 目前登入的人是不是帶活動的教練之一 */
@@ -75,6 +81,7 @@ export function toCalendarEvents(input: {
       startAt: r.start_at,
       endAt: r.end_at,
       status: r.status,
+      statusLabel: tenantEventStatusLabel({ status: r.status, end_at: r.end_at }, input.now),
       // 名稱對不到的（例如已經離開的成員）不顯示
       hostLabels: r.host_member_ids
         .map((id) => input.memberLabels.get(id))
