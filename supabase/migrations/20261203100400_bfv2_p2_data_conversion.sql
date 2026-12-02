@@ -44,6 +44,9 @@
 --                     and al.detail ->> 'trigger' = 'p2_conversion');
 --   delete from public.notification_log where channel = 'in_app' and body like '系統改版調整：%';
 --   delete from public.platform_settings where key = 'bfv2_p2_converted_at';
+--
+-- 修改紀錄：2026-12-02 第二段改用 refund_class_and_disposition——堂數資料對不上、退不回去時，
+--   堂數處理記「不退回」（不再標成已退回）、寫歷程 booking.refund_failed，站內通知改寫「堂數沒有退回，請聯絡教練」。
 -- ============================================================================
 
 do $$
@@ -137,6 +140,7 @@ do $$
 declare
   v_b record;
   v_refund text;
+  v_disposition text;
   v_reason constant text := '改版前未成班、當時未被自動取消，系統補取消';
 begin
   if exists (select 1 from public.platform_settings where key = 'bfv2_p2_stale_pending_cleaned_at') then
@@ -154,7 +158,12 @@ begin
      order by b.id
        for update of b
   loop
-    v_refund := public.refund_class(v_b.id, 'cancel_refund', null);
+    -- 堂數資料對不上、退不回去時記「不退回」並留失敗歷程（見 20261203100200 的 refund_class_and_disposition）
+    select r.disposition, r.refund_result
+      into v_disposition, v_refund
+      from public.refund_class_and_disposition(
+        v_b.id, 'cancel_refund', null, 'system', 'p2_stale_pending'
+      ) r;
 
     update public.bookings
        set status = 'cancelled',
@@ -163,7 +172,7 @@ begin
            cancel_category = 'under_min',
            cancel_reason = v_reason,
            cancel_actor_role = 'system',
-           class_disposition = 'refunded'
+           class_disposition = v_disposition
      where id = v_b.id;
 
     perform public.void_pending_leave(v_b.id, 'booking_cancelled');
@@ -174,7 +183,7 @@ begin
       'booking.cancelled', null, 'system', v_reason,
       jsonb_build_object(
         'category', 'under_min',
-        'disposition', 'refunded',
+        'disposition', v_disposition,
         'previous_status', 'pending',
         'class_returned', v_refund = 'returned',
         'refund_result', v_refund,
@@ -193,7 +202,8 @@ begin
         || case v_refund
              when 'makeup' then '原本的堂數已過期，已改發補堂 1 堂。'
              when 'returned' then '已退回 1 堂。'
-             else '這筆預約已取消。'
+             -- 退不回去（堂數資料對不上）：不可寫成已退回
+             else '這筆預約已取消，這堂課的堂數沒有退回，請聯絡教練。'
            end,
       '/my-bookings/' || v_b.id
     );

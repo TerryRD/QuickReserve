@@ -11,7 +11,7 @@
 -- 白話說明（設計文件 §3.7、§7.2）：
 --   1. submit_leave_request   學員送出請假申請。
 --        條件：預約已確認、尚未開課，而且「已過取消期限」或「團班已成班、自己取消會讓人數低於開班人數」。
---        原因必填；可附一個想改去的時段（同一位教練、同一個服務、還沒開課、還有名額）。
+--        原因必填；可附一個想改去的時段（同一個教練團隊、同一個服務、還沒開課、還有名額）。
 --        同一筆預約同時只能有一筆審核中；被不同意過就不能再送；撤回後可以再送（terry 2026-11-26 決議）。
 --   2. withdraw_leave_request 學員在教練處理前撤回。
 --   3. resolve_leave_request  教練處理（Owner 或該時段的助教）：
@@ -31,6 +31,10 @@
 --   drop function if exists public.resolve_leave_request(uuid, text, text);
 --   drop function if exists public.withdraw_leave_request(uuid);
 --   drop function if exists public.submit_leave_request(uuid, text, uuid);
+--   （resolve_leave_request 用到的 refund_class_and_disposition 在 20261203100200，由那個檔的回滾段落刪）
+--
+-- 修改紀錄：2026-12-02 同意退回改用 refund_class_and_disposition——堂數資料對不上、退不回去時，
+--   堂數處理記「不退回」（不再標成已退回），並寫歷程 booking.refund_failed；檔頭「同一位教練」更正為「同一個教練團隊」。
 -- ============================================================================
 
 -- ============================================================================
@@ -230,6 +234,7 @@ declare
   v_note text := nullif(regexp_replace(coalesce(p_note, ''), '^[\s　]+|[\s　]+$', '', 'g'), '');
   v_new_booking public.bookings%rowtype;
   v_refund text;
+  v_disposition text;
   v_new_status text;
   v_event text;
 begin
@@ -310,7 +315,12 @@ begin
       'leave_request'
     );
   elsif p_decision = 'approve_refund' then
-    v_refund := public.refund_class(v_booking.id, 'cancel_refund', auth.uid());
+    -- 堂數資料對不上、退不回去時記「不退回」並留失敗歷程（見 20261203100200 的 refund_class_and_disposition）
+    select r.disposition, r.refund_result
+      into v_disposition, v_refund
+      from public.refund_class_and_disposition(
+        v_booking.id, 'cancel_refund', auth.uid(), v_actor_role, 'resolve_leave_request'
+      ) r;
 
     update public.bookings
        set status = 'cancelled',
@@ -319,7 +329,7 @@ begin
            cancel_category = 'leave',
            cancel_reason = v_request.reason,
            cancel_actor_role = v_actor_role,
-           class_disposition = 'refunded',
+           class_disposition = v_disposition,
            leave_source = 'request'
      where id = v_booking.id;
 
@@ -333,7 +343,7 @@ begin
       jsonb_build_object(
         'category', 'leave',
         'leave_source', 'request',
-        'disposition', 'refunded',
+        'disposition', v_disposition,
         'previous_status', 'confirmed',
         'class_returned', v_refund = 'returned',
         'refund_result', v_refund,

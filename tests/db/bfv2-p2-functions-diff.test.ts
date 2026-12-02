@@ -1,7 +1,7 @@
 /**
  * 預約流程改版 v2 第 2 階段：第 2 份（預約函式）跑前跑後，既有函式的簽章／回傳型別變化（原 QR-A step4_6b.mjs）。
  * 以實際 catalog（pg_proc）比對，應與原 QR-A 輸出的 19 行一致：
- *   新增 12 支、book_with_purchase 回傳型別改變 1 支、沒有刪除、沒有重建（oid 不變）；
+ *   新增 12 支（2026-12-02 再加 refund_class_and_disposition，共 13 支）、book_with_purchase 回傳型別改變 1 支、沒有刪除、沒有重建（oid 不變）；
  *   同名函式都只有一個版本；4 支排程／查詢函式沒被動到。
  *
  * 底：現行全部 migration（跳過第 2 階段 5 個檔）→ 第 1 份 →（快照）→ 第 2 份 →（快照）。
@@ -70,6 +70,8 @@ const EXPECTED_LINES = [
   'NEW mark_slot_formed(uuid) -> boolean',
   'NEW platform_setting_int(text) -> integer',
   'NEW refund_class(uuid,text,uuid) -> text',
+  // 2026-12-02 新增（退不回去時記「不退回」並留失敗歷程；不在原 QR-A 輸出裡）
+  'NEW refund_class_and_disposition(uuid,text,uuid,text,text) -> record',
   'NEW late_cancel_booking(uuid,text) -> bookings',
   'NEW reschedule_booking_core(uuid,uuid,text,text,boolean,text) -> bookings',
   'NEW auto_cancel_unformed_slots() -> TABLE(slot_id uuid, affected_customer_id uuid, affected_member_user_id uuid, service_name text, slot_start_at timestamp with time zone)',
