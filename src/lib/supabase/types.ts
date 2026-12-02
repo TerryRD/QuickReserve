@@ -1745,6 +1745,7 @@ export type Database = {
         Returns: Json
       }
       event_seats_taken: { Args: { p_event_id: string }; Returns: number }
+      event_seats_taken_for_member: { Args: { p_event_id: string }; Returns: number }
       event_signup_cancel_self: {
         Args: { p_access_token: string }
         Returns: Json
@@ -1918,6 +1919,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      slot_blocked_by_event: { Args: { p_slot_id: string }; Returns: boolean }
       slot_formation_info: {
         Args: { p_slot_id: string }
         // formed_at 在尚未成班時是 null（自動產生的型別不會標出來，這裡手寫補上）

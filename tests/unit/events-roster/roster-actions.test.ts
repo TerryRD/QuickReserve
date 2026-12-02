@@ -15,6 +15,7 @@ const order: string[] = []
 const requireTenantMember = vi.fn()
 const createSupabaseServerClient = vi.fn()
 const revalidatePath = vi.fn()
+const revalidateTag = vi.fn()
 const notifyEventSeatFreed = vi.fn()
 const flags = vi.hoisted(() => ({ enabled: true }))
 
@@ -33,6 +34,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 vi.mock('next/cache', () => ({
   revalidatePath: (...args: unknown[]) => revalidatePath(...args),
+  revalidateTag: (...args: unknown[]) => revalidateTag(...args),
 }))
 vi.mock('@/lib/notify-event', () => ({
   notifyEventSeatFreed: (...args: unknown[]) => notifyEventSeatFreed(...args),
@@ -73,6 +75,7 @@ beforeEach(() => {
   requireTenantMember.mockReset()
   createSupabaseServerClient.mockReset()
   revalidatePath.mockReset()
+  revalidateTag.mockReset()
   notifyEventSeatFreed.mockReset()
 })
 
@@ -367,5 +370,34 @@ describe('取消報名與「活動有空位」通知', () => {
     expect(res?.data).toBeUndefined()
     expect(res?.serverError?.message).toBe('請填原因（200 字以內）')
     expect(notifyEventSeatFreed).not.toHaveBeenCalled()
+  })
+})
+
+describe('取消活動：清公開時段的快取（活動擋住的時段恢復）', () => {
+  it('取消成功 → 清這個教練團隊公開時段的快取', async () => {
+    asMember()
+    withClient(fakeClient({ data: { cancelled_signups: 0, refund_pending: 0 }, error: null }))
+    const { cancelEventAction } = await load()
+    const res = await cancelEventAction({ eventId: EVENT_ID, reason: '場地臨時整修' })
+    expect(res?.data).toEqual({ ok: true })
+    expect(revalidateTag).toHaveBeenCalledTimes(1)
+    expect(revalidateTag).toHaveBeenCalledWith(`public-slots-${TENANT_ID}`)
+  })
+
+  it('取消失敗 → 不清快取', async () => {
+    asMember()
+    withClient(fakeClient({ data: null, error: { message: 'NOT_ALLOWED' } }))
+    const { cancelEventAction } = await load()
+    const res = await cancelEventAction({ eventId: EVENT_ID, reason: '場地臨時整修' })
+    expect(res?.serverError).toBeDefined()
+    expect(revalidateTag).not.toHaveBeenCalled()
+  })
+
+  it('報名的動作（已收款、取消報名）不清公開時段的快取', async () => {
+    asMember()
+    withClient(fakeClient({ data: { status: 'paid' }, error: null }))
+    const { setSignupPaidAction } = await load()
+    await setSignupPaidAction({ eventId: EVENT_ID, signupId: SIGNUP_ID, paid: true })
+    expect(revalidateTag).not.toHaveBeenCalled()
   })
 })

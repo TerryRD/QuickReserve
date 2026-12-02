@@ -24,6 +24,7 @@ const EXPECTED: [string, string][] = [
   ['NOT_CONFIRMED', '這筆預約尚未確認，無法簽到'],
   ['CHECKIN_TOO_EARLY', '尚未開放簽到（開課前 30 分鐘起）'],
   ['CHECKIN_CLOSED', '課程已結束，無法簽到'],
+  ['SLOT_EVENT_BLOCKED', '這個時間有活動，不能預約'],
 ]
 
 const GENERIC = '操作失敗，請稍後再試'
@@ -86,6 +87,10 @@ describe('toBookingAppError', () => {
     expect(toBookingAppError({ message: 'LEAVE_NO_SLOT' }).code).toBe('LEAVE_NO_SLOT')
     expect(toBookingAppError({ message: 'LEAVE_SLOT_INVALID' }).code).toBe('LEAVE_SLOT_INVALID')
     expect(toBookingAppError({ message: 'REASON_REQUIRED' }).code).toBe('REASON_REQUIRED')
+    expect(toBookingAppError({ message: 'SLOT_EVENT_BLOCKED' }).message).toBe(
+      '這個時間有活動，不能預約',
+    )
+    expect(toBookingAppError({ message: 'SLOT_UNAVAILABLE' }).code).toBe('SLOT_UNAVAILABLE')
   })
 
   it('系統設定缺漏、處理參數錯誤：畫面只給通用訊息，但留下紀錄', () => {
