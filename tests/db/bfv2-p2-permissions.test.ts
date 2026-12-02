@@ -41,6 +41,7 @@ const EXEC: Record<string, [boolean, boolean, boolean]> = {
   'mark_slot_formed(uuid)': [false, false, true],
   'platform_setting_int(text)': [false, false, true],
   'refund_class(uuid,text,uuid)': [false, false, true],
+  'refund_class_and_disposition(uuid,text,uuid,text,text)': [false, false, true],
   'void_pending_leave(uuid,text)': [false, false, true],
   'void_pending_substitution(uuid,uuid,text)': [false, false, true],
   'reschedule_booking_core(uuid,uuid,text,text,boolean,text)': [false, false, true],
