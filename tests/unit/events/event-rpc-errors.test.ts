@@ -146,3 +146,45 @@ describe('eventErrorCode', () => {
     expect(eventErrorCode({})).toBeNull()
   })
 })
+
+describe('safeErrorForLog（對照不到的錯誤寫進紀錄前先去掉個資）', () => {
+  it('只留錯誤類別代碼與訊息，不留 details、hint', async () => {
+    const { safeErrorForLog } = await import('@/lib/events/event-rpc-errors')
+    const out = safeErrorForLog({
+      code: '23505',
+      message: 'duplicate key value violates unique constraint "event_signups_active_phone_unique"',
+      details:
+        'Key (event_id, phone)=(3f0c2a4e-1111-2222-3333-444455556666, 0912345678) already exists.',
+      hint: '0912345678',
+    })
+    expect(out).toEqual({
+      code: '23505',
+      message: 'duplicate key value violates unique constraint "event_signups_active_phone_unique"',
+    })
+    expect(JSON.stringify(out)).not.toContain('0912345678')
+  })
+
+  it('訊息裡的電話、末 5 碼、報名連結、id 都被遮掉', async () => {
+    const { safeErrorForLog } = await import('@/lib/events/event-rpc-errors')
+    const out = safeErrorForLog({
+      message:
+        'invalid input: phone 0912345678 last5 54321 token 0123456789abcdef0123456789abcdef id 3f0c2a4e-1111-2222-3333-444455556666',
+    })
+    for (const secret of [
+      '0912345678',
+      '54321',
+      '0123456789abcdef0123456789abcdef',
+      '3f0c2a4e-1111-2222-3333-444455556666',
+    ]) {
+      expect(out.message).not.toContain(secret)
+    }
+    expect(out.code).toBeNull()
+  })
+
+  it('不是物件、沒有訊息也不會丟錯；訊息最多 300 字', async () => {
+    const { safeErrorForLog } = await import('@/lib/events/event-rpc-errors')
+    expect(safeErrorForLog(null)).toEqual({ code: null, message: '' })
+    expect(safeErrorForLog('boom')).toEqual({ code: null, message: '' })
+    expect(safeErrorForLog({ message: 'x'.repeat(500) }).message).toHaveLength(300)
+  })
+})

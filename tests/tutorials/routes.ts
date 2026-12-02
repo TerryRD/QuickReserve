@@ -18,6 +18,10 @@ export const ALL_ROUTES: { id: string; match: (p: string) => boolean }[] = [
   { id: '(tenant)/bookings', match: (p) => p === '/bookings' },
   { id: '(tenant)/staff', match: (p) => p === '/staff' },
   { id: '(tenant)/notifications', match: (p) => p === '/notifications' },
+  {
+    id: '(tenant)/events/[eventId]',
+    match: (p) => /^\/events\/[^/]+$/.test(p) && p !== '/events/new',
+  },
   { id: '(tenant)/settings/profile', match: (p) => p === '/settings/profile' },
   { id: '(tenant)/settings/notifications', match: (p) => p === '/settings/notifications' },
   // 學員 (customer) + 公開

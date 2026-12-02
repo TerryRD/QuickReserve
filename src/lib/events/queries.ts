@@ -9,10 +9,12 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { AppError } from '@/lib/errors'
 import type { Database } from '@/lib/supabase/types'
 import type { EventStatus, PaymentMethod, QuestionKind } from './event-terms'
+import { EVENT_READ_FAILED_MESSAGE } from './event-terms'
 
 type Client = SupabaseClient<Database>
 
-export const EVENT_READ_FAILED_MESSAGE = '目前無法取得資料，請稍後再試'
+// 這一句定義在 event-terms.ts（瀏覽器端元件也要用）；這裡照舊匯出，原本從這個檔引用的不用改
+export { EVENT_READ_FAILED_MESSAGE }
 
 function readFailed(where: string, error: unknown): AppError {
   // 只記錄查哪一支與資料庫的錯誤，不記錄查詢參數（避免把電話、報名連結寫進紀錄）
@@ -37,7 +39,7 @@ const QUESTION_COLUMNS =
  * 與 source_hash（來源雜湊，不給任何人看）。
  */
 const SIGNUP_COLUMNS =
-  'id, event_id, tenant_id, signup_no, name, phone, headcount, answers, status, payment_method, amount, transfer_last5, transfer_reported_at, hold_expires_at, promoted_at, status_before_paid, paid_at, paid_by, cancelled_at, cancelled_by, cancel_reason, refund_state, refund_marked_at, refund_marked_by, created_at, updated_at' as const
+  'id, event_id, tenant_id, signup_no, name, phone, headcount, answers, status, payment_method, amount, transfer_last5, transfer_reported_at, hold_expires_at, promoted_at, promoted_by, status_before_paid, paid_at, paid_by, cancelled_at, cancelled_by, cancelled_by_user_id, cancel_reason, refund_state, refund_marked_at, refund_marked_by, created_at, updated_at' as const
 
 export type TenantSignupRow = Omit<
   Database['public']['Tables']['event_signups']['Row'],
@@ -125,7 +127,7 @@ export async function getTenantPaymentSettings(
  * 建立者（created_by）、刪除前的統計（purge_summary）、報名編號開頭（signup_prefix）。
  */
 const PUBLIC_EVENT_COLUMNS =
-  'id, code, title, description, location, start_at, end_at, capacity, max_per_signup, waitlist_enabled, fee, payment_method, no_refund_days, refund_note, signup_close_at, status, cancel_reason, time_changed_at, signups_purged_at' as const
+  'id, code, title, description, location, start_at, end_at, capacity, max_per_signup, waitlist_enabled, fee, payment_method, transfer_hold_hours, no_refund_days, refund_note, signup_close_at, status, cancel_reason, time_changed_at, signups_purged_at' as const
 
 export type PublicEvent = {
   id: string
@@ -140,6 +142,8 @@ export type PublicEvent = {
   waitlist_enabled: boolean
   fee: number
   payment_method: PaymentMethod
+  /** 轉帳的報名名額保留幾小時（報名表單上要寫給報名者看） */
+  transfer_hold_hours: number
   no_refund_days: number
   refund_note: string
   signup_close_at: string | null
@@ -185,6 +189,7 @@ function toPublicEvent(row: PublicEventDbRow): PublicEvent {
     waitlist_enabled: row.waitlist_enabled,
     fee: Number(row.fee),
     payment_method: row.payment_method as PaymentMethod,
+    transfer_hold_hours: row.transfer_hold_hours,
     no_refund_days: row.no_refund_days,
     refund_note: row.refund_note,
     signup_close_at: row.signup_close_at,
