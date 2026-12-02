@@ -255,6 +255,18 @@ describe('預約管理清單（M7）', () => {
     expect(out).toContain('>明細<')
   })
 
+  it('助教看別人時段、那筆預約有審核中的請假：看得到「請假申請」標記，但沒有「處理請假」等任何按鈕', async () => {
+    h.session = STAFF
+    queue('leave_requests', ok([{ booking_id: BOOKING_ID }]))
+    queue('bookings', ok([listBooking()]), ok([{ slot_id: 'slot-1', status: 'confirmed' }]))
+    queue('tenant_members', ok(MEMBERS))
+    const out = await listPage()
+    expect(out).toContain('請假申請</span>')
+    expect(out).not.toContain('處理請假')
+    expect(out).not.toContain('>取消<')
+    expect(out).not.toContain('代改期')
+  })
+
   it('「請假申請」篩選：只查有審核中申請的預約', async () => {
     queue('leave_requests', ok([{ booking_id: BOOKING_ID }]))
     queue('bookings', ok([]))

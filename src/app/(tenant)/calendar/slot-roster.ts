@@ -36,7 +36,7 @@ export type SlotRosterEntry = {
   status: string
   /** 學員臨時取消（已取消但仍佔 1 個名額） */
   lateCancelled: boolean
-  /** 有沒有審核中的請假申請（助教讀不到別人時段的請假申請，那種情況一律是 false） */
+  /** 有沒有審核中的請假申請（同一個教練團隊的成員都讀得到；能不能處理另外判斷） */
   hasPendingLeave: boolean
   /** bookings.cancel_deadline_at（代改期按鈕的判斷用） */
   cancelDeadlineAt: string | null

@@ -47,7 +47,7 @@ export default async function TenantBookingsPage({
   const { status: filter } = await searchParams
   const supabase = await createSupabaseServerClient()
 
-  // 審核中的請假申請（卡片標記與「請假申請」篩選都用）。讀取規則：Owner 看整個租戶、助教只看自己時段的。
+  // 審核中的請假申請（卡片標記與「請假申請」篩選都用）。讀取規則：同一個教練團隊的在職成員都讀得到（助教看別人時段的卡片也有標記，但沒有任何按鈕）。
   // 讀取失敗就整頁顯示錯誤，不當成沒有請假申請。
   const { data: pendingLeaves, error: leaveError } = await supabase
     .from('leave_requests')

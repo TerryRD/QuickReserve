@@ -144,8 +144,9 @@ export default async function TenantBookingDetailPage({
           (e: unknown) => ({ error: e instanceof AppError ? e.message : TIMELINE_FAILED_MESSAGE }),
         )
       : null,
-    // 這筆預約所有的請假申請，新到舊，連同想改去的時段（讀取規則：Owner 看整個租戶、助教只看自己時段的；
-    // 助教看別人時段的預約時讀到空陣列，區塊不顯示）
+    // 這筆預約所有的請假申請，新到舊，連同想改去的時段。
+    // 讀取規則（leave_requests）：同一個教練團隊的在職成員都讀得到；處理只有 Owner 與該時段的助教。
+    // 助教看別人時段的預約時讀得到申請，但畫面只顯示「請假申請」標記，不顯示申請內容（見下方 LeaveRequestPanel）
     supabase
       .from('leave_requests')
       .select(
@@ -270,9 +271,10 @@ export default async function TenantBookingDetailPage({
         </p>
       </header>
 
+      {/* 助教看別人時段的預約：只有標題旁的「請假申請」標記，不顯示申請內容（原因、處理說明）與處理區 */}
       <LeaveRequestPanel
         viewer="tenant"
-        requests={leaveViews}
+        requests={canAct ? leaveViews : []}
         actions={
           canResolveLeave && pendingRow ? (
             <LeaveResolveActions
