@@ -222,3 +222,6 @@ export const LAST5_RE = /^[0-9]{5}$/
 export const PURGE_AFTER_DAYS = 90
 /** 刪除前幾天起在名單頁提醒（規格 §5.11） */
 export const PURGE_WARNING_DAYS = 14
+
+/** 讀取失敗時給使用者看的一句話（規格 §7）。不可顯示成「額滿」「找不到」「0 筆」。瀏覽器端元件也可以引用。 */
+export const EVENT_READ_FAILED_MESSAGE = '目前無法取得資料，請稍後再試'
