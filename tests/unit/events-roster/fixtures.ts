@@ -23,11 +23,13 @@ export function rosterSignup(over: Partial<RosterSignup> = {}): RosterSignup {
     transferReportedAt: null,
     holdExpiresAt: null,
     promotedAt: null,
+    promotedByName: null,
     statusBeforePaid: null,
     paidAt: null,
     paidByName: null,
     cancelledAt: null,
     cancelledBy: null,
+    cancelledByName: null,
     cancelReason: null,
     refundState: null,
     refundMarkedAt: null,
@@ -40,8 +42,8 @@ export function rosterSignup(over: Partial<RosterSignup> = {}): RosterSignup {
 
 /** 資料庫的一列報名（不含報名連結與來源雜湊，同 listEventSignups） */
 export function signupDbRow(over: Partial<TenantSignupRow> = {}): TenantSignupRow {
-  // 先組成一般物件再轉型：資料表之後多欄位時（例如記下是誰取消、誰轉正），這裡不必同一張 PR 跟著改
-  const base = {
+  // 直接用型別檢查：資料表之後多欄位時，這裡少寫會讓型別檢查報錯，提醒一起補
+  const base: TenantSignupRow = {
     id: '00000000-0000-4000-8000-000000000001',
     event_id: '00000000-0000-4000-8000-0000000000e1',
     tenant_id: '00000000-0000-4000-8000-0000000000a1',
@@ -57,11 +59,13 @@ export function signupDbRow(over: Partial<TenantSignupRow> = {}): TenantSignupRo
     transfer_reported_at: null,
     hold_expires_at: null,
     promoted_at: null,
+    promoted_by: null,
     status_before_paid: null,
     paid_at: null,
     paid_by: null,
     cancelled_at: null,
     cancelled_by: null,
+    cancelled_by_user_id: null,
     cancel_reason: null,
     refund_state: null,
     refund_marked_at: null,
@@ -69,5 +73,5 @@ export function signupDbRow(over: Partial<TenantSignupRow> = {}): TenantSignupRo
     created_at: '2026-11-28T01:12:00.000Z',
     updated_at: '2026-11-28T01:12:00.000Z',
   }
-  return { ...base, ...over } as TenantSignupRow
+  return { ...base, ...over }
 }

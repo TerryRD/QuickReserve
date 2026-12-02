@@ -2,7 +2,7 @@
 
 // 一筆報名的動作鈕（示意圖 E8、E8a、E8c）。哪些鈕要出現由 roster-model 的 signupActions 決定，這裡只負責按下去之後的事。
 // - 失敗：畫面保留原狀（對話框不關、已填的原因還在），顯示資料庫回來的白話訊息。
-// - 轉成正式報名、恢復報名：資料庫回「會超過名額上限」時跳確認，確認後帶 force 再送一次。
+// - 轉成正式報名、恢復報名、已收款（逾期的那筆）：資料庫回「會超過名額上限」時跳確認，確認後帶 force 再送一次。
 import { useState, type ReactNode } from 'react'
 import { useAction } from 'next-safe-action/hooks'
 import { toast } from 'sonner'
@@ -78,9 +78,22 @@ const SUCCESS_MESSAGE: Record<SignupAction, string> = {
   refund_pending: `已改回${REFUND_STATE_LABEL_TENANT.pending}`,
 }
 
+/** 會超過名額上限時要先問的動作 */
+type OverCapacityAction = 'promote' | 'restore' | 'mark_paid'
+
+function isOverCapacityAction(action: SignupAction): action is OverCapacityAction {
+  return action === 'promote' || action === 'restore' || action === 'mark_paid'
+}
+
+const OVER_CAPACITY_VERB: Record<OverCapacityAction, string> = {
+  promote: '轉成正式報名',
+  restore: '恢復報名',
+  mark_paid: '登記已收款',
+}
+
 type DialogState =
   | { kind: 'promote' }
-  | { kind: 'over'; action: 'promote' | 'restore' }
+  | { kind: 'over'; action: OverCapacityAction }
   | { kind: 'refill' }
   | { kind: 'unmark' }
   | { kind: 'cancel' }
@@ -123,7 +136,7 @@ export function SignupActions({
     switch (action) {
       case 'mark_paid':
       case 'unmark_paid':
-        res = await paid.executeAsync({ ...base, paid: action === 'mark_paid' })
+        res = await paid.executeAsync({ ...base, paid: action === 'mark_paid', force })
         break
       case 'cancel':
         res = await cancel.executeAsync({ ...base, reason })
@@ -137,7 +150,7 @@ export function SignupActions({
       closeDialog()
       return
     }
-    if (result === 'over_capacity' && (action === 'promote' || action === 'restore') && !force) {
+    if (result === 'over_capacity' && isOverCapacityAction(action) && !force) {
       openDialog({ kind: 'over', action })
       return
     }
@@ -293,7 +306,7 @@ function DialogBody({
     case 'over': {
       const after = event.seatsTaken + signup.headcount
       const left = Math.max(0, event.capacity - event.seatsTaken)
-      const verb = dialog.action === 'promote' ? '轉成正式報名' : '恢復報名'
+      const verb = OVER_CAPACITY_VERB[dialog.action]
       title = `把 ${who}${verb}？`
       body = (
         <p>

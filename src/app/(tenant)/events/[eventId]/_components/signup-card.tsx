@@ -26,8 +26,13 @@ function byWho(name: string | null): string {
   return name ? `${name} ` : ''
 }
 
+/** 「由候補轉入（王教練 12/18 10:30）」；查不到是誰轉的就只寫時間 */
+function promotedText(promotedAt: string, byName: string | null): string {
+  return `由候補轉入（${byWho(byName)}${formatTaipeiMonthDayTime(promotedAt)}）`
+}
+
 /** 卡片上的一行說明（末 5 碼、保留期限、誰按了已收款、取消原因…） */
-function detailLine(s: RosterSignup): string | null {
+export function detailLine(s: RosterSignup): string | null {
   const parts: string[] = []
   switch (s.effectiveStatus) {
     case 'transfer_reported':
@@ -37,11 +42,11 @@ function detailLine(s: RosterSignup): string | null {
     case 'awaiting_transfer':
       if (s.holdExpiresAt) parts.push(`保留到 ${formatTaipeiMonthDayTime(s.holdExpiresAt)}`)
       parts.push(`應收 ${formatNtd(s.amount)}`)
-      if (s.promotedAt) parts.push(`由候補轉入（${formatTaipeiMonthDayTime(s.promotedAt)}）`)
+      if (s.promotedAt) parts.push(promotedText(s.promotedAt, s.promotedByName))
       break
     case 'registered':
       if (s.paymentMethod === 'onsite') parts.push(`應收 ${formatNtd(s.amount)}`)
-      if (s.promotedAt) parts.push(`由候補轉入（${formatTaipeiMonthDayTime(s.promotedAt)}）`)
+      if (s.promotedAt) parts.push(promotedText(s.promotedAt, s.promotedByName))
       break
     case 'paid':
       if (s.transferLast5) parts.push(`末 5 碼 ${s.transferLast5}`)
@@ -65,7 +70,11 @@ function detailLine(s: RosterSignup): string | null {
       } else {
         if (s.cancelReason) parts.push(`原因：${s.cancelReason}`)
         const when = s.cancelledAt ? `${formatTaipeiMonthDayTime(s.cancelledAt)} ` : ''
-        parts.push(s.cancelledBy === 'event' ? `${when}活動取消` : `教練 ${when}取消`)
+        parts.push(
+          s.cancelledBy === 'event'
+            ? `${when}活動取消`
+            : `${s.cancelledByName ?? '教練'} ${when}取消`,
+        )
       }
       if (s.refundMarkedAt && (s.refundState === 'refunded' || s.refundState === 'not_refunded')) {
         parts.push(

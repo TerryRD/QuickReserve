@@ -2,6 +2,7 @@
 
 // 名單頁上方的活動動作（示意圖 E8、E8c）：複製連結、複製全部電話、停止報名／重新開放、編輯、取消活動。
 // 哪些鈕要出現由 roster-model 的 eventActions 決定。失敗時畫面保留原狀並顯示訊息。
+// 停止報名／重新開放用 B 包的 changeEventStatusAction（成功後它會更新名單頁 /events/〈id〉 的快取）；取消活動用名單頁自己的。
 import { useState } from 'react'
 import Link from 'next/link'
 import { useAction } from 'next-safe-action/hooks'
@@ -17,7 +18,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { REFUND_STATE_LABEL_TENANT, SIGNUP_STATUS_LABEL_TENANT } from '@/lib/events/event-terms'
-import { cancelEventAction, setEventOpenAction } from '../roster-actions'
+import { changeEventStatusAction } from '@/app/(tenant)/events/actions'
+import { cancelEventAction } from '../roster-actions'
 import { CopyButton } from './copy-button'
 import { ReasonField, isReasonValid } from './reason-field'
 
@@ -59,12 +61,12 @@ export function EventActions({
   const [reason, setReason] = useState('')
   const [cancelError, setCancelError] = useState<string | null>(null)
 
-  const openAction = useAction(setEventOpenAction)
+  const openAction = useAction(changeEventStatusAction)
   const cancelAction = useAction(cancelEventAction)
   const busy = openAction.isPending || cancelAction.isPending
 
   async function setOpen(open: boolean) {
-    const res = await openAction.executeAsync({ eventId, open })
+    const res = await openAction.executeAsync({ eventId, to: open ? 'open' : 'closed' })
     const failed = failureMessage(res)
     if (failed) toast.error(failed)
     else toast.success(open ? '已重新開放報名' : '已停止報名')
