@@ -17,6 +17,10 @@ export const ALL_ROUTES = [
   { id: '(tenant)/bookings', match: (p) => p === '/bookings' },
   { id: '(tenant)/staff', match: (p) => p === '/staff' },
   { id: '(tenant)/notifications', match: (p) => p === '/notifications' },
+  {
+    id: '(tenant)/events/[eventId]',
+    match: (p) => /^\/events\/[^/]+$/.test(p) && p !== '/events/new',
+  },
   { id: '(tenant)/settings/profile', match: (p) => p === '/settings/profile' },
   { id: '(tenant)/settings/notifications', match: (p) => p === '/settings/notifications' },
   { id: '(customer)/my-bookings', match: (p) => p === '/my-bookings' },
