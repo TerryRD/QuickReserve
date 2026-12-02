@@ -122,3 +122,48 @@ export function tenantBookingActions(
   if (booking.hasPendingLeave) actions.push('handle_leave')
   return actions
 }
+
+function pick(
+  actions: readonly TenantBookingAction[],
+  order: readonly TenantBookingAction[],
+): TenantBookingAction[] {
+  return order.filter((a) => actions.includes(a))
+}
+
+/**
+ * 預約管理清單卡片上的按鈕（依顯示順序，示意圖 M7、terry 2026/11/30 決定 1）：
+ * 「處理請假」排最前面（連到明細頁）；待確認是「確認」「拒絕」；已確認是「取消」「代改期」。
+ * 「學員臨時取消」不放清單（不退回堂數，避免和「取消」按錯），只在明細頁。「明細」連結另外一直顯示。
+ */
+export function listCardActions(actions: readonly TenantBookingAction[]): TenantBookingAction[] {
+  return pick(actions, ['handle_leave', 'confirm', 'reject', 'cancel', 'reschedule'])
+}
+
+/**
+ * 教練端明細頁最下方的按鈕組（依顯示順序，示意圖 M8 ④）：
+ * 待確認是「確認」「拒絕」；已確認是「取消」「代改期」「學員臨時取消」。
+ * 不出「處理請假」：請假申請的處理區塊就在這一頁。
+ */
+export function detailPageActions(actions: readonly TenantBookingAction[]): TenantBookingAction[] {
+  return pick(actions, ['confirm', 'reject', 'cancel', 'reschedule', 'late_cancel'])
+}
+
+/** 團班（開班人數 ≥ 2，與資料庫的成班判定相同）才顯示成班資訊 */
+export function isFormationService(minAttendance: number | null | undefined): boolean {
+  return (minAttendance ?? 0) >= 2
+}
+
+/**
+ * 有效預約數（待確認＋已確認），與資料庫 slot_active_count 的算法相同。
+ * rows 是同一批時段的預約，只需要 slot_id 與 status；回傳 slot_id → 人數。
+ */
+export function countActiveBySlot(
+  rows: readonly { slot_id: string; status: string }[],
+): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const r of rows) {
+    if (r.status !== 'pending' && r.status !== 'confirmed') continue
+    counts.set(r.slot_id, (counts.get(r.slot_id) ?? 0) + 1)
+  }
+  return counts
+}
