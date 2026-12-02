@@ -19,4 +19,25 @@ describe('SubNav', () => {
     const active = screen.getByText('NOTIF').closest('a')
     expect(active).toHaveAttribute('aria-current', 'page')
   })
+
+  // 手機寬度放不下時：每一項不換行、不被擠窄，整列改成可以左右滑
+  it('keeps every item on one line and unshrunk', () => {
+    render(<SubNav items={ITEMS} active="/settings/profile" />)
+    for (const eng of ['PROFILE', 'NOTIF']) {
+      const link = screen.getByText(eng).closest('a')
+      expect(link).toHaveClass('shrink-0', 'whitespace-nowrap')
+    }
+  })
+
+  it('lets the nav scroll horizontally within its container', () => {
+    render(<SubNav items={ITEMS} active="/settings/profile" />)
+    expect(screen.getByRole('navigation')).toHaveClass('max-w-full', 'overflow-x-auto')
+  })
+
+  it('still appends a caller className', () => {
+    render(<SubNav items={ITEMS} active="/settings/profile" className="mt-4" />)
+    const nav = screen.getByRole('navigation')
+    expect(nav).toHaveClass('mt-4')
+    expect(nav).toHaveClass('overflow-x-auto')
+  })
 })
