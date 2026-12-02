@@ -166,3 +166,24 @@ describe('resolveMyBookingsView', () => {
     if (!view.ok) expect(view.failures).toHaveLength(2)
   })
 })
+
+describe('第 2 階段：已取消卡片的堂數結果改看歷程（customerCancelOutcome）', () => {
+  it('沒有退不了的線索時，與 cancelOutcomeText 的說法相同', async () => {
+    const { customerCancelOutcome } = await import('@/app/(customer)/my-bookings/cancel-outcome')
+    const cases = [
+      { category: 'coach_cancelled', disposition: 'refunded' },
+      { category: 'late_cancel', disposition: 'forfeited' },
+      { category: 'rescheduled', disposition: 'transferred' },
+      { category: 'legacy', disposition: 'refunded' },
+      { category: null, disposition: null },
+    ]
+    for (const c of cases) expect(customerCancelOutcome(c, []).text).toBe(cancelOutcomeText(c))
+  })
+  it('有退不了的線索時不寫「不退回」', async () => {
+    const { customerCancelOutcome } = await import('@/app/(customer)/my-bookings/cancel-outcome')
+    const r = customerCancelOutcome({ category: 'customer', disposition: 'forfeited' }, [
+      { event: 'booking.refund_failed', detail: null },
+    ])
+    expect(r.text).toBe('這堂課的堂數沒有退回，請聯絡教練。')
+  })
+})
