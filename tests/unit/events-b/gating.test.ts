@@ -5,6 +5,9 @@
 //   - middleware：/events 與 /events/... 要登入；slug 以 events 開頭的公開頁不受影響
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// 第一次載入整個頁面模組比較慢；電腦同時在跑別的測試時會超過預設的 5 秒，所以放寬
+vi.setConfig({ testTimeout: 20_000 })
+
 const state = vi.hoisted(() => ({ enabled: false }))
 const requireTenantMember = vi.fn()
 
