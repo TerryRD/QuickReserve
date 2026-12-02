@@ -7,6 +7,7 @@ if (typeof globalThis.WebSocket === 'undefined') {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/types'
+import { readBookRow, signedInClient } from './helpers/bfv2-fixture'
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -78,6 +79,23 @@ async function customerClient(email: string) {
 async function slotStatus(id: string) {
   const { data } = await admin.from('availability_slots').select('status').eq('id', id).single()
   return data?.status
+}
+
+async function formedAt(id: string) {
+  const { data, error } = await admin
+    .from('availability_slots')
+    .select('formed_at')
+    .eq('id', id)
+    .single()
+  if (error) throw new Error(`formedAt: ${error.message}`)
+  return data.formed_at
+}
+
+/** 教練（Owner）登入的 client；用 magic link 換 session（不走密碼登入，見 bfv2-fixture 的 signedInClient） */
+let coachClientCache: Awaited<ReturnType<typeof signedInClient>> | undefined
+async function coachClient() {
+  coachClientCache ??= await signedInClient(`coach-grp-${ts}@example.com`)
+  return coachClientCache
 }
 
 async function bookingStatuses(slotId: string) {
@@ -171,34 +189,38 @@ describe('Group slot lifecycle (max_capacity=4, min_attendance=2)', () => {
     for (const c of ctx.customers) await admin.auth.admin.deleteUser(c.id)
   }, 60_000)
 
-  it('1st booking: slot=pending, booking=pending, auto_confirmed=false', async () => {
+  // 第 2 階段（20261203100200）：預約一送出就是已確認；回傳 booking_status、slot_formed（原 auto_confirmed 移除）；
+  // 第一次達開班人數時記成班時間 formed_at（只記一次）。
+  it('1st booking: slot=pending, booking=confirmed, slot_formed=false, formed_at null', async () => {
     const c = ctx.customers[0]!
     const { data, error } = await admin.rpc('book_with_purchase', {
       p_slot_id: ctx.groupSlotId!,
       p_customer_id: c.id,
     })
     expect(error).toBeNull()
-    const row = (data as Array<{ booking_id: string; auto_confirmed: boolean }>)[0]
-    expect(row?.auto_confirmed).toBe(false)
-    c.bookingId = row!.booking_id
+    const row = readBookRow(data)
+    expect(row).toMatchObject({ bookingStatus: 'confirmed', slotFormed: false })
+    c.bookingId = row.bookingId
 
     expect(await slotStatus(ctx.groupSlotId!)).toBe('pending')
-    expect(await bookingStatuses(ctx.groupSlotId!)).toEqual(['pending'])
+    expect(await bookingStatuses(ctx.groupSlotId!)).toEqual(['confirmed'])
+    expect(await formedAt(ctx.groupSlotId!)).toBeNull()
   })
 
-  it('2nd booking: slot stays pending, all bookings confirmed, auto_confirmed=true', async () => {
+  it('2nd booking: slot stays pending, all bookings confirmed, slot_formed=true, formed_at set', async () => {
     const c = ctx.customers[1]!
     const { data, error } = await admin.rpc('book_with_purchase', {
       p_slot_id: ctx.groupSlotId!,
       p_customer_id: c.id,
     })
     expect(error).toBeNull()
-    const row = (data as Array<{ booking_id: string; auto_confirmed: boolean }>)[0]
-    expect(row?.auto_confirmed).toBe(true)
-    c.bookingId = row!.booking_id
+    const row = readBookRow(data)
+    expect(row).toMatchObject({ bookingStatus: 'confirmed', slotFormed: true })
+    c.bookingId = row.bookingId
 
     expect(await slotStatus(ctx.groupSlotId!)).toBe('pending')
     expect(await bookingStatuses(ctx.groupSlotId!)).toEqual(['confirmed', 'confirmed'])
+    expect(await formedAt(ctx.groupSlotId!)).not.toBeNull()
   })
 
   it('3rd booking: slot still pending (count=3 < max=4)', async () => {
@@ -208,8 +230,9 @@ describe('Group slot lifecycle (max_capacity=4, min_attendance=2)', () => {
       p_customer_id: c.id,
     })
     expect(error).toBeNull()
-    const row = (data as Array<{ booking_id: string; auto_confirmed: boolean }>)[0]
-    c.bookingId = row!.booking_id
+    const row = readBookRow(data)
+    expect(row.slotFormed).toBe(false) // 成班只判一次
+    c.bookingId = row.bookingId
     expect(await slotStatus(ctx.groupSlotId!)).toBe('pending')
     expect(await bookingStatuses(ctx.groupSlotId!)).toEqual(['confirmed', 'confirmed', 'confirmed'])
   })
@@ -221,8 +244,7 @@ describe('Group slot lifecycle (max_capacity=4, min_attendance=2)', () => {
       p_customer_id: c.id,
     })
     expect(error).toBeNull()
-    const row = (data as Array<{ booking_id: string; auto_confirmed: boolean }>)[0]
-    c.bookingId = row!.booking_id
+    c.bookingId = readBookRow(data).bookingId
     expect(await slotStatus(ctx.groupSlotId!)).toBe('booked')
   })
 
@@ -265,16 +287,36 @@ describe('Group slot lifecycle (max_capacity=4, min_attendance=2)', () => {
     expect(stillActive).toHaveLength(3)
   })
 
-  it('cancel all remaining: slot back to available', async () => {
-    for (const c of ctx.customers.slice(0, 3)) {
-      const client = await customerClient(c.email)
-      const { error } = await client.rpc('cancel_booking', {
-        p_booking_id: c.bookingId!,
+  // 第 2 階段：已成班的團班，學員取消後人數會低於開班人數 → GROUP_MIN_LOCKED（要改送請假申請）。
+  // 原本三位學員依序自己取消；現在第一位可以（3 → 2），第二位被擋，剩下兩筆由教練取消。
+  it('cancel all remaining: 3→2 by customer OK, 2→1 by customer GROUP_MIN_LOCKED, coach cancels the rest → available', async () => {
+    const [a, b, c] = ctx.customers
+    const aClient = await customerClient(a!.email)
+    const { error: aErr } = await aClient.rpc('cancel_booking', {
+      p_booking_id: a!.bookingId!,
+      p_reason: '測試',
+    })
+    expect(aErr).toBeNull()
+
+    const bClient = await customerClient(b!.email)
+    const { error: bErr } = await bClient.rpc('cancel_booking', {
+      p_booking_id: b!.bookingId!,
+      p_reason: '測試',
+    })
+    expect(bErr?.message).toContain('GROUP_MIN_LOCKED')
+    expect(await bookingStatuses(ctx.groupSlotId!)).toContain('confirmed')
+
+    const coach = await coachClient()
+    for (const x of [b!, c!]) {
+      const { error } = await coach.rpc('cancel_booking', {
+        p_booking_id: x.bookingId!,
         p_reason: '測試',
       })
       expect(error).toBeNull()
     }
     expect(await slotStatus(ctx.groupSlotId!)).toBe('available')
+    // 成班時間只記一次、不撤銷
+    expect(await formedAt(ctx.groupSlotId!)).not.toBeNull()
   })
 
   it('reschedule into a partially-filled group: accepts pending destination', async () => {
@@ -316,5 +358,8 @@ describe('Group slot lifecycle (max_capacity=4, min_attendance=2)', () => {
       .neq('status', 'cancelled')
     expect(destBookings).toHaveLength(2)
     expect((destBookings ?? []).every((bk) => bk.status === 'confirmed')).toBe(true)
+    // 第 2 階段：改期進來剛好達開班人數 → 新時段成班；舊時段沒成過班
+    expect(await formedAt(ctx.spareDestSlotId!)).not.toBeNull()
+    expect(await formedAt(ctx.spareSlotId!)).toBeNull()
   })
 })

@@ -7,6 +7,7 @@ if (typeof globalThis.WebSocket === 'undefined') {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/types'
+import { makePendingBooking, readBookRow } from './helpers/bfv2-fixture'
 
 // Covers migration 20261125100000_booking_guard_fixes.sql:
 //   1. book_with_purchase rejects customers blocked by the tenant (CUSTOMER_BLOCKED)
@@ -82,6 +83,17 @@ async function makeSlot(serviceId: string) {
 async function slotStatus(id: string) {
   const { data } = await admin.from('availability_slots').select('status').eq('id', id).single()
   return data?.status
+}
+
+/** 這位學員在本檔唯一的一筆購買（makeCustomer 只建一筆） */
+async function purchaseOf(customerId: string) {
+  const { data, error } = await admin
+    .from('customer_purchases')
+    .select('id')
+    .eq('customer_id', customerId)
+    .single()
+  if (error) throw new Error(`purchaseOf: ${error.message}`)
+  return data.id
 }
 
 async function usedClasses(customerId: string) {
@@ -201,50 +213,50 @@ describe('booking guard fixes (2026-11-25)', () => {
     const bookingIds: string[] = []
     const groupCustomers: string[] = []
 
+    // 第 2 階段（20261203100200）起 book_with_purchase 一律直接已確認，不會再產生待確認；
+    // 要測「教練手動確認」就用 makePendingBooking 以 service role 造一筆待確認（模擬第 3 階段才會有的狀態）。
     it('manual confirm of 1/3 leaves the slot pending, not booked', async () => {
       slotId = await makeSlot(ctx.groupServiceId!)
       for (const label of ['g1', 'g2', 'g3']) {
         groupCustomers.push(await makeCustomer(label, ctx.groupServiceId!))
       }
 
-      const { data, error } = await admin.rpc('book_with_purchase', {
-        p_slot_id: slotId,
-        p_customer_id: groupCustomers[0]!,
+      const pendingId = await makePendingBooking({
+        tenantId: ctx.tenantId!,
+        slotId,
+        customerId: groupCustomers[0]!,
+        purchaseId: await purchaseOf(groupCustomers[0]!),
       })
-      expect(error).toBeNull()
-      const row = (data as Array<{ booking_id: string; auto_confirmed: boolean }>)[0]!
-      expect(row.auto_confirmed).toBe(false)
-      bookingIds.push(row.booking_id)
+      bookingIds.push(pendingId)
 
       const { error: confirmErr } = await ctx.coachClient!.rpc('confirm_booking', {
-        p_booking_id: row.booking_id,
+        p_booking_id: pendingId,
       })
       expect(confirmErr).toBeNull()
 
-      const { data: b } = await admin
-        .from('bookings')
-        .select('status')
-        .eq('id', row.booking_id)
-        .single()
+      const { data: b } = await admin.from('bookings').select('status').eq('id', pendingId).single()
       expect(b?.status).toBe('confirmed')
       expect(await slotStatus(slotId)).toBe('pending')
     })
 
-    it('a second student can still join after the manual confirm', async () => {
+    it('a second student can still join after the manual confirm (P2: confirmed immediately)', async () => {
       const { data, error } = await admin.rpc('book_with_purchase', {
         p_slot_id: slotId,
         p_customer_id: groupCustomers[1]!,
       })
       expect(error).toBeNull()
-      bookingIds.push((data as Array<{ booking_id: string }>)[0]!.booking_id)
+      const row = readBookRow(data)
+      expect(row.bookingStatus).toBe('confirmed')
+      bookingIds.push(row.bookingId)
       expect(await slotStatus(slotId)).toBe('pending')
     })
 
-    it('manual confirm of 2/3 still leaves the slot pending', async () => {
+    it('confirming an already-confirmed 2/3 booking is INVALID_STATE and the slot stays pending', async () => {
+      // 原本是「手動確認第 2 位（待確認）」；第 2 階段第 2 位一預約就已確認，確認它會回 INVALID_STATE
       const { error } = await ctx.coachClient!.rpc('confirm_booking', {
         p_booking_id: bookingIds[1]!,
       })
-      expect(error).toBeNull()
+      expect(error?.message).toContain('INVALID_STATE')
       expect(await slotStatus(slotId)).toBe('pending')
     })
 
