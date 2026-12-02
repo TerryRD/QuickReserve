@@ -13,6 +13,13 @@ import RecurringRuleDialog from './recurring-rule-dialog'
 import MemberFilter from './member-filter'
 import CalendarPanel from './calendar-panel'
 import { calendarRange } from './calendar-range'
+import {
+  emptySlotBookingSummary,
+  summarizeSlotBookings,
+  type SlotBookingRow,
+  type SlotBookingSummary,
+} from './slot-roster'
+import type { ViewerRole } from './slot-popover-rules'
 
 type View = 'week' | 'list' | 'month'
 
@@ -84,36 +91,60 @@ export default async function CalendarPage({
       : `${selectedIds.length} 位成員`
     : null
 
-  const { data: slots } = await supabase
+  const { data: slots, error: slotsError } = await supabase
     .from('availability_slots')
-    .select('id, start_at, end_at, status, member_id, service_id, services(name, max_capacity)')
+    .select(
+      'id, start_at, end_at, status, member_id, service_id, formed_at, services(name, max_capacity, min_attendance, cancel_deadline_hours)',
+    )
     .in('member_id', effectiveIds)
     .gte('start_at', fetchStart.toISOString())
     .lt('start_at', fetchEndExclusive.toISOString())
     .order('start_at')
-
-  const slotIds = (slots ?? []).map((s) => s.id)
-  const bookingsBySlot: Record<
-    string,
-    { id: string; status: string; customerName: string | null } | undefined
-  > = {}
-  const slotBookingCounts: Record<string, number> = {}
-  if (slotIds.length) {
-    const { data: bks } = await supabase
-      .from('bookings')
-      .select('id, slot_id, status, customers(display_name)')
-      .in('slot_id', slotIds)
-      .neq('status', 'cancelled')
-    for (const b of bks ?? []) {
-      slotBookingCounts[b.slot_id] = (slotBookingCounts[b.slot_id] ?? 0) + 1
-      const c = b.customers as { display_name: string | null } | null
-      bookingsBySlot[b.slot_id] = {
-        id: b.id,
-        status: b.status,
-        customerName: c?.display_name ?? null,
-      }
-    }
+  if (slotsError) {
+    console.error('[calendar] 讀取時段失敗', slotsError)
+    throw new Error('讀取時段失敗')
   }
+
+  // 時段的預約一次查完（所有狀態，含已取消的），人數與名單在 summarizeSlotBookings 算：
+  // 已佔名額＝ slot_taken_count、有效人數＝ slot_active_count 的算法（見 slot-roster.ts）。
+  const slotIds = (slots ?? []).map((s) => s.id)
+  let bookingSummaries = new Map<string, SlotBookingSummary>()
+  if (slotIds.length) {
+    const [bookingsRes, leaveRes] = await Promise.all([
+      supabase
+        .from('bookings')
+        .select('id, slot_id, status, cancel_category, cancel_deadline_at, customers(display_name)')
+        .in('slot_id', slotIds)
+        .order('created_at'),
+      // 審核中的請假申請。讀取規則：Owner 看整個租戶、助教只看得到自己時段的
+      supabase
+        .from('leave_requests')
+        .select('booking_id')
+        .eq('tenant_id', session.tenantId)
+        .eq('status', 'pending'),
+    ])
+    if (bookingsRes.error) {
+      console.error('[calendar] 讀取預約失敗', bookingsRes.error)
+      throw new Error('讀取預約失敗')
+    }
+    if (leaveRes.error) {
+      console.error('[calendar] 讀取請假申請失敗', leaveRes.error)
+      throw new Error('讀取請假申請失敗')
+    }
+    const rows: SlotBookingRow[] = (bookingsRes.data ?? []).map((b) => ({
+      id: b.id,
+      slot_id: b.slot_id,
+      status: b.status,
+      cancel_category: b.cancel_category,
+      cancel_deadline_at: b.cancel_deadline_at,
+      customerName: (b.customers as { display_name: string | null } | null)?.display_name ?? null,
+    }))
+    bookingSummaries = summarizeSlotBookings(
+      rows,
+      new Set((leaveRes.data ?? []).map((l) => l.booking_id)),
+    )
+  }
+  const viewerRole: ViewerRole = session.role === 'tenant_owner' ? 'tenant_owner' : 'tenant_staff'
 
   const { data: services } = await supabase
     .from('services')
@@ -167,7 +198,13 @@ export default async function CalendarPage({
 
   const slotDisplays = (slots ?? []).map((s) => {
     const member = allMembers.find((m) => m.id === s.member_id)
-    const booking = bookingsBySlot[s.id]
+    const summary = bookingSummaries.get(s.id) ?? emptySlotBookingSummary()
+    const service = s.services as {
+      name: string
+      max_capacity: number
+      min_attendance: number
+      cancel_deadline_hours: number
+    } | null
     const conflict = unavailableEvents.find(
       (e) => e.memberId === s.member_id && e.startAt < s.end_at && e.endAt > s.start_at,
     )
@@ -176,15 +213,24 @@ export default async function CalendarPage({
       startAt: s.start_at,
       endAt: s.end_at,
       status: s.status as 'available' | 'pending' | 'booked' | 'cancelled',
-      serviceName: (s.services as { name: string; max_capacity: number } | null)?.name ?? null,
+      serviceName: service?.name ?? null,
       memberLabel: member?.label ?? '',
       memberId: s.member_id,
       isOwn: s.member_id === session.memberId,
-      customerName: booking?.customerName ?? null,
-      bookingId: booking?.id ?? null,
+      customerName: summary.lastCustomerName,
+      bookingId: summary.lastBookingId,
       conflictReason: conflict?.reason ?? (conflict ? '不可用事件' : null),
-      bookingCount: slotBookingCounts[s.id] ?? 0,
-      maxCapacity: (s.services as { name: string; max_capacity: number } | null)?.max_capacity ?? 1,
+      // 欄位名稱沿用（三個檢視都讀它），內容是已佔名額（含學員臨時取消），與 slot_taken_count 相同
+      bookingCount: summary.takenCount,
+      maxCapacity: service?.max_capacity ?? 1,
+      // 以下只有時段視窗（slot-popover.tsx）讀
+      viewerRole,
+      roster: summary.roster,
+      activeCount: summary.activeCount,
+      minAttendance: service?.min_attendance,
+      formedAt: s.formed_at,
+      hasBookingHistory: summary.hasBookingHistory,
+      cancelDeadlineHours: service?.cancel_deadline_hours,
     }
   })
 
