@@ -37,6 +37,10 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: dummy
 
+      # 資料庫測試：用本機模擬資料庫（PGlite）跑全部 migration 與檢查，不連任何真實資料庫、不需要任何金鑰
+      - name: Database tests (PGlite)
+        run: npm run test:db
+
       - name: Build
         run: npm run build
         env:

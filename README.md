@@ -161,6 +161,7 @@ npm run format           # Prettier 寫入
 npm run format:check     # Prettier 檢查（CI 用）
 npm run typecheck        # TypeScript 檢查
 npm run test             # Unit tests (Vitest)
+npm run test:db          # 資料庫測試：本機模擬資料庫（PGlite）跑全部 migration 與檢查，不連真實資料庫（見「資料庫測試」）
 npm run test:integration # 對 live Supabase 跑整合測試
 npm run test:e2e:install # 安裝 E2E 用的瀏覽器到 QuickReserve 專屬資料夾（每台機器第一次、或升級 Playwright 後跑一次）
 npm run test:e2e         # 瀏覽器 E2E（Playwright；需先 npm run dev，或用 E2E_BASE_URL 指定網址）
@@ -628,7 +629,7 @@ Storage RLS（policies on `storage.objects`）：
 | 4 | 那張 PR 合進 `master` | **會**：Vercel 部署正式站；部署成功後自動跑一輪 E2E（`.github/workflows/e2e.yml`） |
 
 - **只有 `master` 會部署**。`vercel.json` 的 `git.deploymentEnabled` 把其他分支與 PR 的部署全部關掉，**沒有預覽站（Preview）**。這個設定跟著分支走：從 `master` 或 `dev` 分出來的分支都會帶著。
-- **PR 的檢查只剩 CI**（`.github/workflows/ci.yml`：lint、格式、型別、單元測試、build）。以前 PR 上的「Vercel」建置檢查沒有了，所以 CI 的 build 步驟是唯一的建置檢查。對 `dev` 與對 `master` 的 PR 都會跑 CI。
+- **PR 的檢查只剩 CI**（`.github/workflows/ci.yml`：lint、格式、型別、單元測試、資料庫測試、build）。以前 PR 上的「Vercel」建置檢查沒有了，所以 CI 的 build 步驟是唯一的建置檢查。對 `dev` 與對 `master` 的 PR 都會跑 CI。
 - **要在合併前看畫面**：沒有預覽站，請在本機跑（`npm run dev`）。
 - **Dependabot** 的 PR 目標分支是 `dev`。
 - 緊急修正也走同一條路（功能分支 → `dev` → `master`）；`master` 不直接推。
@@ -640,6 +641,29 @@ Storage RLS（policies on `storage.objects`）：
 - `supabase/migrations/` 裡的 SQL **合進 `dev` 時不執行**，只在上線（`dev` → `master`）時由 terry 執行。
 - 每個 migration 都要**新舊程式相容**：SQL 先執行、程式還是舊版時不能壞；程式先上線、SQL 還沒執行時也不能壞。做不到時，PR 說明要寫清楚上線順序。
 - 一次上線可能累積好幾個 migration，`dev` → `master` 的 PR 說明要列出這次要執行哪些檔、順序如何。
+
+### 資料庫測試（`npm run test:db`）
+
+因為正式資料庫是共用的、SQL 只在上線時執行，新的 migration 平常沒辦法對真實資料庫測。`tests/db/` 用 **PGlite**（在 node 裡跑的 Postgres，資料只在記憶體）代替：每個測試檔開一個全新的資料庫，先跑 `tests/db/helpers/prelude.sql`（Supabase 的替身：角色、`auth`、`cron`、`net`、`vault`、`storage`），再依檔名順序跑 `supabase/migrations/` 全部檔，然後呼叫函式、檢查結果。
+
+- **怎麼跑**：`npm run test:db`（設定檔 `vitest.db.config.ts`，只跑 `tests/db`）。不連任何真實資料庫、不讀 `.env.local` 或任何環境變數檔、不需要金鑰。每張 PR 的 CI 會在單元測試之後自動跑。`npm run test` 不包含這組。
+- **現有的檢查**：
+  - `migrations.test.ts`：全部 migration 依序跑得過；檔頭寫「可重複執行」或「只做一次」的檔跑完立刻再跑一次也過；檔頭標「尚未執行」的那一批，全部跑完後依序再跑一遍也過。
+  - `event-signup.test.ts`：活動報名（`20261202100000`、`20261202100100`）的權限、防線與各函式。
+  - `bfv2-p2-*.test.ts`：預約流程改版 v2 第 2 階段的各函式、只跑資料表時舊函式照常、函式前後比對、排程判斷。
+- **共用工具**：
+  - `helpers/pglite.ts`：`bootDatabase({ stopBefore, skip })` 開資料庫並跑 migration（可停在某個檔之前、可跳過某些檔，給「跑前跑後比對」用）、`runMigrationFile` 單獨跑一個檔。PGlite 做不到的句子（例如 `create extension pg_cron`）集中在 `REWRITES` 換成空動作並註明原因，**不改 migration 檔本身**。
+  - `helpers/harness.ts`：切換身分（`SUPER`、`ANON`、`SERVICE`、`user(uid)`；`asWho` 照 Supabase 的做法換角色並設定登入資訊）、造資料（`createUser`、`createTenant`、`createMember`、`seedBookingBasics`、`createSlot`）、`Recorder`（流程一路往下跑、每條檢查記下結果）與 `registerChecks`（每條變成一個具名測試）。
+- **替新的 migration 加檢查**：
+  1. 新的 migration 放進 `supabase/migrations/` 後，`migrations.test.ts` 自動會跑它（檔頭寫「可重複執行」就會再跑一次）。PGlite 跑不過的句子，先確認是 PGlite 的限制，才加到 `REWRITES`。
+  2. 要測函式行為：新增 `tests/db/<功能>.test.ts`，`await bootDatabase()`（要比對前後就用 `stopBefore`／`skip` 再 `runMigrationFile`），用 `harness.ts` 造資料、切身分。
+  3. 依賴前面資料的一連串檢查：用 `new Recorder()` 搭配 `rec.run(async () => { … rec.ok(…)／rec.err(…)／rec.check(…) … })`，最後 `registerChecks(rec.results)`；獨立的檢查直接寫 `it(...)`。
+  4. 檔名要以 `.test.ts` 結尾才會被 `npm run test:db` 收進來。
+- **它驗不到什麼**（所以**不能取代上線前在真實資料庫的確認**）：
+  - PGlite 的 Postgres 版本與正式庫不同，少數語法或行為可能有差異。
+  - `pg_cron`、`pg_net`、`vault`、`storage` 都是替身：排程不會真的執行、不會真的打網址、密鑰與檔案儲存只是空殼。
+  - 同一時間多人搶同一列（併發、鎖）沒辦法測。
+  - 正式庫裡的既有資料長什麼樣子它看不到；資料轉換類的 migration 只驗得到測試自己造的資料。
 
 ---
 
@@ -732,6 +756,7 @@ Production 環境的 error boundary 為了不洩漏 stack trace 給使用者，�
 |------|------|------|
 | Unit | 20 | errors, safe-action, recurrence, conflicts |
 | Integration（live Supabase） | 13 | RLS 隔離、EXCLUDE 約束、recurring rules、atomic booking、staff isolation |
+| 資料庫（PGlite 本機模擬，`npm run test:db`） | 7 檔 | 全部 migration 可執行與可重跑、活動報名、預約流程 v2 第 2 階段（見「資料庫測試」） |
 
 ---
 
