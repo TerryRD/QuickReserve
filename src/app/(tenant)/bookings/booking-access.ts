@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Session } from '@/lib/auth/get-session'
 import { memberNameOrRole } from '@/lib/auth/display-name'
 import type { Database } from '@/lib/supabase/types'
+import type { TenantBookingViewer } from './booking-display'
 
 /**
  * 這位成員能不能確認／拒絕／取消這筆預約、查看它的歷程。
@@ -15,6 +16,20 @@ export function canActOnBooking(
 ): boolean {
   if (session.role === 'tenant_owner') return true
   return session.role === 'tenant_staff' && !!slotMemberId && slotMemberId === session.memberId
+}
+
+/**
+ * 給 tenantBookingActions 用的觀看者資料：身分＋這筆預約的時段是不是自己的。
+ * 呼叫前已經過 requireTenantMember，身分只會是 Owner 或助教。
+ */
+export function tenantViewer(
+  session: Pick<Session, 'role' | 'memberId'>,
+  slotMemberId: string | null | undefined,
+): TenantBookingViewer {
+  return {
+    role: session.role === 'tenant_owner' ? 'tenant_owner' : 'tenant_staff',
+    isOwnSlot: !!slotMemberId && slotMemberId === session.memberId,
+  }
 }
 
 export type MemberInfo = {

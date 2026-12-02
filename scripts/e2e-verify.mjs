@@ -126,8 +126,10 @@ async function main() {
   log(`  ✓ Service created: ${service.name} ($${service.price})`)
 
   log('\n─── Step 6: Coach creates availability slot ───')
-  const slotStart = new Date(Date.now() + 24 * 3600 * 1000).toISOString()
-  const slotEnd = new Date(Date.now() + 25 * 3600 * 1000).toISOString()
+  // 開課時間放在 48 小時後：服務的取消期限預設 24 小時，第 2 階段（20261203100200）起學員過了期限
+  // 自己取消會被擋下（PAST_CANCEL_DEADLINE），放在 24 小時後的話 Step 11 一定會失敗。
+  const slotStart = new Date(Date.now() + 48 * 3600 * 1000).toISOString()
+  const slotEnd = new Date(Date.now() + 49 * 3600 * 1000).toISOString()
   const { data: slot, error: slotErr } = await admin
     .from('availability_slots')
     .insert({
