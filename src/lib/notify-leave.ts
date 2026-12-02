@@ -99,10 +99,10 @@ export function buildLeaveResolvedNotice(input: LeaveResolvedInput): NoticeCopy 
           : input.refundFailure !== undefined
             ? ''
             : input.refund?.kind === 'makeup'
-          ? makeupSentence(input.refund.expiresAt)
-          : input.refund?.kind === 'unknown'
-            ? ''
-            : `${classDispositionText('refunded')}。`
+              ? makeupSentence(input.refund.expiresAt)
+              : input.refund?.kind === 'unknown'
+                ? ''
+                : `${classDispositionText('refunded')}。`
       return {
         title: '請假申請已同意（退回）',
         body: `${coach} 同意了您的請假申請，${input.startAt} 的 ${service} 已取消。${refundText}${note}`,

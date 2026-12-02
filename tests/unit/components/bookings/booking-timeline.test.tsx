@@ -298,8 +298,7 @@ describe('BookingTimeline：第 2 階段的事件', () => {
         context: 'cancel_booking',
       }),
     ]
-    const TENANT_TEXT =
-      '堂數退回失敗：堂數資料對不上，系統沒有退回堂數，請聯絡平台客服協助處理。'
+    const TENANT_TEXT = '堂數退回失敗：堂數資料對不上，系統沒有退回堂數，請聯絡平台客服協助處理。'
     const CUSTOMER_TEXT = '這堂課的堂數沒有退回，請聯絡教練。'
 
     it('教練端：寫明要人工處理；學員端：請學員聯絡教練', () => {
