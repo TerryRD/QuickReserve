@@ -45,6 +45,9 @@
 --
 -- 回滾：重新執行 20261126100300_bfv2_p1_functions.sql（會把 6 支函式還原成第 1 階段的版本），
 --   再執行本檔最下方「回滾用」註解裡的 drop。
+--
+-- 修改紀錄：2026-12-02 新增內部函式 refund_class_and_disposition；取消、自動取消、關閉時段改用它——
+--   堂數資料對不上、退不回去時，堂數處理記「不退回」（不再標成已退回），並寫歷程 booking.refund_failed、發警告。
 -- ============================================================================
 
 -- ============================================================================
@@ -268,6 +271,60 @@ end;
 $$;
 
 revoke execute on function public.refund_class(uuid, text, uuid) from public, anon, authenticated;
+
+-- 退回 1 堂，並決定這筆預約的堂數處理（2026-12-02 新增；取消、自動取消、關閉時段、同意請假退回、資料轉換共用）。
+--   refund_class 回 'returned'／'makeup' → 堂數處理記「退回」（refunded）。
+--   refund_class 回 'none'（預約掛著購買，但已用堂數已經是 0、扣不下去＝堂數資料對不上）
+--     → 取消照常成立，但堂數處理記「不退回」（forfeited），不可標成已退回；
+--       另寫一筆歷程 booking.refund_failed（給教練與平台看得出來要人工處理），並發出資料庫警告。
+--   p_actor_user_id／p_actor_role：寫失敗歷程用的操作人（系統動作傳 null／'system'）。
+--   p_context：是哪支函式呼叫的（寫進失敗歷程的 detail.context）。
+create or replace function public.refund_class_and_disposition(
+  p_booking_id uuid,
+  p_reason_code text,
+  p_actor_user_id uuid,
+  p_actor_role text,
+  p_context text,
+  out disposition text,
+  out refund_result text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_b record;
+begin
+  refund_result := public.refund_class(p_booking_id, p_reason_code, p_actor_user_id);
+
+  if refund_result in ('returned', 'makeup') then
+    disposition := 'refunded';
+    return;
+  end if;
+
+  disposition := 'forfeited';
+
+  select b.tenant_id, b.customer_id, b.purchase_id
+    into v_b
+    from public.bookings b
+   where b.id = p_booking_id;
+
+  perform public.log_activity(
+    v_b.tenant_id, 'booking', p_booking_id, p_booking_id, v_b.customer_id,
+    'booking.refund_failed', p_actor_user_id, p_actor_role, null,
+    jsonb_build_object(
+      'reason', 'ledger_mismatch',
+      'purchase_id', v_b.purchase_id,
+      'context', p_context
+    )
+  );
+
+  raise warning 'REFUND_FAILED_LEDGER_MISMATCH booking=%', p_booking_id;
+end;
+$$;
+
+revoke execute on function public.refund_class_and_disposition(uuid, text, uuid, text, text)
+  from public, anon, authenticated;
 
 -- 讓這筆預約審核中的請假申請失效（預約被取消、改期、已簽到時呼叫）
 create or replace function public.void_pending_leave(p_booking_id uuid, p_cause text)
@@ -602,6 +659,7 @@ declare
   v_deadline timestamptz;
   v_category text;
   v_refund text;
+  v_disposition text;
 begin
   select b.slot_id into v_slot_id from public.bookings b where b.id = p_booking_id;
   if not found then
@@ -672,8 +730,12 @@ begin
     v_category := case when v_prev_status = 'pending' then 'coach_rejected' else 'coach_cancelled' end;
   end if;
 
-  -- 這裡的取消一律退回（原購買已過期則發補堂）
-  v_refund := public.refund_class(p_booking_id, 'cancel_refund', auth.uid());
+  -- 這裡的取消一律退回（原購買已過期則發補堂）；堂數資料對不上、退不回去時記「不退回」並留失敗歷程
+  select r.disposition, r.refund_result
+    into v_disposition, v_refund
+    from public.refund_class_and_disposition(
+      p_booking_id, 'cancel_refund', auth.uid(), v_actor_role, 'cancel_booking'
+    ) r;
 
   update public.bookings
      set status = 'cancelled',
@@ -682,7 +744,7 @@ begin
          cancel_category = v_category,
          cancel_reason = v_reason,
          cancel_actor_role = v_actor_role,
-         class_disposition = 'refunded'
+         class_disposition = v_disposition
    where id = p_booking_id
   returning * into v_booking;
 
@@ -695,7 +757,7 @@ begin
     'booking.cancelled', auth.uid(), v_actor_role, v_reason,
     jsonb_build_object(
       'category', v_category,
-      'disposition', 'refunded',
+      'disposition', v_disposition,
       'previous_status', v_prev_status,
       'cancel_deadline_at', v_deadline,
       'class_returned', v_refund = 'returned',
@@ -1177,6 +1239,7 @@ declare
   v_b record;
   v_count int := 0;
   v_refund text;
+  v_disposition text;
   v_reason constant text := '人數不足，系統自動取消';
 begin
   select s.id, s.tenant_id, s.service_id, s.member_id, s.start_at, s.status, s.formed_at
@@ -1203,7 +1266,11 @@ begin
      order by b.id
        for update
   loop
-    v_refund := public.refund_class(v_b.id, 'cancel_refund', null);
+    select r.disposition, r.refund_result
+      into v_disposition, v_refund
+      from public.refund_class_and_disposition(
+        v_b.id, 'cancel_refund', null, 'system', 'auto_cancel_group_slot'
+      ) r;
 
     update public.bookings
        set status = 'cancelled',
@@ -1212,7 +1279,7 @@ begin
            cancel_category = 'under_min',
            cancel_reason = v_reason,
            cancel_actor_role = 'system',
-           class_disposition = 'refunded'
+           class_disposition = v_disposition
      where id = v_b.id;
 
     perform public.void_pending_leave(v_b.id, 'booking_cancelled');
@@ -1222,7 +1289,7 @@ begin
       'booking.cancelled', null, 'system', v_reason,
       jsonb_build_object(
         'category', 'under_min',
-        'disposition', 'refunded',
+        'disposition', v_disposition,
         'previous_status', v_b.status,
         'class_returned', v_refund = 'returned',
         'refund_result', v_refund
@@ -1324,6 +1391,7 @@ declare
   v_b record;
   v_count int := 0;
   v_refund text;
+  v_disposition text;
 begin
   select s.id, s.tenant_id, s.member_id, s.start_at, s.status
     into v_slot
@@ -1374,7 +1442,11 @@ begin
      order by b.id
        for update
   loop
-    v_refund := public.refund_class(v_b.id, 'cancel_refund', auth.uid());
+    select r.disposition, r.refund_result
+      into v_disposition, v_refund
+      from public.refund_class_and_disposition(
+        v_b.id, 'cancel_refund', auth.uid(), v_actor_role, 'close_slot'
+      ) r;
 
     update public.bookings
        set status = 'cancelled',
@@ -1383,7 +1455,7 @@ begin
            cancel_category = 'coach_cancelled',
            cancel_reason = v_reason,
            cancel_actor_role = v_actor_role,
-           class_disposition = 'refunded'
+           class_disposition = v_disposition
      where id = v_b.id;
 
     perform public.void_pending_leave(v_b.id, 'booking_cancelled');
@@ -1393,7 +1465,7 @@ begin
       'booking.cancelled', auth.uid(), v_actor_role, v_reason,
       jsonb_build_object(
         'category', 'coach_cancelled',
-        'disposition', 'refunded',
+        'disposition', v_disposition,
         'previous_status', v_b.status,
         'class_returned', v_refund = 'returned',
         'refund_result', v_refund,
@@ -1474,6 +1546,7 @@ select f.tenant_id, 'slot', f.id, null, null,
 -- drop function if exists public.reschedule_booking_core(uuid, uuid, text, text, boolean, text);
 -- drop function if exists public.void_pending_leave(uuid, text);
 -- drop function if exists public.void_pending_substitution(uuid, uuid, text);  -- 只在代課還沒上線時才刪（上線後它是真的內容）
+-- drop function if exists public.refund_class_and_disposition(uuid, text, uuid, text, text);  -- 要在 20261203100300 的函式也還原之後才刪
 -- drop function if exists public.refund_class(uuid, text, uuid);
 -- drop function if exists public.platform_setting_int(text);
 -- drop function if exists public.mark_slot_formed(uuid);
