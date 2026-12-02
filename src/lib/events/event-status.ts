@@ -4,7 +4,13 @@
 // 臨界值：「剛好等於」一律算已經到（期限等於現在＝已過期；截止等於現在＝已截止），與資料庫一致。
 // 這個檔不含伺服器端專用程式，瀏覽器端元件也可以 import。
 import type { EventStatus, SignupStatus } from './event-terms'
-import { PURGE_AFTER_DAYS, PURGE_WARNING_DAYS, WAITLIST_LIMIT } from './event-terms'
+import {
+  EVENT_DISPLAY_STATE_LABEL_TENANT,
+  EVENT_STATUS_LABEL,
+  PURGE_AFTER_DAYS,
+  PURGE_WARNING_DAYS,
+  WAITLIST_LIMIT,
+} from './event-terms'
 
 const DAY_MS = 24 * 3600 * 1000
 
@@ -184,4 +190,18 @@ export function purgeDate(event: PurgeFields): Date {
 export function isPurgeWarningDue(event: PurgeFields, now: Date): boolean {
   if (event.signups_purged_at || event.status === 'draft') return false
   return now.getTime() >= purgeDate(event).getTime() - PURGE_WARNING_DAYS * DAY_MS
+}
+
+/**
+ * 教練端頁面標題旁的活動狀態文字：照資料庫的狀態顯示，但開放報名或停止報名的活動過了結束時間，
+ * 一律顯示「已結束」（活動清單的卡片也是這樣顯示，兩頁要一致）。
+ * 結束時間剛好等於現在＝已結束。草稿、已取消不受結束時間影響。
+ */
+export function tenantEventStatusLabel(
+  event: { status: EventStatus; end_at: TimeInput },
+  now: Date,
+): string {
+  const running = event.status === 'open' || event.status === 'closed'
+  if (running && toMs(event.end_at) <= now.getTime()) return EVENT_DISPLAY_STATE_LABEL_TENANT.ended
+  return EVENT_STATUS_LABEL[event.status]
 }

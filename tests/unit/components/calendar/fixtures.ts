@@ -79,3 +79,48 @@ export const LONG_EVENT = {
   startAt: '2026-12-02T10:00:00+08:00',
   endAt: '2026-12-03T18:00:00+08:00',
 }
+
+// ---------- 活動（E2：活動接進行事曆） ----------
+const eventBase = {
+  status: 'open' as const,
+  statusLabel: '開放報名',
+  hostLabels: ['我'],
+  isOwnHost: true,
+  seatsTaken: 10,
+  capacity: 12,
+  waitlistCount: 2,
+  toVerifyCount: 1,
+}
+
+/** 台灣 12/02 10:00～12:00 的活動（兩小時） */
+export const EVENT_SHORT = {
+  ...eventBase,
+  id: 'event-short',
+  title: '新春桌球體驗營',
+  startAt: '2026-12-02T02:00:00.000Z',
+  endAt: '2026-12-02T04:00:00.000Z',
+}
+
+/** 台灣 12/02 23:00～12/03 01:00：不到 24 小時但跨過午夜 */
+export const EVENT_MIDNIGHT = {
+  ...eventBase,
+  id: 'event-midnight',
+  title: '跨年夜練球',
+  hostLabels: ['陳教練'],
+  isOwnHost: false,
+  startAt: '2026-12-02T15:00:00.000Z',
+  endAt: '2026-12-02T17:00:00.000Z',
+}
+
+/** 台灣 12/02 10:00～12/03 18:00 的兩日活動（≥ 24 小時） */
+export const EVENT_LONG = {
+  ...eventBase,
+  id: 'event-camp',
+  title: '冬季兩日集訓',
+  hostLabels: ['陳教練'],
+  isOwnHost: false,
+  status: 'closed' as const,
+  statusLabel: '停止報名',
+  startAt: '2026-12-02T10:00:00+08:00',
+  endAt: '2026-12-03T18:00:00+08:00',
+}

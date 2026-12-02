@@ -13,7 +13,6 @@ import { EVENTS_ENABLED } from '@/lib/events/flags'
 import { safeErrorForLog } from '@/lib/events/event-rpc-errors'
 import { EVENT_READ_FAILED_MESSAGE } from '@/lib/events/queries'
 import {
-  EVENT_STATUS_LABEL,
   NOT_PROMOTED_LABEL,
   PAYMENT_METHOD_LABEL,
   REFUND_STATE_LABEL_TENANT,
@@ -21,7 +20,7 @@ import {
   type EventStatus,
   type PaymentMethod,
 } from '@/lib/events/event-terms'
-import { isPurgeWarningDue, purgeDate } from '@/lib/events/event-status'
+import { isPurgeWarningDue, purgeDate, tenantEventStatusLabel } from '@/lib/events/event-status'
 import { formatAnswer } from '@/lib/events/questions'
 import {
   formatTaipeiDate,
@@ -162,7 +161,7 @@ export default async function EventRosterPage({
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="font-cjk text-2xl font-bold tracking-tight">{event.title}</h1>
         <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium">
-          {EVENT_STATUS_LABEL[eventStatus]}
+          {tenantEventStatusLabel({ status: eventStatus, end_at: event.end_at }, now)}
         </span>
       </div>
       <p className="font-cjk text-sm text-muted-foreground">
