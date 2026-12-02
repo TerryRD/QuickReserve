@@ -19,6 +19,8 @@ import { VideoEmbed } from '@/components/public-page/video-embed'
 import { RescheduleBanner } from '@/components/booking/reschedule-banner'
 import { QRMark } from '@/components/brand/qr-mark'
 import SlotPicker from './slot-picker'
+import { EVENTS_ENABLED } from '@/lib/events/flags'
+import PublicEventsSection from './events/_components/public-events-section'
 
 type RescheduleBookingRow = {
   id: string
@@ -290,6 +292,13 @@ export default async function TenantPublicPage({
               ))}
             </div>
           </section>
+        )}
+
+        {/* EVENTS：活動功能沒開時不顯示、也不查活動 */}
+        {EVENTS_ENABLED && (
+          <Suspense fallback={null}>
+            <PublicEventsSection tenantId={tenant.id} tenantSlug={tenant.slug} />
+          </Suspense>
         )}
 
         {/* SERVICES */}
