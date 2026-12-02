@@ -1,9 +1,10 @@
 // 活動報名公開端（活動頁、結果頁、查詢）共用的畫面文字與網址格式。
 // 這個檔瀏覽器端元件也可以 import（不含伺服器端專用程式）。
+import { EVENT_READ_FAILED_MESSAGE } from '@/lib/events/event-terms'
 import { formatTaipeiDateTime, formatTaipeiTime, taipeiDateKey } from '@/lib/taipei-time'
 
 /** 讀取失敗（規格 §7）：不可顯示成「額滿」「找不到」 */
-export const READ_FAILED_MESSAGE = '目前無法取得資料，請稍後再試'
+export const READ_FAILED_MESSAGE = EVENT_READ_FAILED_MESSAGE
 /** 對照不到原因的失敗 */
 export const GENERIC_FAILED_MESSAGE = '操作失敗，請稍後再試'
 /** 送出報名失敗、原因不明（規格 §7） */

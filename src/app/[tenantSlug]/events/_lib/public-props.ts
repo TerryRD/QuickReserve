@@ -24,6 +24,8 @@ export type SignupFormProps = {
   maxPerSignup: number
   fee: number
   paymentMethod: PaymentMethod
+  /** 轉帳的活動名額保留幾小時 */
+  transferHoldHours: number
   submitMode: 'signup' | 'waitlist'
   questions: FormQuestion[]
 }
@@ -74,6 +76,7 @@ export function toSignupFormProps(input: {
     maxPerSignup: event.max_per_signup,
     fee: event.fee,
     paymentMethod: event.payment_method,
+    transferHoldHours: event.transfer_hold_hours,
     submitMode: input.submitMode,
     questions: input.questions.map(toFormQuestion),
   }

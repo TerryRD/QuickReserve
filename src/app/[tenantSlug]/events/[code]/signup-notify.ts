@@ -3,6 +3,7 @@
 // 不影響已成立的報名與導向結果頁。紀錄只寫活動 id 與錯誤代碼，不寫報名連結、姓名、電話。
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { safeErrorForLog } from '@/lib/events/event-rpc-errors'
 import { getPublicEventStats } from '@/lib/events/queries'
 import { notifyEventFull, notifyEventNewSignup } from '@/lib/notify-event'
 import type { Database } from '@/lib/supabase/types'
@@ -14,11 +15,7 @@ type Client = SupabaseClient<Database>
 const TAG = '[event-signup-notify]'
 
 function logFailure(step: string, eventId: string, error: unknown) {
-  const e = error as { code?: unknown; message?: unknown } | null
-  console.error(`${TAG} ${step}失敗，未發通知`, eventId, {
-    code: typeof e?.code === 'string' ? e.code : undefined,
-    message: typeof e?.message === 'string' ? e.message : undefined,
-  })
+  console.error(`${TAG} ${step}失敗，未發通知`, eventId, safeErrorForLog(error))
 }
 
 /**

@@ -8,7 +8,7 @@ import { notFound } from 'next/navigation'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { getTenantBySlug } from '@/lib/auth/get-tenant-context'
 import { EVENTS_ENABLED } from '@/lib/events/flags'
-import { eventErrorCode } from '@/lib/events/event-rpc-errors'
+import { eventErrorCode, safeErrorForLog } from '@/lib/events/event-rpc-errors'
 import { signupStatusLabelPublic } from '@/lib/events/event-terms'
 import { getPublicEventByCode } from '@/lib/events/queries'
 import { formatTaipeiDateTime } from '@/lib/taipei-time'
@@ -129,7 +129,7 @@ export default async function SignupResultPage({ params }: { params: Promise<Par
     })
     if (error) {
       if (eventErrorCode(error) === 'SIGNUP_NOT_FOUND') return notFoundView()
-      console.error('[event-signup-result] 讀取失敗', { code: error.code })
+      console.error('[event-signup-result] 讀取失敗', safeErrorForLog(error))
       result = null
     } else {
       result = parseSignupResult(data)

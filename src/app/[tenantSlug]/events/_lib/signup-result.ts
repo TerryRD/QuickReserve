@@ -35,6 +35,8 @@ export type SignupResult = {
     cancelled_by: 'self' | 'tenant' | 'event' | null
     cancel_reason: string | null
     refund_state: RefundState | null
+    /** 教練登記「已退款／不退款」的時間 */
+    refund_marked_at: string | null
     created_at: string
     waitlist_position: number | null
   }
@@ -55,9 +57,9 @@ export type SignupResult = {
     no_refund_days: number
     refund_note: string
   }
-  /** 只有「轉帳、不是候補、不是已取消」而且教練有設定時才有值（資料庫決定） */
+  /** 只有「轉帳的活動、狀態是待付款或逾期釋出」而且教練有設定時才有值（資料庫決定）；其他狀態一律是 null */
   bank: SignupResultBank | null
-  /** 該給收款帳號但教練沒有設定 */
+  /** 待付款或逾期釋出、該給收款帳號但教練沒有設定；其他狀態一律是 false */
   bank_missing: boolean
 }
 
@@ -134,6 +136,7 @@ export function parseSignupResult(raw: unknown): SignupResult | null {
           typeof refund === 'string' && (REFUND_STATES as readonly string[]).includes(refund)
             ? (refund as RefundState)
             : null,
+        refund_marked_at: strOrNull(s, 'refund_marked_at'),
         created_at: str(s, 'created_at'),
         waitlist_position: typeof position === 'number' ? position : null,
       },

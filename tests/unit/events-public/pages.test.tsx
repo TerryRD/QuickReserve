@@ -67,6 +67,7 @@ const eventRow = {
   waitlist_enabled: true,
   fee: 500,
   payment_method: 'transfer',
+  transfer_hold_hours: 24,
   no_refund_days: 3,
   refund_note: '2. 在那之前取消，全額退費。',
   signup_close_at: null,
@@ -132,6 +133,7 @@ function signupJson(over: Record<string, unknown> = {}, bank: unknown = null) {
       cancelled_by: null,
       cancel_reason: null,
       refund_state: null,
+      refund_marked_at: null,
       created_at: '2026-12-01T00:00:00Z',
       waitlist_position: null,
       ...over,
@@ -187,6 +189,7 @@ describe('活動頁', () => {
     expect(out).toContain('新春桌球體驗營')
     expect(out).toContain('剩 5 個（共 12 個）')
     expect(out).toContain('送出報名')
+    expect(out).toContain('名額替你保留 24 小時')
     expect(out).toContain('LINE：@demo-wang')
     expect(out).not.toContain(ACCOUNT)
     expect(out).not.toContain('account_number')

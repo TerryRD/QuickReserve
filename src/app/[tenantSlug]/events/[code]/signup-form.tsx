@@ -329,7 +329,7 @@ export default function SignupForm(props: SignupFormProps) {
         <div className="font-cjk rounded-xl border border-border bg-muted px-4 py-3 text-sm">
           應付金額：{formatNtd(fee)} × {count} 人 = <b>{formatNtd(fee * count)}</b>。
           {paymentMethod === 'transfer'
-            ? '送出後會看到收款帳號與名額保留期限。'
+            ? `送出後會看到收款帳號，名額替你保留 ${props.transferHoldHours} 小時。`
             : `${PAYMENT_METHOD_LABEL.onsite}：當天到場再付給教練。`}
         </div>
       )}

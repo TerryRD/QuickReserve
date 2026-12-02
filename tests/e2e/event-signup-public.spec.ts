@@ -114,6 +114,12 @@ async function createEvent(
   )
 }
 
+// 準備資料的順序要過 events_guard（supabase/migrations/20261202100000_event_signup.sql）：
+// - 後端身分（auth.uid() 是空的）直接寫入 status='open' 的活動不會被擋（防線只擋登入者）；
+// - 但 host_member_ids 一律檢查：不可為空、都要是這個教練團隊「在職」成員的 id
+//   → 先建 Owner 的 tenant_members（status 'active'），再用它的 id 建活動；
+// - 轉帳的活動先建好 tenant_payment_settings（結果頁才拿得到收款帳號），再建活動；
+// - max_per_signup 不可超過 capacity、fee 與 payment_method 要一致（表的 check）。
 async function setup(): Promise<Ctx> {
   await cleanup()
   const ts = Date.now()

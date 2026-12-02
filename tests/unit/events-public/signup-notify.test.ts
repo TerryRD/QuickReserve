@@ -40,6 +40,7 @@ function getResult(status: string) {
       cancelled_by: null,
       cancel_reason: null,
       refund_state: null,
+      refund_marked_at: null,
       created_at: '2026-12-01T00:00:00Z',
       waitlist_position: status === 'waitlisted' ? 1 : null,
     },

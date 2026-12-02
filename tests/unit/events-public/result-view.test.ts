@@ -33,6 +33,7 @@ function make(
       cancelled_by: null,
       cancel_reason: null,
       refund_state: null,
+      refund_marked_at: null,
       created_at: '2026-12-09T00:00:00Z',
       waitlist_position: null,
       ...signup,
@@ -190,6 +191,44 @@ describe('resultView', () => {
     const self = resultView(make({ status: 'cancelled', cancelled_by: 'self' }), NOW)
     expect(self.cancelledLine).toBe('已取消')
     expect(self.coachCancelReason).toBeNull()
+  })
+
+  it('已退款、不退款帶登記日期（台灣時間）；沒有登記時間就不帶括號；待處理退款不帶日期', () => {
+    // 2026-12-17T17:30Z＝台灣 12/18 01:30
+    const at = '2026-12-17T17:30:00Z'
+    expect(
+      resultView(make({ status: 'cancelled', refund_state: 'refunded', refund_marked_at: at }), NOW)
+        .cancelledLine,
+    ).toBe('已取消，教練已退款（12/18）')
+    expect(
+      resultView(
+        make({ status: 'cancelled', refund_state: 'not_refunded', refund_marked_at: at }),
+        NOW,
+      ).cancelledLine,
+    ).toBe('已取消，依說明不退費（12/18）')
+    expect(
+      resultView(
+        make({ status: 'cancelled', refund_state: 'refunded', refund_marked_at: null }),
+        NOW,
+      ).cancelledLine,
+    ).toBe('已取消，教練已退款')
+    expect(
+      resultView(make({ status: 'cancelled', refund_state: 'pending', refund_marked_at: at }), NOW)
+        .cancelledLine,
+    ).toBe('已取消，退費請等教練處理')
+  })
+
+  it('收款帳號只在待付款、逾期釋出顯示；其他狀態資料庫回 null、bank_missing 是 false', () => {
+    for (const status of ['transfer_reported', 'paid', 'waitlisted', 'cancelled'] as const) {
+      const v = resultView(make({ status }, {}, { bank: null, bank_missing: false }), NOW)
+      expect(v.showBank, status).toBe(false)
+      expect(v.showBankMissing, status).toBe(false)
+    }
+    expect(resultView(make({ status: 'expired' }), NOW).showBank).toBe(true)
+    expect(
+      resultView(make({ status: 'expired' }, {}, { bank: null, bank_missing: true }), NOW)
+        .showBankMissing,
+    ).toBe(true)
   })
 
   it('活動已取消：沒有帳號、末 5 碼、取消鈕', () => {

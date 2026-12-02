@@ -1,7 +1,10 @@
 // 報名結果頁（示意圖 E6）：各版本「要不要顯示收款帳號、末 5 碼欄位、取消鈕…」的純函式。
 // 狀態一律經 effectiveSignupStatus（待付款而期限已到 → 逾期釋出）。
 // 收款帳號只照資料庫回傳的 bank 顯示：bank 是 null 就不顯示任何帳號資訊。
+// 資料庫只在「轉帳的活動、待付款或逾期釋出」回傳 bank（已填末 5 碼、已收款、候補、已取消都是 null），
+// 畫面也只在這兩種狀態顯示；bank_missing（教練尚未提供收款帳號）同樣只會在這兩種狀態出現。
 import { effectiveSignupStatus } from '@/lib/events/event-status'
+import { taipeiParts } from '@/lib/taipei-time'
 import {
   REFUND_STATE_LABEL_PUBLIC,
   SIGNUP_STATUS_LABEL_PUBLIC,
@@ -28,7 +31,7 @@ export type ResultView = {
   eventCancelled: boolean
   /** 有人報名後改過時間（規格 §5.10） */
   timeChanged: boolean
-  /** 顯示收款帳號（只有 bank 有值才可能是 true） */
+  /** 顯示收款帳號（只有待付款或逾期釋出、而且 bank 有值才是 true） */
   showBank: boolean
   /** 該給收款帳號但教練沒設定 →「教練尚未提供收款帳號，請直接聯絡教練」 */
   showBankMissing: boolean
@@ -46,6 +49,12 @@ export type ResultView = {
   showOnsiteAmount: boolean
   /** 轉帳待付款：保留期限 */
   showHoldDeadline: boolean
+}
+
+/** 台灣時間的月/日，例：12/18 */
+function monthDay(input: string): string {
+  const p = taipeiParts(input)
+  return `${String(p.month).padStart(2, '0')}/${String(p.day).padStart(2, '0')}`
 }
 
 function headlineOf(r: SignupResult, status: SignupStatus, started: boolean): ResultHeadline {
@@ -82,9 +91,14 @@ export function resultView(r: SignupResult, now: Date): ResultView {
 
   let cancelledLine: string | null = null
   if (status === 'cancelled') {
-    cancelledLine = r.signup.refund_state
-      ? REFUND_STATE_LABEL_PUBLIC[r.signup.refund_state]
+    const refund = r.signup.refund_state
+    cancelledLine = refund
+      ? REFUND_STATE_LABEL_PUBLIC[refund]
       : SIGNUP_STATUS_LABEL_PUBLIC.cancelled
+    // 已退款、不退款：照示意圖帶登記的日期，例「已取消，教練已退款（12/18）」
+    if ((refund === 'refunded' || refund === 'not_refunded') && r.signup.refund_marked_at) {
+      cancelledLine += `（${monthDay(r.signup.refund_marked_at)}）`
+    }
   }
 
   return {
