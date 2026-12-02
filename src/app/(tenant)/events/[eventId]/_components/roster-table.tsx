@@ -5,10 +5,10 @@
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { REFUND_STATE_LABEL_TENANT } from '@/lib/events/event-terms'
+import { formatTwMobile } from '@/lib/events/phone'
 import { formatTaipeiMonthDayTime } from '@/lib/taipei-time'
 import {
   formatNtd,
-  formatPhone,
   sortSignups,
   type RosterSignup,
   type SortDir,
@@ -116,7 +116,9 @@ export function RosterTable({ rows, columns }: { rows: TableRow[]; columns: stri
                 <tr key={r.id} className="border-t border-border align-top">
                   <td className="whitespace-nowrap px-3 py-2 font-mono">{r.code}</td>
                   <td className="whitespace-nowrap px-3 py-2">{r.name}</td>
-                  <td className="whitespace-nowrap px-3 py-2 font-mono">{formatPhone(r.phone)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 font-mono">
+                    {formatTwMobile(r.phone)}
+                  </td>
                   <td className="whitespace-nowrap px-3 py-2">{r.headcount}</td>
                   <td className="whitespace-nowrap px-3 py-2">
                     {r.statusText}

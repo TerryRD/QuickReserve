@@ -20,7 +20,6 @@ import {
 import { signupOccupiesSeat } from '@/lib/events/event-status'
 import { CONFLICTING_BOOKING_STATUSES } from '@/lib/events/slot-blocking'
 import type { EventStatus, SignupStatus } from '@/lib/events/event-terms'
-import type { SignupStatRow } from './event-list-logic'
 import {
   answerCountsByQuestion,
   defaultEventFormValues,
@@ -41,41 +40,7 @@ function readFailed(where: string, error: unknown): AppError {
   return new AppError('EVENT_READ_FAILED', EVENT_READ_FAILED_MESSAGE)
 }
 
-// ---------- 清單的統計 ----------
-
-const STAT_PAGE = 1000
-
-/**
- * 這幾場活動全部報名的統計欄位（不含姓名、電話、回答）。
- * 分頁讀到底：資料庫一次最多回 1000 筆，不分頁會少算。
- */
-export async function loadSignupStatRows(
-  supabase: Client,
-  eventIds: readonly string[],
-): Promise<SignupStatRow[]> {
-  if (eventIds.length === 0) return []
-  const rows: SignupStatRow[] = []
-  for (let from = 0; ; from += STAT_PAGE) {
-    const { data, error } = await supabase
-      .from('event_signups')
-      .select('id, event_id, status, headcount, hold_expires_at, refund_state')
-      .in('event_id', [...eventIds])
-      .order('id', { ascending: true })
-      .range(from, from + STAT_PAGE - 1)
-    if (error || !data) throw readFailed('loadSignupStatRows', error)
-    for (const r of data) {
-      rows.push({
-        event_id: r.event_id,
-        status: r.status as SignupStatRow['status'],
-        headcount: r.headcount,
-        hold_expires_at: r.hold_expires_at,
-        refund_state: r.refund_state as SignupStatRow['refund_state'],
-      })
-    }
-    if (data.length < STAT_PAGE) break
-  }
-  return rows
-}
+// 清單的統計（整個教練團隊各場活動的報名統計欄位）已搬到 src/lib/events/queries.ts 的 listSignupStatRows
 
 // ---------- 帶活動的教練 ----------
 

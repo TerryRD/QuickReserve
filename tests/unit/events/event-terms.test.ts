@@ -195,6 +195,26 @@ describe('畫面用語', () => {
     })
   })
 
+  it('未遞補（規格 §5.5）', () => {
+    expect(T.NOT_PROMOTED_LABEL).toBe('未遞補')
+  })
+
+  it('活動顯示狀態 → 教練端文字，涵蓋 eventDisplayState 的每一種', () => {
+    expect(T.EVENT_DISPLAY_STATE_LABEL_TENANT).toEqual({
+      not_found: '草稿',
+      cancelled: '已取消',
+      ended: '已結束',
+      closed: '停止報名',
+      signup_closed: '報名已截止',
+      full_waitlist: '額滿',
+      full: '額滿',
+      open: '開放報名',
+    })
+    for (const text of Object.values(T.EVENT_DISPLAY_STATE_LABEL_TENANT)) {
+      for (const word of FORBIDDEN_TERMS) expect(text).not.toContain(word)
+    }
+  })
+
   it('報名者看的文字不出現助教、Owner、成員，也不含禁用詞', () => {
     const publicTexts = [
       ...Object.values(T.SIGNUP_STATUS_LABEL_PUBLIC),
