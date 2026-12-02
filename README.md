@@ -66,8 +66,12 @@
   /settings/account            個人帳號設定（姓名 / 密碼 / Email）— Owner & Staff
   /packages                    課堂管理 ?tab=all|1on1|group|draft（按服務分組）（S4）
   /packages/pending            購買申請（審核中）佇列 + 4 KpiCard（S4）
+  /events                      活動清單 ?tab=active|draft|ended|cancelled（上線開關 NEXT_PUBLIC_EVENTS_ENABLED 沒開時找不到頁面）
+  /events/new                  新增活動（基本資料、名額與候補、費用與付款、報名表單題目）
   /events/[eventId]            活動名單與對帳（卡片 / 表格 ?view=cards|table、篩選 ?filter=all|active|waitlist|cancelled、核對收款、候補轉正、取消與登記退款、停止報名、取消活動）
   /events/[eventId]/export     名單匯出 CSV（route handler；帶同一個 ?filter；要登入且是教練團隊成員，不快取）
+  /events/[eventId]/edit       編輯活動（有人報名後鎖住費用、付款方式、不退費天數；儲存前提醒撞到的預約）
+  /settings/payment            收款帳號（Owner 可改、助教唯讀；同一個上線開關）
 
 (customer) — 學員後台
   /my-bookings                 我的預約 + 4 KpiCard + DateStrip 群組 + 改期 link
@@ -144,6 +148,7 @@ npm run dev      # http://localhost:3000
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret key（server-only） | **是** |
 | `SUPABASE_PROJECT_REF` | Supabase project ref | 否 |
 | `NEXT_PUBLIC_APP_URL` | 應用 base URL | 否 |
+| `NEXT_PUBLIC_EVENTS_ENABLED` | 活動報名的上線開關。等於 `true` 才顯示側欄「活動」入口、開放 `/events` 與 `/settings/payment`；沒設時這些頁面一律找不到。建置時決定，改了要重新部署。資料庫執行完活動報名的 SQL 之後才打開 | 否 |
 | `CRON_SECRET` | Vercel Cron 認證 token；沒設或是空字串時，所有排程路由一律回 401 | **是** |
 | `LOG_LEVEL` | `info` / `debug` / `error` | 否 |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Web Push 公鑰 | 否 |
