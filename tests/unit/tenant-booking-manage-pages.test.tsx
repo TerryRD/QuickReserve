@@ -69,6 +69,7 @@ vi.mock('@/app/(tenant)/bookings/actions', () => ({
   cancelBookingByTenantAction: {},
   lateCancelBookingAction: {},
   rescheduleBookingByTenantAction: {},
+  resolveLeaveRequestAction: {},
 }))
 
 import TenantBookingsPage from '@/app/(tenant)/bookings/page'
@@ -311,7 +312,24 @@ describe('教練端明細頁按鈕組（M8 ④）', () => {
   it('Owner、取消期限後、有請假：標題旁請假標記；取消、代改期、學員臨時取消；沒有處理請假按鈕', async () => {
     queue('bookings', ok(detailBooking()), ok(null))
     queue('tenant_members', ok(MEMBERS))
-    queue('leave_requests', ok([{ id: 'lr-1' }]))
+    // 明細頁改成讀出整筆請假申請（任務 25），假資料跟著補齊欄位
+    queue(
+      'leave_requests',
+      ok([
+        {
+          id: 'lr-1',
+          status: 'pending',
+          reason: '公司臨時要加班',
+          requested_slot_id: null,
+          handled_at: null,
+          handled_by: null,
+          handle_note: null,
+          handled_by_system: false,
+          created_at: '2099-12-01T13:14:00.000Z',
+          requested_slot: null,
+        },
+      ]),
+    )
     const out = await detailPage()
     expect(out).toContain('請假申請')
     expect(out).toContain('>取消<')

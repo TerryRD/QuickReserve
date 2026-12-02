@@ -10,6 +10,7 @@ import type { ActorRole } from '@/lib/booking-terms'
 import { Card, CardContent } from '@/components/ui/card'
 import { BookingTimeline } from '@/components/bookings/booking-timeline'
 import { CancelRecord } from '@/components/bookings/cancel-record'
+import { LeaveRequestPanel, type LeaveRequestView } from '@/components/bookings/leave-request-panel'
 import { TenantBookingActionButtons } from '../booking-actions'
 import {
   canActOnBooking,
@@ -27,6 +28,15 @@ import {
   statusLabel,
   tenantBookingActions,
 } from '../booking-display'
+import {
+  needsTakenCount,
+  requestedSlotState,
+  rescheduleChoice,
+  toLeaveRequestView,
+  type LeaveRequestRow,
+  type RequestedSlotState,
+} from './leave-request-view'
+import LeaveResolveActions from './leave-resolve-actions'
 
 const TIMELINE_FAILED_MESSAGE = '目前無法取得預約歷程，請稍後再試'
 const ACTOR_ROLES: readonly string[] = ['customer', 'owner', 'staff', 'system']
@@ -110,7 +120,7 @@ export default async function TenantBookingDetailPage({
   // 是否為這個時段的教練（或 Owner）：在伺服器端依時段的負責成員判斷
   const canAct = canActOnBooking(session, slot?.member_id)
 
-  const [members, rescheduledFrom, rescheduledTo, timeline, pendingLeave] = await Promise.all([
+  const [members, rescheduledFrom, rescheduledTo, timeline, leaveResult] = await Promise.all([
     loadTenantMembers(supabase, session.tenantId),
     booking.rescheduled_from_booking_id
       ? supabase
@@ -134,42 +144,88 @@ export default async function TenantBookingDetailPage({
           (e: unknown) => ({ error: e instanceof AppError ? e.message : TIMELINE_FAILED_MESSAGE }),
         )
       : null,
-    // 這筆預約有沒有審核中的請假申請（讀取規則：Owner 看整個租戶、助教只看自己時段的）
+    // 這筆預約所有的請假申請，新到舊，連同想改去的時段（讀取規則：Owner 看整個租戶、助教只看自己時段的；
+    // 助教看別人時段的預約時讀到空陣列，區塊不顯示）
     supabase
       .from('leave_requests')
-      .select('id')
+      .select(
+        'id, status, reason, requested_slot_id, handled_at, handled_by, handle_note, handled_by_system, created_at, requested_slot:availability_slots(id, start_at, end_at, member_id, status, services(max_capacity))',
+      )
       .eq('booking_id', booking.id)
-      .eq('status', 'pending')
-      .limit(1),
+      .order('created_at', { ascending: false }),
   ])
   if (rescheduledFrom?.error || rescheduledTo.error) {
     console.error('[bookings] 讀取改期關聯失敗', rescheduledFrom?.error ?? rescheduledTo.error)
     throw new Error('讀取改期關聯失敗')
   }
   // 讀取失敗就整頁顯示錯誤，不當成沒有請假申請
-  if (pendingLeave.error) {
-    console.error('[bookings] 讀取請假申請失敗', pendingLeave.error)
+  if (leaveResult.error) {
+    console.error('[bookings] 讀取請假申請失敗', leaveResult.error)
     throw new Error('讀取請假申請失敗')
   }
-  const hasPendingLeave = (pendingLeave.data ?? []).length > 0
+  const leaveRows = (leaveResult.data ?? []) as unknown as LeaveRequestRow[]
+  // 有附時段卻讀不到那個時段（時段被刪除時資料庫會清空 requested_slot_id，所以這不是「沒有指定」）
+  if (leaveRows.some((r) => r.requested_slot_id && !r.requested_slot)) {
+    console.error('[bookings] 讀取請假申請想改去的時段失敗', { bookingId: booking.id })
+    throw new Error('讀取請假申請失敗')
+  }
+  const pendingRow = leaveRows.find((r) => r.status === 'pending')
+  const hasPendingLeave = !!pendingRow
 
+  const now = new Date()
   // 最下方的按鈕組（示意圖 M8 ④）：開課後整列不顯示；「處理請假」不出按鈕（處理區塊就在這一頁）
-  const actions =
+  const allowedActions =
     slot && service
-      ? detailPageActions(
-          tenantBookingActions(
-            tenantViewer(session, slot.member_id),
-            {
-              status: booking.status,
-              startAt: slot.start_at,
-              cancelDeadlineAt: booking.cancel_deadline_at,
-              deadlineHours: service.cancel_deadline_hours,
-              hasPendingLeave,
-            },
-            new Date(),
-          ),
+      ? tenantBookingActions(
+          tenantViewer(session, slot.member_id),
+          {
+            status: booking.status,
+            startAt: slot.start_at,
+            cancelDeadlineAt: booking.cancel_deadline_at,
+            deadlineHours: service.cancel_deadline_hours,
+            hasPendingLeave,
+          },
+          now,
         )
       : []
+  const actions = detailPageActions(allowedActions)
+  // 處理區塊（M8 ①②）：有審核中的申請、而且看的人現在可以處理（Owner 或自己的時段、開課前）
+  const canResolveLeave = !!pendingRow && allowedActions.includes('handle_leave')
+
+  // 審核中申請想改去的時段現在能不能改過去。已佔名額直接問資料庫 slot_taken_count
+  // （與資料庫的判斷是同一支函式，不在程式裡另寫一份算法；那支函式改了這裡自然跟著變）。
+  const pendingSlot = pendingRow?.requested_slot ?? null
+  let pendingSlotState: RequestedSlotState | null = null
+  if (pendingSlot) {
+    let taken: { takenCount: number; maxCapacity: number } | null = null
+    if (needsTakenCount(pendingSlot, now)) {
+      const { data: takenCount, error: takenError } = await supabase.rpc('slot_taken_count', {
+        p_slot_id: pendingSlot.id,
+      })
+      const maxCapacity = pendingSlot.services?.max_capacity
+      if (takenError || typeof takenCount !== 'number' || typeof maxCapacity !== 'number') {
+        console.error('[bookings] 讀取想改去的時段名額失敗', takenError)
+        throw new Error('讀取請假申請失敗')
+      }
+      taken = { takenCount, maxCapacity }
+    }
+    pendingSlotState = requestedSlotState(pendingSlot, now, taken)
+  }
+
+  const leaveViewContext = {
+    memberNameByUserId: new Map(
+      members.flatMap((m) => (m.userId ? [[m.userId, m.name] as const] : [])),
+    ),
+    memberNameById: new Map(members.map((m) => [m.id, m.name])),
+    pendingSlotState,
+    // 歷程讀不到時（歷程區塊會顯示讀取失敗）不傳失效原因，元件用共用的說法
+    timeline: timeline && 'entries' in timeline ? timeline.entries : null,
+    rescheduledToBookingId: rescheduledTo.data?.id ?? null,
+  }
+  const leaveViews: LeaveRequestView[] = leaveRows.flatMap((row) => {
+    const view = toLeaveRequestView(row, leaveViewContext)
+    return view ? [view] : []
+  })
 
   const slotCoach = slot ? members.find((m) => m.id === slot.member_id) : undefined
   const fromStart = (rescheduledFrom?.data?.availability_slots as SlotTime)?.start_at
@@ -214,7 +270,18 @@ export default async function TenantBookingDetailPage({
         </p>
       </header>
 
-      {/* TODO(包 4a 任務 25)：LeaveRequestPanel＋leave-resolve-actions，等顯示區塊合進整合分支後補 */}
+      <LeaveRequestPanel
+        viewer="tenant"
+        requests={leaveViews}
+        actions={
+          canResolveLeave && pendingRow ? (
+            <LeaveResolveActions
+              requestId={pendingRow.id}
+              reschedule={rescheduleChoice(pendingSlot, pendingSlotState)}
+            />
+          ) : undefined
+        }
+      />
 
       <Section title="預約資料">
         <dl className="flex flex-col gap-1.5 text-sm">
