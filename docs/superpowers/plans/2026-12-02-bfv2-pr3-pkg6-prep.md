@@ -8,6 +8,26 @@
   - 本文件
 - 依據：計畫 `2026-11-26-booking-flow-v2-p2-cancel-reschedule-formation.md`（任務 34、35、H1～H17）、拆包 `2026-12-02-bfv2-pr3-split.md`（包 6）、`supabase/migrations/20261203100000`～`100400`。
 
+## 2026-12-02 司令的決定（以這一節為準；第 7 節是當時的選項）
+
+技術題由司令決定，都照建議：
+
+| 題 | 決定 |
+|---|---|
+| D-1 | `tests/e2e/bfv2-fixture.ts` 加進包 6 可碰清單，在包 6 一起改 |
+| D-2 | fixture 直接把那幾筆預約改成待確認，保留「確認／拒絕」的 e2e |
+| D-3 | 找不到時段時標「略過」；`flows.spec.ts` 三處同樣處理；真正的點時段放 P2 案例 7、8 |
+| D-4 | 每個角色登入一次、重複使用登入狀態 |
+| D-5 | `coach.spec.ts`、`customer.spec.ts`、`flows.spec.ts`、`group-slot-visibility.spec.ts` 加進包 6 可碰清單；各包合併後比對修正，**改之前先通知 QR-A、QR-D** |
+| D-6 | 教學影片等第 2 階段上線後一次重錄；`seed-test-data.mjs` 上線後改成已確認（放進包 6），但保留一筆待確認供示範「確認」 |
+| D-7 | `docs/role-testing-scenarios.md`、`docs/e2e-manual-checklist.md` 加進包 6 一起改；`docs/usage-guide.pdf` 由司令問 terry |
+| D-8 | `tests/tutorials/routes.ts` 補齊 8 條路由 |
+| D-9 | `tests/unit/notification-events.test.ts` 加進包 6 可碰清單 |
+
+- 測試資料清單（第 3 節）：包 6 要實際跑之前，司令再上看板請 terry 同意；在那之前不建。
+- 包 6 的實作等包 3a、3b、4b 合進整合分支之後才開工。
+- 上線檢查表的 L1（上線時間）、L3（活動報名是否同一次打開）已上看板等 terry；L2 terry 已選提前、尚未執行；L4 上線當天看預覽的數量再決定。
+
 ## 1. 結論
 
 1. 9 個 e2e 案例的骨架已寫好，**現在一個都不能真的寫完**：每一案都至少要等 3a／3b／4a／4b 其中一包的畫面（第 2 節）。骨架用 `test.fixme`，就算拿掉也一定失敗，不會默默通過；而且不碰資料庫。
