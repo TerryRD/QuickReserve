@@ -228,7 +228,7 @@ describe('教練端明細頁的請假申請區塊（M8）', () => {
     expect(h.rpcCalls).toHaveLength(0)
   })
 
-  it('助教看別人時段、資料庫讓他讀到申請時：仍然沒有處理區', async () => {
+  it('助教看別人時段（讀取規則讓他讀得到申請）：只有「請假申請」標記，不顯示申請內容，也沒有處理區', async () => {
     h.session = STAFF
     prepare({
       booking: {
@@ -238,11 +238,13 @@ describe('教練端明細頁的請假申請區塊（M8）', () => {
     })
     h.rpcResults.push(ok(0))
     const out = await detailPage()
+    expect(out).toContain('請假申請')
     expect(out).not.toContain('送出處理')
     expect(h.panelProps?.actions).toBeUndefined()
+    expect(h.panelProps?.requests).toEqual([])
   })
 
-  it('助教看別人時段（資料庫讀取規則讀到空陣列）：區塊不顯示', async () => {
+  it('助教看別人時段、這筆預約沒有請假申請：區塊不顯示', async () => {
     h.session = STAFF
     prepare({
       booking: {

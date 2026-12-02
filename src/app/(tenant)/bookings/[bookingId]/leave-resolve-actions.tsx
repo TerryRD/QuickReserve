@@ -35,24 +35,21 @@ export default function LeaveResolveActions({
   const router = useRouter()
   const [decision, setDecision] = useState<Decision | null>(null)
   const [note, setNote] = useState('')
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const groupLabelId = useId()
   const noteId = useId()
   const name = useId()
 
   const { execute, isPending } = useAction(resolveLeaveRequestAction, {
     onSuccess: () => {
-      setErrorMessage(null)
       if (decision) toast.success(SUCCESS_MESSAGE[decision])
       router.refresh()
     },
-    onError: ({ error }) => {
-      const message =
+    // 失敗訊息只用跳出的提示（與代改期表單等鄰近表單一致）；表單內容不清空
+    onError: ({ error }) =>
+      toast.error(
         error.serverError?.message ??
-        (error.validationErrors ? '請確認處理方式與處理說明後再送出' : '送出失敗，請稍後再試')
-      setErrorMessage(message)
-      toast.error(message)
-    },
+          (error.validationErrors ? '請確認處理方式與處理說明後再送出' : '送出失敗，請稍後再試'),
+      ),
   })
 
   const trimmed = note.trim()
@@ -89,7 +86,6 @@ export default function LeaveResolveActions({
       onSubmit={(e) => {
         e.preventDefault()
         if (!canSubmit || !decision) return
-        setErrorMessage(null)
         execute({ requestId, decision, ...(trimmed ? { note: trimmed } : {}) })
       }}
     >
@@ -154,12 +150,6 @@ export default function LeaveResolveActions({
       <div className="text-right text-xs text-muted-foreground">
         {note.length} / {NOTE_MAX}
       </div>
-
-      {errorMessage && (
-        <p role="alert" className="text-xs text-rose-600">
-          {errorMessage}
-        </p>
-      )}
 
       <div className="flex justify-end">
         <Button type="submit" disabled={!canSubmit}>

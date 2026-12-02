@@ -124,14 +124,15 @@ describe('教練處理請假申請 LeaveResolveActions（示意圖 M8）', () =>
     })
   })
 
-  it('送出失敗（時段剛被訂滿）：留在原畫面顯示訊息，已選與已填的內容都還在，不重新整理', () => {
+  it('送出失敗（時段剛被訂滿）：留在原畫面跳出訊息（只有一處），已選與已填的內容都還在，不重新整理', () => {
     render(<LeaveResolveActions requestId={REQUEST_ID} reschedule={ALLOWED} />)
     fireEvent.click(radio('同意改期'))
     fireEvent.change(noteBox(), { target: { value: '週六見' } })
     fireEvent.click(submit())
     act(() => h.callbacks.onError?.({ error: { serverError: { message: '這個時段名額已滿' } } }))
-    expect(screen.getByRole('alert')).toHaveTextContent('這個時段名額已滿')
+    expect(h.toastError).toHaveBeenCalledTimes(1)
     expect(h.toastError).toHaveBeenCalledWith('這個時段名額已滿')
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(radio('同意改期')).toBeChecked()
     expect(noteBox()).toHaveValue('週六見')
     expect(submit()).toBeEnabled()
@@ -141,7 +142,7 @@ describe('教練處理請假申請 LeaveResolveActions（示意圖 M8）', () =>
   it('輸入檢查沒過：顯示通用的白話訊息', () => {
     render(<LeaveResolveActions requestId={REQUEST_ID} reschedule={ALLOWED} />)
     act(() => h.callbacks.onError?.({ error: { validationErrors: { note: ['x'] } } }))
-    expect(screen.getByRole('alert')).toHaveTextContent('請確認處理方式與處理說明後再送出')
+    expect(h.toastError).toHaveBeenCalledWith('請確認處理方式與處理說明後再送出')
   })
 
   it('送出成功：顯示成功訊息並重新整理頁面', () => {

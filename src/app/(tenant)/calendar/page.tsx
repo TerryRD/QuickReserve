@@ -117,7 +117,7 @@ export default async function CalendarPage({
         .select('id, slot_id, status, cancel_category, cancel_deadline_at, customers(display_name)')
         .in('slot_id', slotIds)
         .order('created_at'),
-      // 審核中的請假申請。讀取規則：Owner 看整個租戶、助教只看得到自己時段的
+      // 審核中的請假申請。讀取規則：同一個教練團隊的在職成員都讀得到（處理只有 Owner 與該時段的助教）
       supabase
         .from('leave_requests')
         .select('booking_id')
