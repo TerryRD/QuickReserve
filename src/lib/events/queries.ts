@@ -9,10 +9,12 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { AppError } from '@/lib/errors'
 import type { Database } from '@/lib/supabase/types'
 import type { EventStatus, PaymentMethod, QuestionKind } from './event-terms'
+import { EVENT_READ_FAILED_MESSAGE } from './event-terms'
 
 type Client = SupabaseClient<Database>
 
-export const EVENT_READ_FAILED_MESSAGE = '目前無法取得資料，請稍後再試'
+// 這一句定義在 event-terms.ts（瀏覽器端元件也要用）；這裡照舊匯出，原本從這個檔引用的不用改
+export { EVENT_READ_FAILED_MESSAGE }
 
 function readFailed(where: string, error: unknown): AppError {
   // 只記錄查哪一支與資料庫的錯誤，不記錄查詢參數（避免把電話、報名連結寫進紀錄）
