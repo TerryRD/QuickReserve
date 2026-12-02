@@ -5,7 +5,12 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { SectionHead } from '@/components/ui/section-head'
 import { EmptyState } from '@/components/ui/empty-state'
 import { cn } from '@/lib/utils'
-import { formatTaipeiDate, formatTaipeiMonthDayTime, taipeiDateKey } from '@/lib/taipei-time'
+import {
+  formatTaipeiDate,
+  formatTaipeiMonthDayTime,
+  formatTaipeiShortMonthDayTime,
+  taipeiDateKey,
+} from '@/lib/taipei-time'
 import CustomerRow, {
   type CustomerDrawerData,
   type CustomerRowData,
@@ -56,13 +61,18 @@ export default async function CustomersPage({
     .order('created_at', { ascending: false })
 
   // 3) Active package purchases (single tenant-wide fetch)
-  const { data: purchases } = await supabase
+  //    補堂：origin = 'makeup'（20261203100200 的 refund_class 寫入），source_booking_id 指向被退回的那筆預約
+  const { data: purchases, error: purchasesError } = await supabase
     .from('customer_purchases')
     .select(
-      'id, customer_id, classes_total, classes_used, expires_at, service_packages(name), services(name)',
+      'id, customer_id, classes_total, classes_used, expires_at, origin, service_packages(name), services(name), source_booking:bookings!customer_purchases_source_booking_id_fkey(availability_slots(start_at))',
     )
     .eq('tenant_id', session.tenantId)
     .eq('approval_status', 'confirmed')
+  if (purchasesError) {
+    console.error('[customers] 讀取堂數失敗', purchasesError)
+    throw new Error('讀取堂數失敗')
+  }
 
   // Group bookings per customer
   type BookingRecord = {
@@ -87,8 +97,10 @@ export default async function CustomersPage({
     classes_total: number
     classes_used: number
     expires_at: string | null
+    origin: string
     service_packages: { name: string } | null
     services: { name: string } | null
+    source_booking: { availability_slots: { start_at: string } | null } | null
   }
   const purchasesByCustomer = new Map<string, PurchaseRecord[]>()
   for (const p of (purchases ?? []) as unknown as PurchaseRecord[]) {
@@ -170,6 +182,21 @@ export default async function CustomersPage({
           const used = p.classes_used ?? 0
           const remaining = Math.max(0, total - used)
           const expiresLabel = p.expires_at ? taipeiDateKey(p.expires_at) : '無期限'
+          if (p.origin === 'makeup') {
+            // 補堂（示意圖 M6）：「補堂 1 堂」＋服務、到期日，來源是哪一堂的退回
+            const sourceStart = p.source_booking?.availability_slots?.start_at ?? null
+            return {
+              id: p.id,
+              name: `補堂 ${total} 堂`,
+              remaining,
+              total,
+              expiresLabel,
+              serviceName: p.services?.name ?? null,
+              sourceLabel: sourceStart
+                ? `來源：${formatTaipeiShortMonthDayTime(sourceStart)} 的退回`
+                : null,
+            }
+          }
           const pkgName =
             p.service_packages?.name ??
             (p.services?.name ? `${p.services.name} · ${total} 堂` : `${total} 堂課`)

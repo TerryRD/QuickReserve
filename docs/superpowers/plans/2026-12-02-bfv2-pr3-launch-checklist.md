@@ -96,6 +96,13 @@ select jobname, command from cron.job where jobname in ('checkin-reminder', 'aut
 
 ## 第二段：上線當晚
 
+### 當晚注意（先讀過一次；QR-B 2026-12-02 整理資料庫測試時發現的）
+
+1. **不要為了「試試看」手動呼叫這三支函式**：`auto_cancel_unformed_slots`、`expire_leave_requests`、`leave_requests_due_reminder`。它們不分教練團隊，用後端金鑰呼叫一次就會處理**全站的真實資料**，而且不會發通知（通知是排程路由發的）。讓排程自己跑就好。
+2. **想代學員或教練做動作，要用真實帳號登入**。後端金鑰呼叫不了確認、取消、學員臨時取消、代改期、關閉時段、請假送出／撤回／處理這 8 支（它們需要知道是誰做的）；只有預約與簽到可以。
+3. **兩個平台設定一定要在**：`reminder_lead_hours`、`makeup_grace_days`（司令 12/2 查過都有；下面「開始前確認」會再查一次）。少了的話，請假提醒那一段排程每一輪都失敗、退回時改發補堂會被擋。
+4. **整合測試不是一次全跑**：請假與自動取消兩個檔要單獨跑、全套要一個檔一個檔跑、有一個案例預設不跑。順序在 `D:\terry\VSProject\dispatch\audits\2026-12-02-QR-PR3-包5-資料庫測試-結果與疑點.md` 第四節（這是本機的檔，不在 repo 裡）。這件事由司令安排的分頁做，你只要知道它需要一段時間。
+
 ### 開始前確認（全部打勾才開始）
 
 - [ ] ① ② 已經執行、驗證都符合
@@ -104,6 +111,13 @@ select jobname, command from cron.job where jobname in ('checkin-reminder', 'aut
 - [ ] 四個分頁都沒有在跑整合測試或 e2e（跟司令確認）
 - [ ] 現在是離峰時間，而且接下來 30 分鐘你可以不被打斷
 - [ ] 手邊開著：Supabase 的 SQL 編輯器、GitHub 的上線 PR、Vercel 的部署頁
+- [ ] 兩個平台設定都在（預期 2 列）：
+
+```sql
+select key, value from public.platform_settings
+ where key in ('reminder_lead_hours', 'makeup_grace_days');
+```
+
 
 ### ③ 之前：兩個預覽查詢（只看，不改資料）
 
@@ -182,6 +196,22 @@ select proname from pg_proc
 - [ ] 5 列都在
 
 > 這個驗證查詢也是這份文件寫的（第 4 份的檔頭只有還原語法）。
+
+### ④ 之後、部署之前：確認排程還叫得動
+
+- [ ] 請司令用唯讀的方式再查一次：**後端身分可以執行** `checkin_reminder_due`、`group_auto_cancel_due` 這兩支排程判斷函式。
+  - 為什麼要查：SQL 只收回「沒登入的人」與「登入者」的執行權限，沒有明確寫給後端身分，是靠資料庫的預設。執行前司令查過是可以的。
+  - 不能執行的話，兩個排程會整個不動（簽到提醒、人數不足自動取消、請假逾時都不會跑）→ **停**，先補授權再部署。
+  - 你自己也可以看一個旁證（要等 5 分鐘以上才有新的紀錄）：
+
+```sql
+select j.jobname, d.status, d.start_time, d.return_message
+  from cron.job_run_details d
+  join cron.job j on j.jobid = d.jobid
+ where j.jobname in ('checkin-reminder', 'auto-cancel-group-class')
+ order by d.start_time desc limit 6;
+-- 預期：最近幾筆都是 succeeded
+```
 
 ### 部署
 

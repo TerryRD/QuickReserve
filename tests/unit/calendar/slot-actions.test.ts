@@ -1,0 +1,230 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+/**
+ * 行事曆的伺服器動作（計畫 Task 23）：
+ *   closeSlotAction：呼叫 close_slot、成功後只呼叫一次 notifySlotClosed（帶全部被取消的預約）、
+ *     不逐筆呼叫 notifyBookingChange、資料庫錯誤轉成白話、重新整理行事曆／預約管理／各明細頁／公開頁快取。
+ *   deleteSlotAction：外鍵擋下（曾有預約紀錄）→ 那句白話；其他錯誤 → 通用訊息；都不含資料庫原文。
+ */
+const requireTenantMember = vi.fn()
+const createSupabaseServerClient = vi.fn()
+const revalidatePath = vi.fn()
+const revalidateTag = vi.fn()
+const notifySlotClosed = vi.fn()
+const notifyBookingChange = vi.fn()
+
+vi.mock('@/lib/auth/get-session', () => ({
+  requireTenantMember: () => requireTenantMember(),
+}))
+vi.mock('@/lib/supabase/server', () => ({
+  createSupabaseServerClient: () => createSupabaseServerClient(),
+  createSupabaseAdminClient: vi.fn(),
+}))
+vi.mock('next/cache', () => ({
+  revalidatePath: (...args: unknown[]) => revalidatePath(...args),
+  revalidateTag: (...args: unknown[]) => revalidateTag(...args),
+}))
+vi.mock('@/lib/notify-booking', () => ({
+  notifySlotClosed: (...args: unknown[]) => notifySlotClosed(...args),
+  notifyBookingChange: (...args: unknown[]) => notifyBookingChange(...args),
+}))
+vi.mock('@/lib/availability-server', () => ({ validateInEffectiveRange: vi.fn() }))
+
+const SLOT_ID = '11111111-1111-4111-8111-111111111111'
+const TENANT_ID = '33333333-3333-4333-8333-333333333333'
+const B1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
+const B2 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2'
+const B3 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3'
+
+type DbError = { message: string; code?: string }
+
+function rpcClient(result: { data: unknown; error: DbError | null }) {
+  return { rpc: vi.fn(async () => result) }
+}
+
+function deleteClient(error: DbError | null) {
+  const eq = vi.fn(async () => ({ error }))
+  const del = vi.fn(() => ({ eq }))
+  const from = vi.fn(() => ({ delete: del }))
+  return { from, del, eq }
+}
+
+async function load() {
+  return import('@/app/(tenant)/calendar/actions')
+}
+
+beforeEach(() => {
+  requireTenantMember.mockReset()
+  requireTenantMember.mockResolvedValue({
+    userId: 'u1',
+    tenantId: TENANT_ID,
+    memberId: 'm1',
+    role: 'tenant_staff',
+  })
+  createSupabaseServerClient.mockReset()
+  revalidatePath.mockReset()
+  revalidateTag.mockReset()
+  notifySlotClosed.mockReset()
+  notifyBookingChange.mockReset()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
+describe('closeSlotAction', () => {
+  it('有預約：呼叫 close_slot（帶原因），只呼叫一次 notifySlotClosed 並帶全部被取消的預約', async () => {
+    const client = rpcClient({
+      data: [
+        { cancelled_booking_id: B1, cancelled_customer_id: 'c1' },
+        { cancelled_booking_id: B2, cancelled_customer_id: 'c2' },
+        { cancelled_booking_id: B3, cancelled_customer_id: 'c3' },
+      ],
+      error: null,
+    })
+    createSupabaseServerClient.mockResolvedValue(client)
+    const { closeSlotAction } = await load()
+
+    const res = await closeSlotAction({ slotId: SLOT_ID, reason: '  場地臨時整修  ' })
+
+    expect(res?.data).toEqual({ ok: true, cancelledCount: 3 })
+    expect(client.rpc).toHaveBeenCalledTimes(1)
+    expect(client.rpc).toHaveBeenCalledWith('close_slot', {
+      p_slot_id: SLOT_ID,
+      p_reason: '場地臨時整修',
+    })
+    expect(notifySlotClosed).toHaveBeenCalledTimes(1)
+    expect(notifySlotClosed).toHaveBeenCalledWith(SLOT_ID, [B1, B2, B3])
+    expect(notifyBookingChange).not.toHaveBeenCalled()
+  })
+
+  it('成功後重新整理行事曆、預約管理、每筆被取消預約的明細頁與公開頁的時段快取', async () => {
+    createSupabaseServerClient.mockResolvedValue(
+      rpcClient({
+        data: [
+          { cancelled_booking_id: B1, cancelled_customer_id: 'c1' },
+          { cancelled_booking_id: B2, cancelled_customer_id: 'c2' },
+        ],
+        error: null,
+      }),
+    )
+    const { closeSlotAction } = await load()
+    await closeSlotAction({ slotId: SLOT_ID, reason: '教練生病' })
+
+    const paths = revalidatePath.mock.calls.map((c) => c[0])
+    expect(paths).toEqual(
+      expect.arrayContaining(['/calendar', '/bookings', `/bookings/${B1}`, `/bookings/${B2}`]),
+    )
+    expect(revalidateTag).toHaveBeenCalledWith(`public-slots-${TENANT_ID}`)
+  })
+
+  it('沒有預約：不帶原因也送得出去（p_reason 不傳），notifySlotClosed 收到空陣列', async () => {
+    const client = rpcClient({ data: [], error: null })
+    createSupabaseServerClient.mockResolvedValue(client)
+    const { closeSlotAction } = await load()
+
+    const res = await closeSlotAction({ slotId: SLOT_ID })
+
+    expect(res?.data).toEqual({ ok: true, cancelledCount: 0 })
+    expect(client.rpc).toHaveBeenCalledWith('close_slot', {
+      p_slot_id: SLOT_ID,
+      p_reason: undefined,
+    })
+    expect(notifySlotClosed).toHaveBeenCalledTimes(1)
+    expect(notifySlotClosed).toHaveBeenCalledWith(SLOT_ID, [])
+  })
+
+  it('只有空白的原因視為沒填，交給資料庫判斷要不要原因', async () => {
+    const client = rpcClient({ data: [], error: null })
+    createSupabaseServerClient.mockResolvedValue(client)
+    const { closeSlotAction } = await load()
+    await closeSlotAction({ slotId: SLOT_ID, reason: ' \n ' })
+    expect(client.rpc).toHaveBeenCalledWith('close_slot', {
+      p_slot_id: SLOT_ID,
+      p_reason: undefined,
+    })
+  })
+
+  it.each([
+    ['有預約卻沒填原因', 'REASON_REQUIRED', '請填寫原因'],
+    ['已開課', 'SLOT_STARTED', '課程已經開始，無法取消或改期'],
+    ['已經關閉', 'SLOT_ALREADY_CLOSED', '這個時段已經關閉'],
+    ['已有學員簽到', 'SLOT_HAS_ATTENDANCE', '這堂課已有學員簽到，無法關閉時段'],
+    ['助教關別人的時段', 'FORBIDDEN', '你沒有權限操作這筆預約'],
+  ])('資料庫擋下（%s）→ 白話訊息，不通知、不重新整理', async (_label, code, message) => {
+    createSupabaseServerClient.mockResolvedValue(
+      rpcClient({ data: null, error: { message: code, code: 'P0001' } }),
+    )
+    const { closeSlotAction } = await load()
+
+    const res = await closeSlotAction({ slotId: SLOT_ID, reason: '原因' })
+
+    expect(res?.data).toBeUndefined()
+    expect(res?.serverError).toEqual({ code, message, details: null })
+    expect(notifySlotClosed).not.toHaveBeenCalled()
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it('不認得的資料庫錯誤 → 通用訊息，不含資料庫原文', async () => {
+    createSupabaseServerClient.mockResolvedValue(
+      rpcClient({
+        data: null,
+        error: { message: 'relation "public.leave_requests" does not exist', code: '42P01' },
+      }),
+    )
+    const { closeSlotAction } = await load()
+    const res = await closeSlotAction({ slotId: SLOT_ID, reason: '原因' })
+    expect(res?.serverError?.message).toBe('操作失敗，請稍後再試')
+    expect(JSON.stringify(res)).not.toContain('leave_requests')
+  })
+
+  it('原因超過 500 字 → 擋下，不建立連線', async () => {
+    const { closeSlotAction } = await load()
+    const res = await closeSlotAction({ slotId: SLOT_ID, reason: '原'.repeat(501) })
+    expect(res?.validationErrors).toBeDefined()
+    expect(createSupabaseServerClient).not.toHaveBeenCalled()
+  })
+
+  it('slotId 不是 uuid → 擋下', async () => {
+    const { closeSlotAction } = await load()
+    const res = await closeSlotAction({ slotId: 'x' })
+    expect(res?.validationErrors).toBeDefined()
+    expect(requireTenantMember).not.toHaveBeenCalled()
+  })
+})
+
+describe('deleteSlotAction', () => {
+  it('成功 → 回成功並重新整理', async () => {
+    const client = deleteClient(null)
+    createSupabaseServerClient.mockResolvedValue(client)
+    const { deleteSlotAction } = await load()
+    const res = await deleteSlotAction({ id: SLOT_ID })
+    expect(res?.data).toEqual({ ok: true })
+    expect(client.from).toHaveBeenCalledWith('availability_slots')
+    expect(client.eq).toHaveBeenCalledWith('id', SLOT_ID)
+    expect(revalidatePath).toHaveBeenCalledWith('/calendar')
+  })
+
+  it('外鍵擋下（時段曾有預約紀錄）→ 那句白話訊息，不含資料庫原文', async () => {
+    createSupabaseServerClient.mockResolvedValue(
+      deleteClient({
+        code: '23503',
+        message:
+          'update or delete on table "availability_slots" violates foreign key constraint "bookings_slot_id_fkey" on table "bookings"',
+      }),
+    )
+    const { deleteSlotAction } = await load()
+    const res = await deleteSlotAction({ id: SLOT_ID })
+    expect(res?.serverError?.message).toBe('這個時段有過預約紀錄，無法刪除；可以改用關閉時段')
+    expect(JSON.stringify(res)).not.toContain('bookings_slot_id_fkey')
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it('其他錯誤 → 通用白話訊息，不含資料庫原文，並在伺服器留紀錄', async () => {
+    const dbError = { code: '57014', message: 'canceling statement due to statement timeout' }
+    createSupabaseServerClient.mockResolvedValue(deleteClient(dbError))
+    const { deleteSlotAction } = await load()
+    const res = await deleteSlotAction({ id: SLOT_ID })
+    expect(res?.serverError?.message).toBe('刪除失敗，請稍後再試')
+    expect(JSON.stringify(res)).not.toContain('statement timeout')
+    expect(console.error).toHaveBeenCalledWith(expect.any(String), dbError)
+  })
+})

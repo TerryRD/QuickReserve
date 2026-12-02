@@ -23,11 +23,7 @@ import {
 } from './helpers/harness'
 import { bootDatabase, runMigrationFile } from './helpers/pglite'
 
-const rec = new Recorder({
-  'book_with_purchase | 學員B 預約已滿P1':
-    '一對一時段額滿後狀態已是 booked，函式先回 SLOT_UNAVAILABLE、走不到名額檢查；' +
-    'SLOT_FULL 的路徑由 bfv2-p2-rebook.test.ts 補測。原 QR-A 輸出這條就是 FAIL',
-})
+const rec = new Recorder()
 const obs = new Recorder()
 
 const { db } = await bootDatabase({ skip: P2_ALL })
@@ -90,7 +86,15 @@ await rec.run(async () => {
     await check('book_with_purchase', '學員A 預約一對一P1', U('A'), BWP, [s.P1, id.A], 'ok'),
   )
   await check('book_with_purchase', '學員A 重複預約P1', U('A'), BWP, [s.P1, id.A], 'ALREADY_BOOKED')
-  await check('book_with_purchase', '學員B 預約已滿P1', U('B'), BWP, [s.P1, id.B], 'SLOT_FULL')
+  // 一對一額滿後時段狀態已是 booked，函式先回 SLOT_UNAVAILABLE（既有行為，tests/integration/atomic-booking.test.ts 也這樣認定）；SLOT_FULL 的路徑由 bfv2-p2-rebook.test.ts 補測
+  await check(
+    'book_with_purchase',
+    '學員B 預約已滿P1',
+    U('B'),
+    BWP,
+    [s.P1, id.B],
+    'SLOT_UNAVAILABLE',
+  )
   await check('book_with_purchase', '學員A 替B預約', U('A'), BWP, [s.P1, id.B], 'FORBIDDEN')
   await check('book_with_purchase', 'anon 呼叫', ANON, BWP, [s.P1, id.A], 'permission denied')
 
