@@ -3,7 +3,7 @@ import { requireTenantMember } from '@/lib/auth/get-session'
 import { getTenantContext } from '@/lib/auth/get-tenant-context'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { EVENTS_ENABLED } from '@/lib/events/flags'
-import { listTenantEvents } from '@/lib/events/queries'
+import { getTenantPaymentSettings, listTenantEvents } from '@/lib/events/queries'
 import type { EventStatus, PaymentMethod } from '@/lib/events/event-terms'
 import EventListView, { type EventListViewProps } from './_components/event-list-view'
 import {
@@ -23,13 +23,16 @@ export default async function EventsPage({
   if (!EVENTS_ENABLED) notFound()
   const session = await requireTenantMember()
   const tab = parseEventListTab((await searchParams).tab)
+  const isOwner = session.role === 'tenant_owner'
 
   let props: EventListViewProps
   try {
     const supabase = await createSupabaseServerClient()
-    const [tenant, rows] = await Promise.all([
+    // 收款帳號讀取失敗時整頁顯示錯誤，不可當成有或沒有
+    const [tenant, rows, paymentSettings] = await Promise.all([
       getTenantContext(session.tenantId),
       listTenantEvents(supabase, session.tenantId),
+      getTenantPaymentSettings(supabase, session.tenantId),
     ])
     const now = new Date()
     const events = rows.map((r) => ({
@@ -44,11 +47,19 @@ export default async function EventsPage({
       tab,
       loadError: false,
       hasAnyEvent: events.length > 0,
-      cards: buildEventCards({ events, stats, tab, tenantSlug: tenant.slug, now }),
+      isOwner,
+      cards: buildEventCards({
+        events,
+        stats,
+        tab,
+        tenantSlug: tenant.slug,
+        now,
+        hasPaymentAccount: paymentSettings !== null,
+      }),
     }
   } catch (error) {
     console.error('[events] 活動清單讀取失敗', safeErrorForLog(error))
-    props = { tab, loadError: true, hasAnyEvent: false, cards: [] }
+    props = { tab, loadError: true, hasAnyEvent: false, isOwner, cards: [] }
   }
 
   return <EventListView {...props} />

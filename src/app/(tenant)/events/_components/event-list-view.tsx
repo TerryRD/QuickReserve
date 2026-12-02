@@ -5,6 +5,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { cn } from '@/lib/utils'
 import CopyButton from './copy-button'
+import PaymentMissingNotice from './payment-missing-notice'
 import {
   EVENT_LIST_TABS,
   type EventCardData,
@@ -19,6 +20,8 @@ export type EventListViewProps = {
   loadError: boolean
   /** 這個教練團隊有沒有任何一場活動（決定空的時候顯示哪一種說法） */
   hasAnyEvent: boolean
+  /** 登入者是不是 Owner（收款帳號警告的說法不同） */
+  isOwner: boolean
 }
 
 const TONE: Record<StatusTone, string> = {
@@ -45,7 +48,13 @@ function NewEventLink({ className }: { className?: string }) {
   )
 }
 
-export default function EventListView({ tab, cards, loadError, hasAnyEvent }: EventListViewProps) {
+export default function EventListView({
+  tab,
+  cards,
+  loadError,
+  hasAnyEvent,
+  isOwner,
+}: EventListViewProps) {
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -128,6 +137,9 @@ export default function EventListView({ tab, cards, loadError, hasAnyEvent }: Ev
                     </span>
                     <span>{c.feeText}</span>
                   </div>
+                  {c.paymentMissing && (
+                    <PaymentMissingNotice kind="live_missing" isOwner={isOwner} className="mt-2" />
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                   {c.publicPath && (

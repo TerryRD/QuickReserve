@@ -108,7 +108,7 @@ export default function PaymentSettingsView({
       {loadError ? (
         <div
           role="alert"
-          className="rounded-2xl border bg-card p-10 text-center text-sm text-muted-foreground"
+          className="max-w-xl rounded-2xl border bg-card p-10 text-center text-sm text-muted-foreground"
         >
           目前無法取得資料，請稍後再試
         </div>

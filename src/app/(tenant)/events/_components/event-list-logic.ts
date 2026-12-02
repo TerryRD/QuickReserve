@@ -156,6 +156,27 @@ export function feeSummary(fee: number, method: PaymentMethod): string {
   return `NT$ ${fee.toLocaleString('en-US')}・${PAYMENT_METHOD_LABEL[method]}`
 }
 
+export type PaymentAccountWarning = 'none' | 'cannot_open' | 'live_missing'
+
+/**
+ * 轉帳的活動而教練團隊沒有收款帳號時，要顯示哪一種警告：
+ * - 草稿、新活動 → cannot_open（還不能開放轉帳的活動）
+ * - 開放報名、停止報名 → live_missing（報名的人現在看不到收款帳號，規格 §7）
+ * - 已取消、不是轉帳、免費、有收款帳號 → none
+ */
+export function paymentAccountWarning(input: {
+  status: EventStatus | null
+  fee: number
+  paymentMethod: PaymentMethod | 'transfer' | 'onsite'
+  hasPaymentAccount: boolean
+}): PaymentAccountWarning {
+  const { status, fee, paymentMethod, hasPaymentAccount } = input
+  if (hasPaymentAccount || !(fee > 0) || paymentMethod !== 'transfer') return 'none'
+  if (status === null || status === 'draft') return 'cannot_open'
+  if (status === 'open' || status === 'closed') return 'live_missing'
+  return 'none'
+}
+
 /** 活動清單一張卡要顯示的資料（畫面元件只吃這個） */
 export type EventCardData = {
   id: string
@@ -174,6 +195,8 @@ export type EventCardData = {
   /** 名單頁；草稿沒有 */
   rosterHref: string | null
   editHref: string
+  /** 已開放（或停止報名）的轉帳活動，而教練團隊沒有收款帳號：報名的人現在看不到收款帳號（規格 §7） */
+  paymentMissing: boolean
 }
 
 export function buildEventCards(input: {
@@ -181,9 +204,11 @@ export function buildEventCards(input: {
   stats: ReadonlyMap<string, EventStats>
   tab: EventListTab
   tenantSlug: string
+  /** 教練團隊有沒有收款帳號（讀取失敗時頁面整頁顯示錯誤，不會傳到這裡） */
+  hasPaymentAccount: boolean
   now: Date
 }): EventCardData[] {
-  const { events, stats, tab, tenantSlug, now } = input
+  const { events, stats, tab, tenantSlug, now, hasPaymentAccount } = input
   const inTab = events.filter((e) => eventTab(e, now) === tab)
   // 進行中、草稿：近的在前；已結束、已取消：新的在前
   const ascending = tab === 'active' || tab === 'draft'
@@ -212,6 +237,13 @@ export function buildEventCards(input: {
       publicPath: isDraft ? null : `/${tenantSlug}/events/${e.code}`,
       rosterHref: isDraft ? null : `/events/${e.id}`,
       editHref: `/events/${e.id}/edit`,
+      paymentMissing:
+        paymentAccountWarning({
+          status: e.status,
+          fee: Number(e.fee),
+          paymentMethod: e.payment_method,
+          hasPaymentAccount,
+        }) === 'live_missing',
     }
   })
 }

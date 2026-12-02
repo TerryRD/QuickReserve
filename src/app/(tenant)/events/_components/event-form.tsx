@@ -32,7 +32,8 @@ import {
 } from '../actions'
 import BookingConflictsNotice, { type ConflictCheckState } from './booking-conflicts-notice'
 import CopyButton from './copy-button'
-import { formatEventRangeShort } from './event-list-logic'
+import { formatEventRangeShort, paymentAccountWarning } from './event-list-logic'
+import PaymentMissingNotice from './payment-missing-notice'
 import {
   eventEditRules,
   eventPayloadIssues,
@@ -207,6 +208,7 @@ export default function EventForm(props: EventFormProps) {
   } = props
   const router = useRouter()
   const rules = eventEditRules({ status, hasSignups, purged })
+  const editable = !rules.readOnly
   const [v, setV] = useState<EventFormValues>(props.initialValues)
   const [questions, setQuestions] = useState<EditableQuestion[]>(props.initialQuestions)
   const [issues, setIssues] = useState<FieldIssues>({})
@@ -230,6 +232,12 @@ export default function EventForm(props: EventFormProps) {
   const fee = /^\d+$/.test(v.fee.trim()) ? Number(v.fee) : Number.NaN
   const isPaid = Number.isFinite(fee) && fee > 0
   const isTransfer = isPaid && v.paymentMethod === 'transfer'
+  const paymentWarning = paymentAccountWarning({
+    status,
+    fee: Number.isFinite(fee) ? fee : 0,
+    paymentMethod: v.paymentMethod,
+    hasPaymentAccount: paymentSummary !== null,
+  })
   const startIso = taipeiLocalToIso(v.startDate, v.startTime)
   const endIso = taipeiLocalToIso(v.endDate, v.endTime)
   const current: TimeAndHosts = {
@@ -459,9 +467,11 @@ export default function EventForm(props: EventFormProps) {
           <div>
             <div className={lab}>
               帶活動的教練＊{' '}
-              <small className="font-normal text-muted-foreground">
-                （可以複選，至少一位；勾選的人的時段在活動期間不開放預約）
-              </small>
+              {editable && (
+                <small className="font-normal text-muted-foreground">
+                  （可以複選，至少一位；勾選的人的時段在活動期間不開放預約）
+                </small>
+              )}
             </div>
             <div className="mt-1 flex flex-col gap-0.5">
               {hostOptions.map((m) => (
@@ -485,9 +495,7 @@ export default function EventForm(props: EventFormProps) {
           <Field
             id="ev-location"
             label={
-              <>
-                地點 <small className="text-muted-foreground">（選填）</small>
-              </>
+              <>地點 {editable && <small className="text-muted-foreground">（選填）</small>}</>
             }
             error={issues.location}
           >
@@ -500,9 +508,7 @@ export default function EventForm(props: EventFormProps) {
           <Field
             id="ev-description"
             label={
-              <>
-                說明 <small className="text-muted-foreground">（選填）</small>
-              </>
+              <>說明 {editable && <small className="text-muted-foreground">（選填）</small>}</>
             }
             error={issues.description}
           >
@@ -518,7 +524,9 @@ export default function EventForm(props: EventFormProps) {
             label={
               <>
                 報名截止{' '}
-                <small className="text-muted-foreground">（選填，沒填就是活動開始時）</small>
+                <small className="text-muted-foreground">
+                  {editable ? '（選填，沒填就是活動開始時）' : '（沒填就是活動開始時）'}
+                </small>
               </>
             }
             error={issues.signupCloseAt}
@@ -538,7 +546,7 @@ export default function EventForm(props: EventFormProps) {
                 value={v.signupCloseTime}
                 onChange={(e) => patch({ signupCloseTime: e.target.value })}
               />
-              {(v.signupCloseDate || v.signupCloseTime) && (
+              {editable && (v.signupCloseDate || v.signupCloseTime) && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -594,11 +602,15 @@ export default function EventForm(props: EventFormProps) {
               />
             </Field>
           </div>
-          <p className={hintCls}>
-            一筆報名可以幫朋友一起報，上限由你自己填（最少 {MAX_PER_SIGNUP_MIN}
-            、不能超過名額上限）。設成 1 時，表單就不會出現「人數」。
-          </p>
-          {hasSignups && <p className={gray}>名額上限不能改到比已佔名額（{seatsTaken}）還少。</p>}
+          {editable && (
+            <p className={hintCls}>
+              一筆報名可以幫朋友一起報，上限由你自己填（最少 {MAX_PER_SIGNUP_MIN}
+              、不能超過名額上限）。設成 1 時，表單就不會出現「人數」。
+            </p>
+          )}
+          {editable && hasSignups && (
+            <p className={gray}>名額上限不能改到比已佔名額（{seatsTaken}）還少。</p>
+          )}
           <div className="mt-4 flex items-start justify-between gap-3">
             <div className="text-sm">
               額滿後接受候補
@@ -624,7 +636,7 @@ export default function EventForm(props: EventFormProps) {
               <>
                 每人費用（元）＊
                 {rules.feeLocked && <span className={lockPill}>已鎖住</span>}{' '}
-                <small className="text-muted-foreground">填 0 就是免費</small>
+                {!rules.feeLocked && <small className="text-muted-foreground">填 0 就是免費</small>}
               </>
             }
             error={issues.fee}
@@ -696,17 +708,19 @@ export default function EventForm(props: EventFormProps) {
                         aria-checked={v.holdHours === hrs}
                         onClick={() => patch({ holdHours: hrs })}
                         className={cn(
-                          'rounded-full border px-3 py-1 text-xs',
+                          'rounded-full border px-3 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-50',
                           v.holdHours === hrs
                             ? 'border-primary bg-primary text-primary-foreground'
-                            : 'hover:bg-muted',
+                            : 'enabled:hover:bg-muted',
                         )}
                       >
                         {hrs} 小時
                       </button>
                     ))}
                   </div>
-                  <p className={hintCls}>超過時間還沒填末 5 碼，名額會自動讓給別人。</p>
+                  {editable && (
+                    <p className={hintCls}>超過時間還沒填末 5 碼，名額會自動讓給別人。</p>
+                  )}
                   {issues.holdHours && <p className={errCls}>{issues.holdHours}</p>}
 
                   {paymentSummary ? (
@@ -723,24 +737,14 @@ export default function EventForm(props: EventFormProps) {
                         </Link>
                       )}
                     </div>
-                  ) : rules.readOnly ? null : (
-                    <div className={amber} data-testid="payment-missing">
-                      {isOwner ? (
-                        <>
-                          還沒有設定收款帳號，所以還不能開放轉帳的活動。
-                          <Link
-                            href="/settings/payment"
-                            target="_blank"
-                            className="ml-1 underline underline-offset-2"
-                          >
-                            現在去設定
-                          </Link>
-                        </>
-                      ) : (
-                        '還沒有設定收款帳號，請負責人先設定收款帳號。'
-                      )}
-                    </div>
-                  )}
+                  ) : paymentWarning !== 'none' && editable ? (
+                    <PaymentMissingNotice
+                      kind={paymentWarning}
+                      isOwner={isOwner}
+                      newTab
+                      className="mt-3"
+                    />
+                  ) : null}
                 </>
               )}
 
@@ -768,8 +772,8 @@ export default function EventForm(props: EventFormProps) {
                   </label>
                   {startIso && noRefundDays !== null && noRefundDays <= NO_REFUND_DAYS_MAX && (
                     <p className={hintCls}>
-                      報名者看到的：{refundRuleSentence(startIso, noRefundDays)}填 0
-                      就是「報名完成後恕不退費」。
+                      報名者看到的：{refundRuleSentence(startIso, noRefundDays)}
+                      {!rules.noRefundDaysLocked && '填 0 就是「報名完成後恕不退費」。'}
                     </p>
                   )}
                   {issues.noRefundDays && <p className={errCls}>{issues.noRefundDays}</p>}
@@ -782,7 +786,7 @@ export default function EventForm(props: EventFormProps) {
                 value={v.refundNote}
                 onChange={(text) => patch({ refundNote: text })}
               />
-              <p className={hintCls}>這一段可以自由改、刪。</p>
+              {editable && <p className={hintCls}>這一段可以自由改、刪。</p>}
               {issues.refundNote && <p className={errCls}>{issues.refundNote}</p>}
             </>
           )}

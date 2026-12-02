@@ -48,6 +48,11 @@ const defaultMakeId = () => crypto.randomUUID()
 const lab = 'mt-3 mb-1 block text-sm font-medium'
 const hint = 'mt-1 text-xs text-muted-foreground'
 const err = 'mt-1 text-xs text-destructive'
+/** 下拉選單：停用時跟唯讀輸入框一樣的灰色 */
+const selectCls =
+  'h-8 rounded-lg border border-input bg-background px-2 text-sm disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50'
+/** 鎖住的選項：跟唯讀輸入框一樣的灰底灰字 */
+const lockedOption = 'bg-input/50 text-muted-foreground'
 const lockPill = 'ml-1 rounded-full bg-slate-200 px-1.5 py-px text-[10px] text-slate-600'
 const linkBtn =
   'text-xs text-primary underline-offset-2 hover:underline disabled:text-muted-foreground disabled:no-underline'
@@ -207,23 +212,28 @@ function QuestionCard({
       data-testid="question-card"
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-sm font-medium break-all">
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-medium break-words">
             {index + 1}.　{q.label.trim() || '（還沒填題目）'}
             {!q.is_active && (
-              <span className="ml-2 rounded-full bg-slate-200 px-2 py-px text-[11px] text-slate-600">
+              <span className="ml-2 inline-block rounded-full bg-slate-200 px-2 py-px text-[11px] whitespace-nowrap text-slate-600">
                 已停用
               </span>
             )}
             {q.answerCount > 0 && (
-              <span className="ml-2 rounded-full bg-slate-100 px-2 py-px text-[11px] text-slate-600">
+              <span className="ml-2 inline-block rounded-full bg-slate-100 px-2 py-px text-[11px] whitespace-nowrap text-slate-600">
                 已有 {q.answerCount} 筆回答
               </span>
             )}
           </div>
           <p className={hint}>{questionSummary(q)}</p>
         </div>
-        <button type="button" className={linkBtn} onClick={onToggle} aria-expanded={open}>
+        <button
+          type="button"
+          className={cn(linkBtn, 'shrink-0 whitespace-nowrap')}
+          onClick={onToggle}
+          aria-expanded={open}
+        >
           {open ? '收起' : readOnly ? '查看' : '編輯'}
         </button>
       </div>
@@ -244,7 +254,7 @@ function QuestionCard({
           )}
 
           <label className={lab} htmlFor={`${inputId}-help`}>
-            說明文字 <small className="text-muted-foreground">（選填）</small>
+            說明文字 {!readOnly && <small className="text-muted-foreground">（選填）</small>}
           </label>
           <Input
             id={`${inputId}-help`}
@@ -262,7 +272,7 @@ function QuestionCard({
               </label>
               <select
                 id={`${inputId}-kind`}
-                className="h-8 rounded-lg border bg-background px-2 text-sm"
+                className={selectCls}
                 value={q.kind}
                 disabled={rules.kindLocked}
                 onChange={(e) =>
@@ -290,6 +300,7 @@ function QuestionCard({
           {isChoiceKind(q.kind) && (
             <OptionsEditor
               q={q}
+              readOnly={readOnly}
               rules={rules}
               issues={issues}
               makeId={makeId}
@@ -362,7 +373,7 @@ function QuestionCard({
               )}
             </div>
           )}
-          {rules.lockReason && (
+          {rules.lockReason && !readOnly && (
             <p className="mt-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
               {rules.lockReason}
             </p>
@@ -386,12 +397,14 @@ function OptionMark({ kind, index }: { kind: EditableQuestion['kind']; index: nu
 
 function OptionsEditor({
   q,
+  readOnly,
   rules,
   issues,
   makeId,
   onChange,
 }: {
   q: EditableQuestion
+  readOnly: boolean
   rules: ReturnType<typeof questionRules>
   issues: FieldIssues
   makeId: () => string
@@ -402,11 +415,15 @@ function OptionsEditor({
   return (
     <div>
       <div className={lab}>選項</div>
-      <ul className="space-y-1.5">
+      <ul className="flex flex-col gap-1.5">
         {q.options.map((o, i) => {
-          const locked = rules.optionLocked(o)
+          const locked = readOnly || rules.optionLocked(o)
           return (
-            <li key={o.key} className={cn(optRow, 'mb-0 gap-1.5 py-1', locked && 'bg-muted')}>
+            <li
+              key={o.key}
+              data-locked={locked ? 'true' : undefined}
+              className={cn(optRow, 'mb-0 gap-1.5 py-1', locked && lockedOption)}
+            >
               <OptionMark kind={q.kind} index={i} />
               <input
                 value={o.text}
@@ -423,24 +440,28 @@ function OptionsEditor({
                   )
                 }
               />
-              <button
-                type="button"
-                className={linkBtn}
-                aria-label={`選項 ${i + 1} 上移`}
-                disabled={i === 0}
-                onClick={() => setOptions(moveItem(q.options, i, -1))}
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                className={linkBtn}
-                aria-label={`選項 ${i + 1} 下移`}
-                disabled={i === q.options.length - 1}
-                onClick={() => setOptions(moveItem(q.options, i, 1))}
-              >
-                ↓
-              </button>
+              {!readOnly && (
+                <>
+                  <button
+                    type="button"
+                    className={linkBtn}
+                    aria-label={`選項 ${i + 1} 上移`}
+                    disabled={i === 0}
+                    onClick={() => setOptions(moveItem(q.options, i, -1))}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className={linkBtn}
+                    aria-label={`選項 ${i + 1} 下移`}
+                    disabled={i === q.options.length - 1}
+                    onClick={() => setOptions(moveItem(q.options, i, 1))}
+                  >
+                    ↓
+                  </button>
+                </>
+              )}
               {!locked && (
                 <button
                   type="button"
@@ -455,43 +476,47 @@ function OptionsEditor({
           )
         })}
         {q.allow_other && (
-          <li className={cn(optRow, 'mb-0 text-muted-foreground')}>
+          <li className={cn(optRow, 'mb-0 text-muted-foreground', readOnly && lockedOption)}>
             <OptionMark kind={q.kind} index={q.options.length} />
             <span className="flex-1">其他：（報名者自己填）</span>
-            <button
-              type="button"
-              className={linkBtn}
-              aria-label="拿掉「其他」"
-              onClick={() => onChange({ ...q, allow_other: false })}
-            >
-              ✕
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                className={linkBtn}
+                aria-label="拿掉「其他」"
+                onClick={() => onChange({ ...q, allow_other: false })}
+              >
+                ✕
+              </button>
+            )}
           </li>
         )}
       </ul>
       {issueFor(issues, q.id, 'options') && (
         <p className={err}>{issueFor(issues, q.id, 'options')}</p>
       )}
-      <div className="mt-2 flex flex-wrap gap-4">
-        <button
-          type="button"
-          className={linkBtn}
-          disabled={q.options.length >= max}
-          onClick={() => setOptions([...q.options, { key: makeId(), text: '', original: false }])}
-        >
-          ＋ 新增選項
-        </button>
-        {allowsOther(q.kind) && (
+      {!readOnly && (
+        <div className="mt-2 flex flex-wrap gap-4">
           <button
             type="button"
             className={linkBtn}
-            disabled={q.allow_other}
-            onClick={() => onChange({ ...q, allow_other: true })}
+            disabled={q.options.length >= max}
+            onClick={() => setOptions([...q.options, { key: makeId(), text: '', original: false }])}
           >
-            {q.allow_other ? '加上「其他」（已加）' : '加上「其他」'}
+            ＋ 新增選項
           </button>
-        )}
-      </div>
+          {allowsOther(q.kind) && (
+            <button
+              type="button"
+              className={linkBtn}
+              disabled={q.allow_other}
+              onClick={() => onChange({ ...q, allow_other: true })}
+            >
+              {q.allow_other ? '加上「其他」（已加）' : '加上「其他」'}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -512,7 +537,7 @@ function ScaleEditor({
       <label className="text-sm">
         最小
         <select
-          className="mt-1 block h-8 w-full rounded-lg border bg-background px-2"
+          className={cn(selectCls, 'mt-1 block w-full')}
           value={q.scaleMin}
           onChange={(e) => onChange({ ...q, scaleMin: Number(e.target.value) === 0 ? 0 : 1 })}
         >
@@ -526,7 +551,7 @@ function ScaleEditor({
       <label className="text-sm">
         最大
         <select
-          className="mt-1 block h-8 w-full rounded-lg border bg-background px-2"
+          className={cn(selectCls, 'mt-1 block w-full')}
           value={q.scaleMax}
           onChange={(e) => onChange({ ...q, scaleMax: Number(e.target.value) })}
         >

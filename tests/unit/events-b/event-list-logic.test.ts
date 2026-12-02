@@ -9,6 +9,7 @@ import {
   feeSummary,
   formatEventRange,
   parseEventListTab,
+  paymentAccountWarning,
   type EventListRow,
   type SignupStatRow,
 } from '@/app/(tenant)/events/_components/event-list-logic'
@@ -131,6 +132,7 @@ describe('buildEventCards', () => {
       stats: computeEventStats([su({ event_id: 'a', status: 'transfer_reported' })], NOW),
       tab: 'active',
       tenantSlug: 'coach-wang',
+      hasPaymentAccount: true,
       now: NOW,
     })
     expect(cards.map((c) => c.id)).toEqual(['b', 'a']) // 近的在前
@@ -146,6 +148,7 @@ describe('buildEventCards', () => {
       stats: new Map(),
       tab: 'draft',
       tenantSlug: 's',
+      hasPaymentAccount: true,
       now: NOW,
     })
     expect(drafts).toHaveLength(1)
@@ -164,8 +167,71 @@ describe('buildEventCards', () => {
       stats: new Map(),
       tab: 'ended',
       tenantSlug: 's',
+      hasPaymentAccount: true,
       now: NOW,
     })
     expect(cards[0]!.seatsTaken).toBe(9)
+  })
+})
+
+describe('收款帳號被清掉的警告（規格 §7）', () => {
+  // 狀態 × 付款方式 × 有沒有收款帳號
+  const cases: Array<
+    [
+      EventListRow['status'] | null,
+      'transfer' | 'onsite' | 'free',
+      number,
+      boolean,
+      'none' | 'cannot_open' | 'live_missing',
+    ]
+  > = [
+    ['open', 'transfer', 500, false, 'live_missing'],
+    ['closed', 'transfer', 500, false, 'live_missing'],
+    ['open', 'transfer', 500, true, 'none'],
+    ['closed', 'transfer', 500, true, 'none'],
+    ['draft', 'transfer', 500, false, 'cannot_open'],
+    [null, 'transfer', 500, false, 'cannot_open'],
+    ['draft', 'transfer', 500, true, 'none'],
+    ['cancelled', 'transfer', 500, false, 'none'],
+    ['open', 'onsite', 500, false, 'none'],
+    ['closed', 'onsite', 500, false, 'none'],
+    ['open', 'free', 0, false, 'none'],
+    ['open', 'transfer', 0, false, 'none'],
+  ]
+  it.each(cases)('狀態 %s、%s、費用 %d、有收款帳號 %s → %s', (status, method, fee, has, want) => {
+    expect(
+      paymentAccountWarning({ status, fee, paymentMethod: method, hasPaymentAccount: has }),
+    ).toBe(want)
+  })
+
+  it('清單卡片：只有開放報名或停止報名的轉帳活動、沒有收款帳號時才標警告', () => {
+    const events = [
+      ev({ id: 'open-t', status: 'open', payment_method: 'transfer', fee: 500 }),
+      ev({ id: 'closed-t', status: 'closed', payment_method: 'transfer', fee: 500 }),
+      ev({ id: 'open-o', status: 'open', payment_method: 'onsite', fee: 500 }),
+      ev({ id: 'open-f', status: 'open', payment_method: 'free', fee: 0 }),
+      ev({ id: 'draft-t', status: 'draft', payment_method: 'transfer', fee: 500 }),
+    ]
+    const flags = (hasPaymentAccount: boolean) =>
+      Object.fromEntries(
+        (['active', 'draft'] as const).flatMap((tab) =>
+          buildEventCards({
+            events,
+            stats: new Map(),
+            tab,
+            tenantSlug: 's',
+            now: NOW,
+            hasPaymentAccount,
+          }).map((c) => [c.id, c.paymentMissing]),
+        ),
+      )
+    expect(flags(false)).toEqual({
+      'open-t': true,
+      'closed-t': true,
+      'open-o': false,
+      'open-f': false,
+      'draft-t': false,
+    })
+    expect(Object.values(flags(true)).every((v) => v === false)).toBe(true)
   })
 })

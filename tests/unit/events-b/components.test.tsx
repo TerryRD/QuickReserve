@@ -62,6 +62,7 @@ function card(over: Partial<EventCardData> = {}): EventCardData {
     publicPath: '/coach/events/abc',
     rosterHref: '/events/e1',
     editHref: '/events/e1/edit',
+    paymentMissing: false,
     ...over,
   }
 }
@@ -106,7 +107,7 @@ beforeEach(() => {
 
 describe('EventListView（E1）', () => {
   it('卡片：狀態、待核對、候補、待處理退款、報名人數、費用、複製連結、名單、編輯', () => {
-    render(<EventListView tab="active" cards={[card()]} loadError={false} hasAnyEvent />)
+    render(<EventListView isOwner tab="active" cards={[card()]} loadError={false} hasAnyEvent />)
     const c = screen.getByTestId('event-card')
     for (const t of [
       '開放報名',
@@ -124,6 +125,7 @@ describe('EventListView（E1）', () => {
   it('沒有的統計不顯示；草稿沒有複製連結與名單', () => {
     render(
       <EventListView
+        isOwner
         tab="draft"
         cards={[
           card({
@@ -145,17 +147,40 @@ describe('EventListView（E1）', () => {
     expect(screen.queryByRole('link', { name: '名單' })).toBeNull()
   })
   it('還沒有活動：空的提示與新增活動', () => {
-    render(<EventListView tab="active" cards={[]} loadError={false} hasAnyEvent={false} />)
+    render(<EventListView isOwner tab="active" cards={[]} loadError={false} hasAnyEvent={false} />)
     expect(screen.getByText('還沒有活動')).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /新增活動/ }).length).toBeGreaterThan(1)
   })
   it('讀取失敗：顯示錯誤，不顯示「還沒有活動」', () => {
-    render(<EventListView tab="active" cards={[]} loadError hasAnyEvent={false} />)
+    render(<EventListView isOwner tab="active" cards={[]} loadError hasAnyEvent={false} />)
     expect(screen.getByRole('alert')).toHaveTextContent('目前無法取得活動資料，請稍後再試')
     expect(screen.queryByText('還沒有活動')).toBeNull()
   })
+  it.each([
+    [true, '還沒有設定收款帳號，報名的人現在看不到收款帳號。', true],
+    [false, '還沒有設定收款帳號，報名的人現在看不到收款帳號。請負責人先設定收款帳號。', false],
+  ])('收款帳號被清掉：Owner=%s 的說法與連結', (isOwner, text, hasLink) => {
+    render(
+      <EventListView
+        tab="active"
+        cards={[card({ paymentMissing: true })]}
+        loadError={false}
+        hasAnyEvent
+        isOwner={isOwner}
+      />,
+    )
+    const box = screen.getByTestId('payment-missing-live')
+    expect(box).toHaveTextContent(text)
+    const link = within(box).queryByRole('link', { name: '請到收款帳號設定填寫' })
+    if (hasLink) expect(link).toHaveAttribute('href', '/settings/payment')
+    else expect(link).toBeNull()
+  })
+  it('沒有警告時不顯示', () => {
+    render(<EventListView isOwner tab="active" cards={[card()]} loadError={false} hasAnyEvent />)
+    expect(screen.queryByTestId('payment-missing-live')).toBeNull()
+  })
   it('分類一次選一個', () => {
-    render(<EventListView tab="ended" cards={[]} loadError={false} hasAnyEvent />)
+    render(<EventListView isOwner tab="ended" cards={[]} loadError={false} hasAnyEvent />)
     expect(screen.getByRole('link', { name: '已結束' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: '進行中' })).not.toHaveAttribute('aria-current')
   })
@@ -206,6 +231,49 @@ describe('EventForm（E2）', () => {
     expect(screen.getByTestId('payment-missing')).toHaveTextContent(
       '還沒有設定收款帳號，請負責人先設定收款帳號。',
     )
+  })
+  it.each([
+    ['open', true, 'payment-missing-live', '報名的人現在看不到收款帳號'],
+    ['closed', false, 'payment-missing-live', '請負責人先設定收款帳號'],
+    ['draft', true, 'payment-missing', '還不能開放轉帳的活動'],
+  ] as const)(
+    '沒有收款帳號的轉帳活動，狀態 %s、Owner=%s：顯示對應的警告',
+    (status, isOwner, testId, text) => {
+      render(
+        <EventForm
+          {...formProps({
+            status,
+            isOwner,
+            paymentSummary: null,
+            initialValues: values({ fee: '500' }),
+          })}
+        />,
+      )
+      expect(screen.getByTestId(testId)).toHaveTextContent(text)
+    },
+  )
+  it('唯讀頁：只對編輯有意義的提示都不顯示，保留時間選項停用', () => {
+    render(
+      <EventForm
+        {...formProps({
+          status: 'cancelled',
+          hasSignups: true,
+          seatsTaken: 16,
+          initialValues: values({ fee: '500' }),
+        })}
+      />,
+    )
+    for (const t of [
+      '這一段可以自由改、刪。',
+      '名額上限不能改到比已佔名額（16）還少。',
+      '填 0 就是免費',
+      '0～999,999 的整數',
+      '（選填）',
+    ])
+      expect(screen.queryByText(t)).toBeNull()
+    expect(screen.queryByText(/一筆報名可以幫朋友一起報/)).toBeNull()
+    for (const r of screen.getAllByRole('radio', { name: /小時$/ })) expect(r).toBeDisabled()
+    expect(screen.queryByTestId('payment-missing')).toBeNull()
   })
   it('沒填 LINE：提醒但不擋', () => {
     render(<EventForm {...formProps({ hasLine: false })} />)
@@ -454,6 +522,38 @@ describe('QuestionSection（E2a）', () => {
     expect(screen.getByLabelText('選項 1')).toHaveAttribute('readonly')
     expect(screen.getByRole('button', { name: '＋ 新增選項' })).not.toBeDisabled()
     expect(screen.getByText(/不要這一題就按「停用」/)).toBeInTheDocument()
+  })
+  it('有人報名後：原選項是灰底（鎖住）、新加的不是；手機上標籤與動作不拆字', () => {
+    const withNew = {
+      ...saved,
+      options: [...saved.options, { key: 'n', text: '蛋奶素', original: false }],
+    }
+    render(
+      <QuestionSection
+        questions={[withNew]}
+        onChange={() => {}}
+        hasSignups
+        issues={{}}
+        readOnly={false}
+      />,
+    )
+    expect(screen.getByText('已有 10 筆回答')).toHaveClass('whitespace-nowrap')
+    const toggle = screen.getByRole('button', { name: '編輯' })
+    expect(toggle).toHaveClass('whitespace-nowrap')
+    expect(toggle).toHaveClass('shrink-0')
+    fireEvent.click(toggle)
+    expect(screen.getByLabelText('選項 1').closest('li')).toHaveAttribute('data-locked', 'true')
+    expect(screen.getByLabelText('選項 3').closest('li')).not.toHaveAttribute('data-locked')
+  })
+  it('唯讀：沒有新增選項、刪除選項、上下移、鎖住說明', () => {
+    render(
+      <QuestionSection questions={[saved]} onChange={() => {}} hasSignups issues={{}} readOnly />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '查看' }))
+    expect(screen.queryByRole('button', { name: '＋ 新增選項' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '選項 1 上移' })).toBeNull()
+    expect(screen.queryByText(/不要這一題就按「停用」/)).toBeNull()
+    expect(screen.getByLabelText('選項 1').closest('li')).toHaveAttribute('data-locked', 'true')
   })
   it('停用：交給上層的題目 is_active 變成 false', () => {
     const onChange = vi.fn()
