@@ -144,6 +144,7 @@ npm run dev      # http://localhost:3000
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret key（server-only） | **是** |
 | `SUPABASE_PROJECT_REF` | Supabase project ref | 否 |
 | `NEXT_PUBLIC_APP_URL` | 應用 base URL | 否 |
+| `NEXT_PUBLIC_EVENTS_ENABLED` | 活動報名的上線開關。等於 `true` 才顯示側欄「活動」入口、開放 `/events` 與 `/settings/payment`；沒設時這些頁面一律找不到。建置時決定，改了要重新部署。資料庫執行完活動報名的 SQL 之後才打開 | 否 |
 | `CRON_SECRET` | Vercel Cron 認證 token；沒設或是空字串時，所有排程路由一律回 401 | **是** |
 | `LOG_LEVEL` | `info` / `debug` / `error` | 否 |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Web Push 公鑰 | 否 |
