@@ -5,12 +5,14 @@
 // 學員收到的一律稱「教練」或租戶名稱，不出現 Owner／助教。紀錄只記 id，不記姓名、電話等個資。
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { pushToUser } from '@/lib/push'
-import { classDispositionText, previewReason } from '@/lib/booking-terms'
+import { classDispositionText, previewReason, REFUND_FAILED_TEXT } from '@/lib/booking-terms'
 import {
+  loadRefundFailure,
   loadRefundOutcome,
   makeupSentence,
   noticeTime,
   type NoticeCopy,
+  type RefundFailureCheck,
   type RefundOutcome,
 } from '@/lib/notify-booking'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -68,6 +70,11 @@ export type LeaveResolvedInput = LeaveNoticeInput & {
   handleNote: string | null
   /** 同意退回時的實際結果（改發補堂時帶到期日） */
   refund?: RefundOutcome
+  /**
+   * 同意退回、但預約的堂數處理是「不退回」時才帶：是不是退回失敗（堂數資料對不上）。
+   * failed → 寫「堂數沒有退回，請聯絡教練」；ok／unknown → 不寫堂數結果（不可寫成已退回）。
+   */
+  refundFailure?: RefundFailureCheck
 }
 
 /**
@@ -87,7 +94,11 @@ export function buildLeaveResolvedNotice(input: LeaveResolvedInput): NoticeCopy 
       }
     case 'approved_refund': {
       const refundText =
-        input.refund?.kind === 'makeup'
+        input.refundFailure === 'failed'
+          ? REFUND_FAILED_TEXT.customer
+          : input.refundFailure !== undefined
+            ? ''
+            : input.refund?.kind === 'makeup'
           ? makeupSentence(input.refund.expiresAt)
           : input.refund?.kind === 'unknown'
             ? ''
@@ -127,6 +138,8 @@ type LeaveContext = {
   status: string
   handledBySystem: boolean
   handleNote: string | null
+  /** 預約的堂數處理（bookings.class_disposition；同意退回但退回失敗時是 forfeited） */
+  classDisposition: string | null
   copy: LeaveNoticeInput
 }
 
@@ -135,7 +148,7 @@ async function loadLeaveContext(admin: Admin, requestId: string): Promise<LeaveC
   const { data, error } = await admin
     .from('leave_requests')
     .select(
-      'id, booking_id, customer_id, reason, status, handle_note, handled_by_system, customers(display_name), tenants(name), requested_slot:availability_slots(start_at), bookings(services(name), availability_slots(start_at, tenant_members(user_id)))',
+      'id, booking_id, customer_id, reason, status, handle_note, handled_by_system, customers(display_name), tenants(name), requested_slot:availability_slots(start_at), bookings(class_disposition, services(name), availability_slots(start_at, tenant_members(user_id)))',
     )
     .eq('id', requestId)
     .maybeSingle()
@@ -156,6 +169,7 @@ async function loadLeaveContext(admin: Admin, requestId: string): Promise<LeaveC
     tenants: { name: string } | null
     requested_slot: { start_at: string } | null
     bookings: {
+      class_disposition?: string | null
       services: { name: string } | null
       availability_slots: {
         start_at: string
@@ -172,6 +186,7 @@ async function loadLeaveContext(admin: Admin, requestId: string): Promise<LeaveC
     status: row.status,
     handledBySystem: row.handled_by_system,
     handleNote: row.handle_note,
+    classDisposition: row.bookings?.class_disposition ?? null,
     copy: {
       tenantName: row.tenants?.name ?? null,
       customerName: row.customers?.display_name ?? null,
@@ -251,9 +266,14 @@ export async function notifyLeaveResolved(requestId: string): Promise<void> {
     }
 
     let refund: RefundOutcome | undefined
+    let refundFailure: RefundFailureCheck | undefined
     let url = `/my-bookings/${ctx.bookingId}`
     if (ctx.status === 'approved_refund') {
       refund = await loadRefundOutcome(admin, ctx.bookingId)
+      // 同意退回卻記「不退回」：多查一次退回失敗的歷程（查不到就不寫堂數結果）
+      if (ctx.classDisposition === 'forfeited') {
+        refundFailure = await loadRefundFailure(admin, ctx.bookingId)
+      }
     } else if (ctx.status === 'approved_reschedule') {
       const newId = await loadRescheduledBookingId(admin, ctx.bookingId)
       if (newId) url = `/my-bookings/${newId}`
@@ -264,6 +284,7 @@ export async function notifyLeaveResolved(requestId: string): Promise<void> {
       status: ctx.status,
       handleNote: ctx.handleNote,
       refund,
+      refundFailure,
     })
     if (!notice) {
       console.error('[notify-leave] 請假申請不是已處理的狀態，未發通知', requestId)
