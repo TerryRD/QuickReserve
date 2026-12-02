@@ -37,6 +37,29 @@ describe('notificationLabel', () => {
     expect(notificationLabel('checkin_done')).toBe('學員已簽到')
   })
 
+  it('活動報名的四種通知都有中文名稱', () => {
+    expect(notificationLabel('event_transfer_reported')).toBe('活動報名待核對')
+    expect(notificationLabel('event_full')).toBe('活動額滿')
+    expect(notificationLabel('event_seat_freed')).toBe('活動有空位')
+    expect(notificationLabel('event_new_signup')).toBe('新的活動報名')
+  })
+
+  it('活動報名的四種通知只給教練端、事件當下發出、不可關、不會只留最新一則', () => {
+    for (const key of [
+      'event_transfer_reported',
+      'event_full',
+      'event_seat_freed',
+      'event_new_signup',
+    ]) {
+      const e = NOTIFICATION_EVENTS.find((x) => x.key === key)
+      expect(e, key).toBeDefined()
+      expect(e!.audience).toEqual(['tenant'])
+      expect(e!.kind).toBe('event')
+      expect(e!.configurable).toBe(false)
+      expect(e!.latestUnreadOnly).toBe(false)
+    }
+  })
+
   it('改版前的舊類型也查得到名稱', () => {
     expect(notificationLabel('booking_status')).toBe('預約通知')
     expect(notificationLabel('purchase_request')).toBe('購買申請')
@@ -87,6 +110,18 @@ describe('configurableEventsFor', () => {
     expect(keys).not.toContain('package_approved')
     expect(keys).toContain('booking_created')
     expect(keys).toContain('package_request')
+  })
+
+  it.each(['customer', 'tenant'] as const)('%s 都不含活動報名的四種通知（不可關）', (audience) => {
+    const keys = keysFor(audience)
+    for (const k of [
+      'event_transfer_reported',
+      'event_full',
+      'event_seat_freed',
+      'event_new_signup',
+    ]) {
+      expect(keys).not.toContain(k)
+    }
   })
 
   it.each(['customer', 'tenant'] as const)(

@@ -105,6 +105,7 @@ export type Database = {
           created_at: string
           end_at: string
           extended_properties: Json | null
+          formed_at: string | null
           id: string
           member_id: string
           recurring_rule_id: string | null
@@ -118,6 +119,7 @@ export type Database = {
           created_at?: string
           end_at: string
           extended_properties?: Json | null
+          formed_at?: string | null
           id?: string
           member_id: string
           recurring_rule_id?: string | null
@@ -131,6 +133,7 @@ export type Database = {
           created_at?: string
           end_at?: string
           extended_properties?: Json | null
+          formed_at?: string | null
           id?: string
           member_id?: string
           recurring_rule_id?: string | null
@@ -457,6 +460,7 @@ export type Database = {
           receipt_note: string | null
           rejected_reason: string | null
           service_id: string
+          source_booking_id: string | null
           tenant_id: string
         }
         Insert: {
@@ -475,6 +479,7 @@ export type Database = {
           receipt_note?: string | null
           rejected_reason?: string | null
           service_id: string
+          source_booking_id?: string | null
           tenant_id: string
         }
         Update: {
@@ -493,6 +498,7 @@ export type Database = {
           receipt_note?: string | null
           rejected_reason?: string | null
           service_id?: string
+          source_booking_id?: string | null
           tenant_id?: string
         }
         Relationships: [
@@ -515,6 +521,13 @@ export type Database = {
             columns: ['service_id']
             isOneToOne: false
             referencedRelation: 'services'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'customer_purchases_source_booking_id_fkey'
+            columns: ['source_booking_id']
+            isOneToOne: false
+            referencedRelation: 'bookings'
             referencedColumns: ['id']
           },
           {
@@ -546,6 +559,403 @@ export type Database = {
           phone?: string | null
         }
         Relationships: []
+      }
+      event_lookup_attempts: {
+        Row: {
+          created_at: string
+          event_id: string
+          id: number
+          source_hash: string
+          tenant_id: string
+        }
+        Insert: {
+          created_at?: string
+          event_id: string
+          id?: never
+          source_hash: string
+          tenant_id: string
+        }
+        Update: {
+          created_at?: string
+          event_id?: string
+          id?: never
+          source_hash?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'event_lookup_attempts_event_id_fkey'
+            columns: ['event_id']
+            isOneToOne: false
+            referencedRelation: 'events'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'event_lookup_attempts_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      event_questions: {
+        Row: {
+          allow_other: boolean
+          created_at: string
+          display_order: number
+          event_id: string
+          help_text: string
+          id: string
+          is_active: boolean
+          is_required: boolean
+          kind: string
+          label: string
+          options: Json
+          settings: Json
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          allow_other?: boolean
+          created_at?: string
+          display_order?: number
+          event_id: string
+          help_text?: string
+          id?: string
+          is_active?: boolean
+          is_required?: boolean
+          kind: string
+          label: string
+          options?: Json
+          settings?: Json
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          allow_other?: boolean
+          created_at?: string
+          display_order?: number
+          event_id?: string
+          help_text?: string
+          id?: string
+          is_active?: boolean
+          is_required?: boolean
+          kind?: string
+          label?: string
+          options?: Json
+          settings?: Json
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'event_questions_event_id_fkey'
+            columns: ['event_id']
+            isOneToOne: false
+            referencedRelation: 'events'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'event_questions_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      event_signups: {
+        Row: {
+          access_token: string
+          amount: number
+          answers: Json
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          cancelled_by_user_id: string | null
+          created_at: string
+          event_id: string
+          headcount: number
+          hold_expires_at: string | null
+          id: string
+          name: string
+          paid_at: string | null
+          paid_by: string | null
+          payment_method: string
+          phone: string
+          promoted_at: string | null
+          promoted_by: string | null
+          refund_marked_at: string | null
+          refund_marked_by: string | null
+          refund_state: string | null
+          signup_no: number
+          source_hash: string | null
+          status: string
+          status_before_paid: string | null
+          tenant_id: string
+          transfer_last5: string | null
+          transfer_reported_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          access_token?: string
+          amount: number
+          answers?: Json
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          cancelled_by_user_id?: string | null
+          created_at?: string
+          event_id: string
+          headcount?: number
+          hold_expires_at?: string | null
+          id?: string
+          name: string
+          paid_at?: string | null
+          paid_by?: string | null
+          payment_method: string
+          phone: string
+          promoted_at?: string | null
+          promoted_by?: string | null
+          refund_marked_at?: string | null
+          refund_marked_by?: string | null
+          refund_state?: string | null
+          signup_no: number
+          source_hash?: string | null
+          status: string
+          status_before_paid?: string | null
+          tenant_id: string
+          transfer_last5?: string | null
+          transfer_reported_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string
+          amount?: number
+          answers?: Json
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          cancelled_by_user_id?: string | null
+          created_at?: string
+          event_id?: string
+          headcount?: number
+          hold_expires_at?: string | null
+          id?: string
+          name?: string
+          paid_at?: string | null
+          paid_by?: string | null
+          payment_method?: string
+          phone?: string
+          promoted_at?: string | null
+          promoted_by?: string | null
+          refund_marked_at?: string | null
+          refund_marked_by?: string | null
+          refund_state?: string | null
+          signup_no?: number
+          source_hash?: string | null
+          status?: string
+          status_before_paid?: string | null
+          tenant_id?: string
+          transfer_last5?: string | null
+          transfer_reported_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'event_signups_event_id_fkey'
+            columns: ['event_id']
+            isOneToOne: false
+            referencedRelation: 'events'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'event_signups_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      events: {
+        Row: {
+          cancel_reason: string | null
+          cancelled_at: string | null
+          capacity: number
+          code: string
+          created_at: string
+          created_by: string | null
+          description: string
+          end_at: string
+          fee: number
+          host_member_ids: string[]
+          id: string
+          location: string
+          max_per_signup: number
+          no_refund_days: number
+          notify_new_signup: boolean
+          payment_method: string
+          purge_summary: Json | null
+          refund_note: string
+          signup_close_at: string | null
+          signup_prefix: string
+          signups_purged_at: string | null
+          start_at: string
+          status: string
+          tenant_id: string
+          time_changed_at: string | null
+          title: string
+          transfer_hold_hours: number
+          updated_at: string
+          waitlist_enabled: boolean
+        }
+        Insert: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          capacity?: number
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          end_at: string
+          fee?: number
+          host_member_ids?: string[]
+          id?: string
+          location?: string
+          max_per_signup?: number
+          no_refund_days?: number
+          notify_new_signup?: boolean
+          payment_method?: string
+          purge_summary?: Json | null
+          refund_note?: string
+          signup_close_at?: string | null
+          signup_prefix?: string
+          signups_purged_at?: string | null
+          start_at: string
+          status?: string
+          tenant_id: string
+          time_changed_at?: string | null
+          title: string
+          transfer_hold_hours?: number
+          updated_at?: string
+          waitlist_enabled?: boolean
+        }
+        Update: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          capacity?: number
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          end_at?: string
+          fee?: number
+          host_member_ids?: string[]
+          id?: string
+          location?: string
+          max_per_signup?: number
+          no_refund_days?: number
+          notify_new_signup?: boolean
+          payment_method?: string
+          purge_summary?: Json | null
+          refund_note?: string
+          signup_close_at?: string | null
+          signup_prefix?: string
+          signups_purged_at?: string | null
+          start_at?: string
+          status?: string
+          tenant_id?: string
+          time_changed_at?: string | null
+          title?: string
+          transfer_hold_hours?: number
+          updated_at?: string
+          waitlist_enabled?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'events_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      leave_requests: {
+        Row: {
+          booking_id: string
+          created_at: string
+          customer_id: string
+          handle_note: string | null
+          handled_at: string | null
+          handled_by: string | null
+          handled_by_system: boolean
+          id: string
+          reason: string
+          requested_slot_id: string | null
+          status: string
+          tenant_id: string
+        }
+        Insert: {
+          booking_id: string
+          created_at?: string
+          customer_id: string
+          handle_note?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          handled_by_system?: boolean
+          id?: string
+          reason: string
+          requested_slot_id?: string | null
+          status?: string
+          tenant_id: string
+        }
+        Update: {
+          booking_id?: string
+          created_at?: string
+          customer_id?: string
+          handle_note?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          handled_by_system?: boolean
+          id?: string
+          reason?: string
+          requested_slot_id?: string | null
+          status?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'leave_requests_booking_id_fkey'
+            columns: ['booking_id']
+            isOneToOne: false
+            referencedRelation: 'bookings'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'leave_requests_customer_id_fkey'
+            columns: ['customer_id']
+            isOneToOne: false
+            referencedRelation: 'customers'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'leave_requests_requested_slot_id_fkey'
+            columns: ['requested_slot_id']
+            isOneToOne: false
+            referencedRelation: 'availability_slots'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'leave_requests_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+        ]
       }
       notification_log: {
         Row: {
@@ -997,6 +1407,44 @@ export type Database = {
           },
         ]
       }
+      tenant_payment_settings: {
+        Row: {
+          account_name: string
+          account_number: string
+          bank_code: string
+          bank_name: string
+          tenant_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          account_name: string
+          account_number: string
+          bank_code: string
+          bank_name: string
+          tenant_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          account_name?: string
+          account_number?: string
+          bank_code?: string
+          bank_name?: string
+          tenant_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_payment_settings_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: true
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       tenant_photos: {
         Row: {
           caption: string | null
@@ -1144,6 +1592,16 @@ export type Database = {
           slot_start_at: string
         }[]
       }
+      auto_cancel_unformed_slots: {
+        Args: never
+        Returns: {
+          affected_customer_id: string
+          affected_member_user_id: string
+          service_name: string
+          slot_id: string
+          slot_start_at: string
+        }[]
+      }
       book_slot_atomic: {
         Args: {
           p_customer_id: string
@@ -1189,9 +1647,13 @@ export type Database = {
           p_purchase_id?: string
           p_slot_id: string
         }
+        // 正式庫執行 20261203100200 之前實際只回 auto_confirmed；執行後只回 booking_status、slot_formed。
+        // 過渡期三欄並列且都可能沒有；auto_confirmed 由學員端那一包換掉呼叫處時移除。
         Returns: {
-          auto_confirmed: boolean
+          auto_confirmed?: boolean
           booking_id: string
+          booking_status?: string
+          slot_formed?: boolean
         }[]
       }
       cancel_booking: {
@@ -1235,6 +1697,13 @@ export type Database = {
           checked_in_at: string
         }[]
       }
+      close_slot: {
+        Args: { p_reason?: string; p_slot_id: string }
+        Returns: {
+          cancelled_booking_id: string
+          cancelled_customer_id: string
+        }[]
+      }
       confirm_booking: {
         Args: { p_booking_id: string }
         Returns: {
@@ -1271,8 +1740,107 @@ export type Database = {
       }
       current_user_owner_tenant_ids: { Args: never; Returns: string[] }
       current_user_tenant_ids: { Args: never; Returns: string[] }
+      event_cancel: {
+        Args: { p_event_id: string; p_reason: string }
+        Returns: Json
+      }
+      event_seats_taken: { Args: { p_event_id: string }; Returns: number }
+      event_signup_cancel_self: {
+        Args: { p_access_token: string }
+        Returns: Json
+      }
+      event_signup_create: {
+        Args: {
+          p_allow_waitlist: boolean
+          p_answers: Json
+          p_event_id: string
+          p_headcount: number
+          p_name: string
+          p_phone: string
+          p_source_hash: string
+        }
+        Returns: string
+      }
+      event_signup_find: {
+        Args: {
+          p_event_id: string
+          p_name: string
+          p_phone: string
+          p_source_hash: string
+        }
+        Returns: string | null
+      }
+      event_signup_get: { Args: { p_access_token: string }; Returns: Json }
+      event_signup_report_transfer: {
+        Args: { p_access_token: string; p_last5: string }
+        Returns: Json
+      }
+      event_signup_set_paid: {
+        Args: { p_force?: boolean; p_paid: boolean; p_signup_id: string }
+        Returns: Json
+      }
+      event_signup_tenant_action: {
+        Args: {
+          p_action: string
+          p_force?: boolean
+          p_reason: string
+          p_signup_id: string
+        }
+        Returns: Json
+      }
+      event_signups_refresh: { Args: { p_event_id: string }; Returns: number }
+      expire_leave_requests: {
+        Args: never
+        Returns: {
+          request_booking_id: string
+          request_customer_id: string
+          request_id: string
+        }[]
+      }
       is_own_slot_booking: { Args: { p_booking_id: string }; Returns: boolean }
       is_platform_admin: { Args: never; Returns: boolean }
+      late_cancel_booking: {
+        Args: { p_booking_id: string; p_reason: string }
+        Returns: {
+          cancel_actor_role: string | null
+          cancel_category: string | null
+          cancel_deadline_at: string | null
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          checked_in_at: string | null
+          checked_in_by: string | null
+          class_disposition: string | null
+          created_at: string
+          customer_id: string
+          customer_notes: string | null
+          extended_properties: Json | null
+          id: string
+          leave_source: string | null
+          purchase_id: string
+          rescheduled_from_booking_id: string | null
+          service_id: string
+          slot_id: string
+          status: string
+          tenant_id: string
+          tenant_notes: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: '*'
+          to: 'bookings'
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      leave_requests_due_reminder: {
+        Args: never
+        Returns: {
+          request_booking_id: string
+          request_customer_id: string
+          request_id: string
+        }[]
+      }
       mark_no_show_bookings: { Args: { p_lookback?: unknown }; Returns: number }
       public_bookable_slots: {
         Args: {
@@ -1327,7 +1895,89 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      resolve_leave_request: {
+        Args: { p_decision: string; p_note?: string; p_request_id: string }
+        Returns: {
+          booking_id: string
+          created_at: string
+          customer_id: string
+          handle_note: string | null
+          handled_at: string | null
+          handled_by: string | null
+          handled_by_system: boolean
+          id: string
+          reason: string
+          requested_slot_id: string | null
+          status: string
+          tenant_id: string
+        }
+        SetofOptions: {
+          from: '*'
+          to: 'leave_requests'
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      slot_formation_info: {
+        Args: { p_slot_id: string }
+        // formed_at 在尚未成班時是 null（自動產生的型別不會標出來，這裡手寫補上）
+        Returns: {
+          active_count: number
+          formed_at: string | null
+          min_attendance: number
+        }[]
+      }
       slot_taken_count: { Args: { p_slot_id: string }; Returns: number }
+      submit_leave_request: {
+        Args: {
+          p_booking_id: string
+          p_reason: string
+          p_requested_slot_id?: string
+        }
+        Returns: {
+          booking_id: string
+          created_at: string
+          customer_id: string
+          handle_note: string | null
+          handled_at: string | null
+          handled_by: string | null
+          handled_by_system: boolean
+          id: string
+          reason: string
+          requested_slot_id: string | null
+          status: string
+          tenant_id: string
+        }
+        SetofOptions: {
+          from: '*'
+          to: 'leave_requests'
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      withdraw_leave_request: {
+        Args: { p_request_id: string }
+        Returns: {
+          booking_id: string
+          created_at: string
+          customer_id: string
+          handle_note: string | null
+          handled_at: string | null
+          handled_by: string | null
+          handled_by_system: boolean
+          id: string
+          reason: string
+          requested_slot_id: string | null
+          status: string
+          tenant_id: string
+        }
+        SetofOptions: {
+          from: '*'
+          to: 'leave_requests'
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
     }
     Enums: {
       [_ in never]: never

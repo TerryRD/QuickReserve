@@ -98,6 +98,40 @@ export const NOTIFICATION_EVENTS = [
     kind: 'event',
     latestUnreadOnly: false,
   },
+  // 活動報名（規格 §10.2）：一律發給帶活動的教練與 Owner，不在推播設定頁出現。
+  // 「新的活動報名」的開關在每場活動上（events.notify_new_signup），不在這裡。
+  {
+    key: 'event_transfer_reported',
+    label: '活動報名待核對',
+    audience: ['tenant'],
+    configurable: false,
+    kind: 'event',
+    latestUnreadOnly: false,
+  },
+  {
+    key: 'event_full',
+    label: '活動額滿',
+    audience: ['tenant'],
+    configurable: false,
+    kind: 'event',
+    latestUnreadOnly: false,
+  },
+  {
+    key: 'event_seat_freed',
+    label: '活動有空位',
+    audience: ['tenant'],
+    configurable: false,
+    kind: 'event',
+    latestUnreadOnly: false,
+  },
+  {
+    key: 'event_new_signup',
+    label: '新的活動報名',
+    audience: ['tenant'],
+    configurable: false,
+    kind: 'event',
+    latestUnreadOnly: false,
+  },
 ] as const
 
 export type NotificationEventKey = (typeof NOTIFICATION_EVENTS)[number]['key']
