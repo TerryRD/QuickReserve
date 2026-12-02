@@ -9,6 +9,7 @@ import { getTenantPaymentSettings } from '@/lib/events/queries'
 import PaymentSettingsView, {
   type PaymentSettingsViewProps,
 } from './_components/payment-settings-view'
+import { safeErrorForLog } from '@/lib/events/event-rpc-errors'
 
 const SETTINGS_NAV_ITEMS = [
   { href: '/settings/profile', label: '公開頁', eng: 'PROFILE' },
@@ -59,7 +60,7 @@ export default async function PaymentSettingsPage() {
       lastUpdated: row ? { byName, at: row.updated_at } : null,
     }
   } catch (error) {
-    console.error('[payment-settings] 讀取失敗', error)
+    console.error('[payment-settings] 讀取失敗', safeErrorForLog(error))
     props = { ...base, loadError: true, initial: null, lastUpdated: null }
   }
 

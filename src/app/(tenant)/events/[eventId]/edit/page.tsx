@@ -5,6 +5,7 @@ import { EVENTS_ENABLED } from '@/lib/events/flags'
 import EventForm from '../../_components/event-form'
 import LoadErrorView from '../../_components/load-error'
 import { loadEventFormProps } from '../../_components/server-data'
+import { safeErrorForLog } from '@/lib/events/event-rpc-errors'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -18,7 +19,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ even
   try {
     props = await loadEventFormProps(supabase, session, eventId, new Date())
   } catch (error) {
-    console.error('[events] 編輯活動頁讀取失敗', error)
+    console.error('[events] 編輯活動頁讀取失敗', safeErrorForLog(error))
     return <LoadErrorView backHref="/events" backLabel="活動" />
   }
   if (!props) notFound()

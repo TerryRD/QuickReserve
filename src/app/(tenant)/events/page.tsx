@@ -13,6 +13,7 @@ import {
   parseEventListTab,
 } from './_components/event-list-logic'
 import { loadSignupStatRows } from './_components/server-data'
+import { safeErrorForLog } from '@/lib/events/event-rpc-errors'
 
 export default async function EventsPage({
   searchParams,
@@ -46,7 +47,7 @@ export default async function EventsPage({
       cards: buildEventCards({ events, stats, tab, tenantSlug: tenant.slug, now }),
     }
   } catch (error) {
-    console.error('[events] 活動清單讀取失敗', error)
+    console.error('[events] 活動清單讀取失敗', safeErrorForLog(error))
     props = { tab, loadError: true, hasAnyEvent: false, cards: [] }
   }
 

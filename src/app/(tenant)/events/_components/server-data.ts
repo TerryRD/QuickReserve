@@ -32,11 +32,12 @@ import {
   type PaymentSummary,
 } from './event-form-logic'
 import type { EventFormProps } from './event-form'
+import { safeErrorForLog } from '@/lib/events/event-rpc-errors'
 
 type Client = SupabaseClient<Database>
 
 function readFailed(where: string, error: unknown): AppError {
-  console.error(`[events-b] ${where} 讀取失敗`, error)
+  console.error(`[events-b] ${where} 讀取失敗`, safeErrorForLog(error))
   return new AppError('EVENT_READ_FAILED', EVENT_READ_FAILED_MESSAGE)
 }
 

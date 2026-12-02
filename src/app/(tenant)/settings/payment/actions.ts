@@ -8,6 +8,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { AppError } from '@/lib/errors'
 import { EVENTS_ENABLED } from '@/lib/events/flags'
 import { PaymentSettingsSchema } from './_components/payment-schema'
+import { safeErrorForLog } from '@/lib/events/event-rpc-errors'
 
 export const savePaymentSettingsAction = actionClient
   .inputSchema(PaymentSettingsSchema)
@@ -28,7 +29,7 @@ export const savePaymentSettingsAction = actionClient
       { onConflict: 'tenant_id' },
     )
     if (error) {
-      console.error('[payment-settings] 儲存失敗', error)
+      console.error('[payment-settings] 儲存失敗', safeErrorForLog(error))
       throw new AppError('PAYMENT_SETTINGS_SAVE_FAILED', '儲存失敗，請稍後再試')
     }
     revalidatePath('/settings/payment')
