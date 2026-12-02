@@ -399,6 +399,83 @@ await c.rec.run(async () => {
       [id.p_H_sv1],
     )
   }
+  // 8b. 想改去的時段被活動擋住 → SLOT_EVENT_BLOCKED（2026-12-02 複核跟進）
+  //     真正的 slot_blocked_by_event 在另一張 PR（活動擋時段），這裡用替身函式；
+  //     兩張都合併後要再補一條用真函式的檢查（造一個活動擋住某時段，送出請假附那個時段 → SLOT_EVENT_BLOCKED）。
+  {
+    const regproc = async () =>
+      (await q(`select to_regprocedure('public.slot_blocked_by_event(uuid)')::text f`))[0]?.f ??
+      null
+    /** 替身：只對指定的時段回 true（uuid 由測試自己產生，直接寫進函式本文） */
+    const stub = (blocked: string): SetupSql =>
+      `create function public.slot_blocked_by_event(p_slot_id uuid) returns boolean
+         language sql stable as $fn$ select p_slot_id = '${blocked}'::uuid $fn$`
+
+    // (a) 函式不存在：略過這項檢查，附一個正常時段可以送出
+    eq(
+      '活動擋時段：這個模擬庫沒有 slot_blocked_by_event（另一張 PR 還沒合併）',
+      await regproc(),
+      null,
+    )
+    const bEv = await c.book('D', await c.soon('mOwner', 'sv1'), '預約（活動擋時段用）')
+    const sEvOk = await c.far('mOwner', 'sv1')
+    const lEv0 = await submit(
+      'D',
+      bEv,
+      '生病',
+      sEvOk,
+      '（slot_blocked_by_event 不存在、附正常時段）',
+    )
+    eq('slot_blocked_by_event 不存在：送出成功、審核中', (await c.leave(lEv0))?.status, 'pending')
+    await ok('withdraw_leave_request', '學員D 撤回（活動擋時段用）', U('D'), FN.withdraw, [lEv0])
+
+    // (b) 替身說「這個時段被活動擋住」→ 擋下；替身建在同一個交易裡，報錯時隨交易一起還原
+    const sEvBlocked = await c.far('mOwner', 'sv1')
+    const before = await c.fingerprint()
+    await at(
+      'submit_leave_request',
+      '學員D 附的時段被活動擋住（替身函式）→ SLOT_EVENT_BLOCKED',
+      U('D'),
+      [stub(sEvBlocked)],
+      FN.submit,
+      [bEv, '生病', sEvBlocked],
+      'SLOT_EVENT_BLOCKED',
+    )
+    eq('附的時段被活動擋住：整個資料庫不變（沒有新增申請）', await c.fingerprint(), before)
+    eq(
+      '附的時段被活動擋住：學員D 這筆預約沒有審核中的申請、仍已確認',
+      [
+        (
+          await q(
+            `select count(*)::int n from public.leave_requests where booking_id = $1 and status = 'pending'`,
+            [bEv],
+          )
+        )[0]?.n,
+        await c.status(bEv),
+      ],
+      [0, 'confirmed'],
+    )
+    eq('替身隨交易還原：slot_blocked_by_event 又不存在', await regproc(), null)
+
+    // (c) 替身存在、但附的是沒被擋的時段 → 可以送出；成功時交易會保留替身，用完立刻 drop
+    const rOk = await at(
+      'submit_leave_request',
+      '學員D 附別的時段（替身函式存在、這個時段沒被擋）',
+      U('D'),
+      [stub(sEvBlocked)],
+      FN.submit,
+      [bEv, '生病', sEvOk],
+      'ok',
+    )
+    await q(`drop function if exists public.slot_blocked_by_event(uuid)`)
+    eq('替身用完已刪除：slot_blocked_by_event 不存在', await regproc(), null)
+    const lEv1 = rOk[0]?.id
+    eq('附沒被擋的時段：送出成功、審核中', (await c.leave(lEv1))?.status, 'pending')
+    await ok('withdraw_leave_request', '學員D 撤回（活動擋時段用，第 2 次）', U('D'), FN.withdraw, [
+      lEv1,
+    ])
+  }
+
   // 附第二位助教的時段（同服務、不同成員）→ 可以
   const tE = await c.far('mStaff2', 'sv1')
   const lE = await submit('E', b4, '受傷', tE, '（附第二位助教的時段）')

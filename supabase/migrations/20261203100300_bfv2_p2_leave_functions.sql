@@ -27,7 +27,7 @@
 --   LEAVE_NO_SLOT、LEAVE_NOT_FOUND、INVALID_DECISION
 --   （LEAVE_SLOT_INVALID 自 2026-12-02 起不再丟出：附的時段不合格時，改丟 reschedule_booking_core 對同一個條件的代碼，
 --    即 SAME_SLOT、SLOT_NOT_FOUND、ALREADY_BOOKED、LATE_CANCEL_NO_REBOOK、SLOT_UNAVAILABLE、CROSS_TENANT、
---    SERVICE_MISMATCH、SLOT_PAST、SLOT_FULL、PURCHASE_EXPIRES_BEFORE_CLASS）
+--    SERVICE_MISMATCH、SLOT_PAST、SLOT_FULL、PURCHASE_EXPIRES_BEFORE_CLASS；活動擋時段上線後另有 SLOT_EVENT_BLOCKED）
 --
 -- 回滾：
 --   drop function if exists public.leave_requests_due_reminder();
@@ -42,7 +42,8 @@
 --   堂數處理記「不退回」（不再標成已退回），並寫歷程 booking.refund_failed；檔頭「同一位教練」更正為「同一個教練團隊」。
 -- 修改紀錄：2026-12-02 依 terry 決定，學員送出請假時附的時段，改用與教練同意改期相同的檢查
 --   （新增內部函式 check_leave_reschedule_target），不能約就當場擋下並回具體原因的代碼（不再一律回 LEAVE_SLOT_INVALID）；
---   補上原本要等教練同意時才擋的到期日、已訂過該時段、被記過學員臨時取消三項。
+--   補上原本要等教練同意時才擋的到期日、已訂過該時段、被記過學員臨時取消三項；
+--   另在最後檢查「想改去的時段被活動擋住」（SLOT_EVENT_BLOCKED；slot_blocked_by_event 由另一張 PR 新增，存在時才檢查）。
 -- ============================================================================
 
 -- ============================================================================
@@ -54,6 +55,8 @@
 --    學員自己改期才套用的取消期限、團班門檻、被教練封鎖，這裡不檢查。
 --    原預約的狀態（已確認）與開課時間由呼叫端自己檢查（core 也是先檢查這兩項，代碼相同：INVALID_STATE、SLOT_STARTED）。
 --    教練同意改期時 core 仍會在鎖定後再檢查一次（情況可能已經變了）。
+--    最後另加「被活動擋住」（SLOT_EVENT_BLOCKED）：core 本身不檢查，而是 core 新增預約時由預約表的 trigger 擋；
+--    這裡在 slot_blocked_by_event 存在時才檢查（見函式最後一段）。
 -- ============================================================================
 create or replace function public.check_leave_reschedule_target(
   p_booking_id uuid,
@@ -71,6 +74,7 @@ declare
   v_prev record;
   v_max_capacity int;
   v_p_expires timestamptz;
+  v_event_blocked boolean;
 begin
   select b.slot_id, b.tenant_id, b.service_id, b.customer_id, b.purchase_id
     into v_old
@@ -135,6 +139,17 @@ begin
      where cp.id = v_old.purchase_id;
     if v_p_expires is not null and v_p_expires < v_new_slot.start_at then
       raise exception 'PURCHASE_EXPIRES_BEFORE_CLASS' using errcode = 'P0001';
+    end if;
+  end if;
+
+  -- 活動擋住同時間的時段（放在最後：實際上是 core 全部檢查通過、要新增預約時，預約表的 trigger 才丟 SLOT_EVENT_BLOCKED）。
+  -- slot_blocked_by_event 由另一張 PR（活動擋時段）新增；兩個檔的執行順序不保證，這支函式可能還不存在，
+  -- 所以先用 to_regprocedure 確認存在才呼叫，並用動態 SQL（直接寫呼叫的話，函式不存在時這支會執行失敗）。
+  -- 不存在就略過，行為與沒有活動擋時段時相同。
+  if to_regprocedure('public.slot_blocked_by_event(uuid)') is not null then
+    execute 'select public.slot_blocked_by_event($1)' into v_event_blocked using p_new_slot_id;
+    if v_event_blocked then
+      raise exception 'SLOT_EVENT_BLOCKED' using errcode = 'P0001';
     end if;
   end if;
 end;
