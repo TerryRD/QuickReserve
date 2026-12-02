@@ -159,6 +159,53 @@ export async function listSignupStatRows(
   return rows
 }
 
+/** 行事曆用的活動欄位（只選行事曆要用的） */
+export type CalendarEventRow = {
+  id: string
+  title: string
+  start_at: string
+  end_at: string
+  /** 行事曆只顯示開放報名與停止報名的活動 */
+  status: Extract<EventStatus, 'open' | 'closed'>
+  host_member_ids: string[]
+  capacity: number
+}
+
+/**
+ * 教練端行事曆：這個教練團隊「開放報名或停止報名」而且時間與這段期間有重疊的活動
+ * （start_at < toIso 而且 end_at > fromIso），開始時間早的在前。草稿與已取消的不回傳。
+ */
+export async function listTenantEventsInRange(
+  supabase: Client,
+  tenantId: string,
+  fromIso: string,
+  toIso: string,
+): Promise<CalendarEventRow[]> {
+  const { data, error } = await supabase
+    .from('events')
+    .select('id, title, start_at, end_at, status, host_member_ids, capacity')
+    .eq('tenant_id', tenantId)
+    .in('status', ['open', 'closed'])
+    .lt('start_at', toIso)
+    .gt('end_at', fromIso)
+    .order('start_at', { ascending: true })
+  if (error || !data) throw readFailed('listTenantEventsInRange', error)
+  return data
+    .filter(
+      (row): row is typeof row & { status: CalendarEventRow['status'] } =>
+        row.status === 'open' || row.status === 'closed',
+    )
+    .map((row) => ({
+      id: row.id,
+      title: row.title,
+      start_at: row.start_at,
+      end_at: row.end_at,
+      status: row.status,
+      host_member_ids: row.host_member_ids ?? [],
+      capacity: row.capacity,
+    }))
+}
+
 /** 收款帳號；還沒設定回 null */
 export async function getTenantPaymentSettings(
   supabase: Client,
