@@ -66,6 +66,10 @@
   /settings/account            個人帳號設定（姓名 / 密碼 / Email）— Owner & Staff
   /packages                    課堂管理 ?tab=all|1on1|group|draft（按服務分組）（S4）
   /packages/pending            購買申請（審核中）佇列 + 4 KpiCard（S4）
+  /events                      活動清單 ?tab=active|draft|ended|cancelled（上線開關 NEXT_PUBLIC_EVENTS_ENABLED 沒開時找不到頁面）
+  /events/new                  新增活動（基本資料、名額與候補、費用與付款、報名表單題目）
+  /events/[eventId]/edit       編輯活動（有人報名後鎖住費用、付款方式、不退費天數；儲存前提醒撞到的預約）
+  /settings/payment            收款帳號（Owner 可改、助教唯讀；同一個上線開關）
 
 (customer) — 學員後台
   /my-bookings                 我的預約 + 4 KpiCard + DateStrip 群組 + 改期 link

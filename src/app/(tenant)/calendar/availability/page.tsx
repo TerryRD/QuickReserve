@@ -6,12 +6,15 @@ import { SectionHead } from '@/components/ui/section-head'
 import TemplatesSection from './templates-section'
 import EventsSection from './events-section'
 import EffectivePreview from './effective-preview'
+import { EVENTS_ENABLED } from '@/lib/events/flags'
 
 const SETTINGS_NAV_ITEMS = [
   { href: '/settings/profile', label: '公開頁', eng: 'PROFILE' },
   { href: '/settings/notifications', label: '通知', eng: 'NOTIF' },
   { href: '/calendar/availability', label: '作息', eng: 'AVAILABILITY' },
   { href: '/calendar/rules', label: '重複', eng: 'RULES' },
+  // 活動報名的收款帳號；上線開關沒開時不顯示
+  ...(EVENTS_ENABLED ? [{ href: '/settings/payment', label: '收款', eng: 'PAYMENT' }] : []),
 ]
 
 export default function AvailabilityPage() {
