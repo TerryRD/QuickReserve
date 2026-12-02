@@ -10,20 +10,13 @@ import {
 } from '@/components/ui/dialog'
 import { formatTaipeiDateTime, formatTaipeiTime } from '@/lib/taipei-time'
 import SlotPopover from './slot-popover'
+import { SLOT_STATUS_BADGE } from './slot-status-badge'
 import type { SlotDisplay, WeekGridEvent } from './week-grid'
 
 /** 「+N」清單裡的一列：時段或活動 */
 export type WeekMoreEntry =
   | { kind: 'slot'; slot: SlotDisplay }
   | { kind: 'event'; event: WeekGridEvent }
-
-// 狀態小標：與 list-view.tsx 的 STATUS_BADGE 相同（第二處使用，先各自宣告）
-const STATUS_BADGE: Record<SlotDisplay['status'], { label: string; cls: string }> = {
-  available: { label: '可預約', cls: 'bg-blue-100 text-blue-800' },
-  pending: { label: '待確認', cls: 'bg-amber-100 text-amber-800' },
-  booked: { label: '已預約', cls: 'bg-emerald-100 text-emerald-800' },
-  cancelled: { label: '已取消', cls: 'bg-slate-200 text-slate-600' },
-}
 
 const ROW_CLASS =
   'flex w-full items-center gap-3 rounded-lg bg-muted/40 px-3 py-2 text-left text-sm transition hover:bg-muted'
@@ -70,7 +63,7 @@ export default function WeekMoreDialog({
 
 function SlotRow({ slot: s }: { slot: SlotDisplay }) {
   const timeLabel = `${formatTaipeiTime(s.startAt)}-${formatTaipeiTime(s.endAt)}`
-  const badge = STATUS_BADGE[s.status]
+  const badge = SLOT_STATUS_BADGE[s.status]
   return (
     <SlotPopover slot={s} timeLabel={timeLabel}>
       <button type="button" className={ROW_CLASS}>
@@ -94,13 +87,25 @@ function EventRow({
   event: WeekGridEvent
   renderEvent?: (event: WeekGridEvent, trigger: React.ReactElement) => React.ReactNode
 }) {
+  // 示意圖 E9b：「活動　名稱・帶活動的教練・N/上限」，沒給的欄位不寫
+  const extras = [
+    event.hostLabels?.length ? event.hostLabels.join('、') : null,
+    event.seatsTaken !== undefined && event.capacity !== undefined
+      ? `${event.seatsTaken}/${event.capacity}`
+      : null,
+  ].filter((x): x is string => !!x)
   const trigger = (
-    <button type="button" className={ROW_CLASS}>
+    <button
+      type="button"
+      className={ROW_CLASS}
+      data-testid="week-more-event"
+      data-event-id={event.id}
+    >
       <span className="w-24 shrink-0 font-mono text-xs text-muted-foreground">
         {formatTaipeiTime(event.startAt)}-{formatTaipeiTime(event.endAt)}
       </span>
       <span className="min-w-0 flex-1 truncate">
-        <b>活動</b>　{event.title}
+        <b>活動</b>　{[event.title, ...extras].join('・')}
       </span>
     </button>
   )

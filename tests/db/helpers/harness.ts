@@ -63,6 +63,52 @@ export async function call(
   }
 }
 
+/** callAt 的前置句子：純 SQL，或 [SQL, 參數] */
+export type SetupSql = string | readonly [string, readonly unknown[]]
+
+/**
+ * 在「同一個交易」裡先以管理者身分跑前置句子，再以某個身分執行 SQL；錯誤不丟例外。
+ *
+ * 用途：測時間臨界值。Postgres 的 now() 在同一個交易裡是同一個值，所以前置句子把資料設成
+ * 「now()」「now() - 1 秒」時，被呼叫的函式看到的 now() 與它完全相同，「剛好等於」可以精確重現，
+ * 不必假設測試跑得夠快。函式報錯時整個交易（含前置句子）一起還原。
+ */
+export async function callAt(
+  db: PGlite,
+  who: Who,
+  setup: readonly SetupSql[],
+  sql: string,
+  params: unknown[] = [],
+): Promise<CallResult> {
+  try {
+    const rows = await db.transaction(async (tx) => {
+      for (const s of setup) {
+        if (typeof s === 'string') await tx.query(s)
+        else await tx.query(s[0], [...s[1]])
+      }
+      if (who !== 'super') {
+        if (who.role) await tx.query(`set local role ${who.role}`)
+        const claims = claimsOf(who)
+        if (claims) {
+          await tx.query(`select set_config('request.jwt.claims', $1, true)`, [
+            JSON.stringify(claims),
+          ])
+        }
+      }
+      return (await tx.query<Row>(sql, params)).rows
+    })
+    return { ok: true, rows }
+  } catch (e) {
+    const x = e as Record<string, unknown>
+    return {
+      ok: false,
+      code: x.code as string | undefined,
+      message: String(x.message ?? e),
+      where: x.where as string | undefined,
+    }
+  }
+}
+
 /** 回傳一個「以某個身分執行 SQL」的函式；錯誤會丟例外 */
 export function asWho(db: PGlite, who: Who) {
   return async (sql: string, params: unknown[] = []): Promise<Row[]> => {
@@ -141,18 +187,44 @@ export class Recorder {
     expected: string,
   ): Promise<CallResult> {
     const r = await call(db, who, sql, params)
+    this.recordCall(`${fn} | ${label}`, r, expected)
+    return r
+  }
+
+  /** 同 check，但先在同一個交易裡跑前置句子（見 callAt：測時間臨界值用） */
+  async checkAt(
+    db: PGlite,
+    fn: string,
+    label: string,
+    who: Who,
+    setup: readonly SetupSql[],
+    sql: string,
+    params: unknown[],
+    expected: string,
+  ): Promise<CallResult> {
+    const r = await callAt(db, who, setup, sql, params)
+    this.recordCall(`${fn} | ${label}`, r, expected)
+    return r
+  }
+
+  /** 兩個值轉成 JSON 後相同才算通過 */
+  eq(label: string, actual: unknown, expected: unknown): void {
+    const a = JSON.stringify(actual)
+    const e = JSON.stringify(expected)
+    this.ok(label, a === e, `預期 ${e}，實際 ${a}`)
+  }
+
+  private recordCall(name: string, r: CallResult, expected: string): void {
     const pass = expected === 'ok' ? r.ok : !r.ok && r.message.includes(expected)
     const got = r.ok
       ? JSON.stringify(r.rows).slice(0, 300)
       : `${r.code} ${r.message}${r.where ? ' | where=' + r.where.replace(/\n/g, ' / ') : ''}`
-    const name = `${fn} | ${label}`
     this.results.push({
       label: name,
       pass,
       detail: `預期 ${expected}，實際 ${got}`,
       knownIssue: this.knownIssues[name],
     })
-    return r
   }
 
   /** 跑完整個流程；流程中途丟出非預期的例外時，記成一條不通過的檢查（後面的檢查就不會出現） */
@@ -288,6 +360,58 @@ export async function createSlot(
     `insert into public.availability_slots (tenant_id, member_id, service_id, start_at, end_at)
      values ($1, $2, $3, now() + make_interval(mins => $4), now() + make_interval(mins => $4 + $5)) returning id`,
     [tenantId, memberId, serviceId, offsetMinutes, durMinutes],
+  )
+  return r.rows[0].id
+}
+
+/** 新增一位學員（auth.users＋customers） */
+export async function createCustomer(db: PGlite, name: string): Promise<string> {
+  const id = await createUser(db, `${name}-${randomUUID()}@example.test`)
+  await db.query(`insert into public.customers (id, display_name) values ($1, $2)`, [id, name])
+  return id
+}
+
+/** 新增一位平台管理員（auth.users＋platform_admins） */
+export async function createPlatformAdmin(db: PGlite): Promise<string> {
+  const id = await createUser(db)
+  await db.query(`insert into public.platform_admins (user_id) values ($1)`, [id])
+  return id
+}
+
+/** 新增一個服務 */
+export async function createService(
+  db: PGlite,
+  tenantId: string,
+  opts: { name: string; maxCapacity: number; minAttendance: number; cancelDeadlineHours: number },
+): Promise<string> {
+  const r = await db.query<Row>(
+    `insert into public.services (tenant_id, name, duration_minutes, max_capacity, min_attendance, cancel_deadline_hours)
+     values ($1, $2, 30, $3, $4, $5) returning id`,
+    [tenantId, opts.name, opts.maxCapacity, opts.minAttendance, opts.cancelDeadlineHours],
+  )
+  return r.rows[0].id
+}
+
+/**
+ * 新增一筆已核准的購買。expiresSql 是到期日的 SQL 運算式（例如 "now() + interval '60 days'"、'null'），
+ * 只接受測試程式自己寫的字串。
+ */
+export async function createPurchase(
+  db: PGlite,
+  opts: {
+    tenantId: string
+    customerId: string
+    serviceId: string
+    total?: number
+    expiresSql?: string
+  },
+): Promise<string> {
+  const r = await db.query<Row>(
+    `insert into public.customer_purchases (tenant_id, customer_id, service_id, classes_total, classes_used,
+       expires_at, payment_self_reported, approval_status, approved_at)
+     values ($1, $2, $3, $4, 0, ${opts.expiresSql ?? "now() + interval '60 days'"}, 'claimed_paid', 'confirmed', now())
+     returning id`,
+    [opts.tenantId, opts.customerId, opts.serviceId, opts.total ?? 10],
   )
   return r.rows[0].id
 }
