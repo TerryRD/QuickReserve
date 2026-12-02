@@ -547,6 +547,323 @@ export type Database = {
         }
         Relationships: []
       }
+      event_lookup_attempts: {
+        Row: {
+          created_at: string
+          event_id: string
+          id: number
+          source_hash: string
+          tenant_id: string
+        }
+        Insert: {
+          created_at?: string
+          event_id: string
+          id?: never
+          source_hash: string
+          tenant_id: string
+        }
+        Update: {
+          created_at?: string
+          event_id?: string
+          id?: never
+          source_hash?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'event_lookup_attempts_event_id_fkey'
+            columns: ['event_id']
+            isOneToOne: false
+            referencedRelation: 'events'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'event_lookup_attempts_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      event_questions: {
+        Row: {
+          allow_other: boolean
+          created_at: string
+          display_order: number
+          event_id: string
+          help_text: string
+          id: string
+          is_active: boolean
+          is_required: boolean
+          kind: string
+          label: string
+          options: Json
+          settings: Json
+          tenant_id: string
+          updated_at: string
+        }
+        Insert: {
+          allow_other?: boolean
+          created_at?: string
+          display_order?: number
+          event_id: string
+          help_text?: string
+          id?: string
+          is_active?: boolean
+          is_required?: boolean
+          kind: string
+          label: string
+          options?: Json
+          settings?: Json
+          tenant_id: string
+          updated_at?: string
+        }
+        Update: {
+          allow_other?: boolean
+          created_at?: string
+          display_order?: number
+          event_id?: string
+          help_text?: string
+          id?: string
+          is_active?: boolean
+          is_required?: boolean
+          kind?: string
+          label?: string
+          options?: Json
+          settings?: Json
+          tenant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'event_questions_event_id_fkey'
+            columns: ['event_id']
+            isOneToOne: false
+            referencedRelation: 'events'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'event_questions_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      event_signups: {
+        Row: {
+          access_token: string
+          amount: number
+          answers: Json
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          created_at: string
+          event_id: string
+          headcount: number
+          hold_expires_at: string | null
+          id: string
+          name: string
+          paid_at: string | null
+          paid_by: string | null
+          payment_method: string
+          phone: string
+          promoted_at: string | null
+          refund_marked_at: string | null
+          refund_marked_by: string | null
+          refund_state: string | null
+          signup_no: number
+          source_hash: string | null
+          status: string
+          status_before_paid: string | null
+          tenant_id: string
+          transfer_last5: string | null
+          transfer_reported_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          access_token?: string
+          amount: number
+          answers?: Json
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          event_id: string
+          headcount?: number
+          hold_expires_at?: string | null
+          id?: string
+          name: string
+          paid_at?: string | null
+          paid_by?: string | null
+          payment_method: string
+          phone: string
+          promoted_at?: string | null
+          refund_marked_at?: string | null
+          refund_marked_by?: string | null
+          refund_state?: string | null
+          signup_no: number
+          source_hash?: string | null
+          status: string
+          status_before_paid?: string | null
+          tenant_id: string
+          transfer_last5?: string | null
+          transfer_reported_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string
+          amount?: number
+          answers?: Json
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          event_id?: string
+          headcount?: number
+          hold_expires_at?: string | null
+          id?: string
+          name?: string
+          paid_at?: string | null
+          paid_by?: string | null
+          payment_method?: string
+          phone?: string
+          promoted_at?: string | null
+          refund_marked_at?: string | null
+          refund_marked_by?: string | null
+          refund_state?: string | null
+          signup_no?: number
+          source_hash?: string | null
+          status?: string
+          status_before_paid?: string | null
+          tenant_id?: string
+          transfer_last5?: string | null
+          transfer_reported_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'event_signups_event_id_fkey'
+            columns: ['event_id']
+            isOneToOne: false
+            referencedRelation: 'events'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'event_signups_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      events: {
+        Row: {
+          cancel_reason: string | null
+          cancelled_at: string | null
+          capacity: number
+          code: string
+          created_at: string
+          created_by: string | null
+          description: string
+          end_at: string
+          fee: number
+          host_member_ids: string[]
+          id: string
+          location: string
+          max_per_signup: number
+          no_refund_days: number
+          notify_new_signup: boolean
+          payment_method: string
+          purge_summary: Json | null
+          refund_note: string
+          signup_close_at: string | null
+          signup_prefix: string
+          signups_purged_at: string | null
+          start_at: string
+          status: string
+          tenant_id: string
+          time_changed_at: string | null
+          title: string
+          transfer_hold_hours: number
+          updated_at: string
+          waitlist_enabled: boolean
+        }
+        Insert: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          capacity?: number
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          end_at: string
+          fee?: number
+          host_member_ids?: string[]
+          id?: string
+          location?: string
+          max_per_signup?: number
+          no_refund_days?: number
+          notify_new_signup?: boolean
+          payment_method?: string
+          purge_summary?: Json | null
+          refund_note?: string
+          signup_close_at?: string | null
+          signup_prefix?: string
+          signups_purged_at?: string | null
+          start_at: string
+          status?: string
+          tenant_id: string
+          time_changed_at?: string | null
+          title: string
+          transfer_hold_hours?: number
+          updated_at?: string
+          waitlist_enabled?: boolean
+        }
+        Update: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          capacity?: number
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          end_at?: string
+          fee?: number
+          host_member_ids?: string[]
+          id?: string
+          location?: string
+          max_per_signup?: number
+          no_refund_days?: number
+          notify_new_signup?: boolean
+          payment_method?: string
+          purge_summary?: Json | null
+          refund_note?: string
+          signup_close_at?: string | null
+          signup_prefix?: string
+          signups_purged_at?: string | null
+          start_at?: string
+          status?: string
+          tenant_id?: string
+          time_changed_at?: string | null
+          title?: string
+          transfer_hold_hours?: number
+          updated_at?: string
+          waitlist_enabled?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'events_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       notification_log: {
         Row: {
           body: string | null
@@ -997,6 +1314,44 @@ export type Database = {
           },
         ]
       }
+      tenant_payment_settings: {
+        Row: {
+          account_name: string
+          account_number: string
+          bank_code: string
+          bank_name: string
+          tenant_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          account_name: string
+          account_number: string
+          bank_code: string
+          bank_name: string
+          tenant_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          account_name?: string
+          account_number?: string
+          bank_code?: string
+          bank_name?: string
+          tenant_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_payment_settings_tenant_id_fkey'
+            columns: ['tenant_id']
+            isOneToOne: true
+            referencedRelation: 'tenants'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       tenant_photos: {
         Row: {
           caption: string | null
@@ -1271,6 +1626,55 @@ export type Database = {
       }
       current_user_owner_tenant_ids: { Args: never; Returns: string[] }
       current_user_tenant_ids: { Args: never; Returns: string[] }
+      event_cancel: {
+        Args: { p_event_id: string; p_reason: string }
+        Returns: Json
+      }
+      event_seats_taken: { Args: { p_event_id: string }; Returns: number }
+      event_signup_cancel_self: {
+        Args: { p_access_token: string }
+        Returns: Json
+      }
+      event_signup_create: {
+        Args: {
+          p_allow_waitlist: boolean
+          p_answers: Json
+          p_event_id: string
+          p_headcount: number
+          p_name: string
+          p_phone: string
+          p_source_hash: string
+        }
+        Returns: string
+      }
+      event_signup_find: {
+        Args: {
+          p_event_id: string
+          p_name: string
+          p_phone: string
+          p_source_hash: string
+        }
+        Returns: string | null
+      }
+      event_signup_get: { Args: { p_access_token: string }; Returns: Json }
+      event_signup_report_transfer: {
+        Args: { p_access_token: string; p_last5: string }
+        Returns: Json
+      }
+      event_signup_set_paid: {
+        Args: { p_paid: boolean; p_signup_id: string }
+        Returns: Json
+      }
+      event_signup_tenant_action: {
+        Args: {
+          p_action: string
+          p_force?: boolean
+          p_reason: string
+          p_signup_id: string
+        }
+        Returns: Json
+      }
+      event_signups_refresh: { Args: { p_event_id: string }; Returns: number }
       is_own_slot_booking: { Args: { p_booking_id: string }; Returns: boolean }
       is_platform_admin: { Args: never; Returns: boolean }
       mark_no_show_bookings: { Args: { p_lookback?: unknown }; Returns: number }
