@@ -45,6 +45,8 @@ const EXEC: Record<string, [boolean, boolean, boolean]> = {
   'void_pending_leave(uuid,text)': [false, false, true],
   'void_pending_substitution(uuid,uuid,text)': [false, false, true],
   'reschedule_booking_core(uuid,uuid,text,text,boolean,text)': [false, false, true],
+  // 2026-12-02 新增：送出請假時檢查附的時段（與 reschedule_booking_core 同一套條件）
+  'check_leave_reschedule_target(uuid,uuid)': [false, false, true],
 }
 
 await c.rec.run(async () => {
@@ -279,6 +281,29 @@ await c.rec.run(async () => {
         null,
       ])
     )[0]?.id
+    // 請假申請的讀取（2026-12-02 terry 決定：同一個教練團隊的在職助教讀得到別的教練時段的申請，只能看、不能處理）
+    {
+      const sees = async (w: string, lid: string) => {
+        const r = await call(c.db, U(w), `select id from public.leave_requests where id = $1`, [
+          lid,
+        ])
+        return r.ok ? r.rows.length === 1 : `錯誤：${r.message}`
+      }
+      eq(
+        '讀取請假申請：助教讀得到第二位助教時段的申請、讀得到 Owner 時段的申請',
+        [await sees('staff', lrStaff2), await sees('staff', lr)],
+        [true, true],
+      )
+      eq(
+        '讀取請假申請：已移除的助教、別的教練團隊的 Owner、無關的學員F 都讀不到',
+        [
+          await sees('removed', lrStaff2),
+          await sees('owner2', lrStaff2),
+          await sees('F', lrStaff2),
+        ],
+        [false, false, false],
+      )
+    }
     const pendStaff2 = await c.insertBooking('pending', await c.far('mStaff2', 'sv1'), 'F')
     const sStaff2 = await c.far('mStaff2', 'sv1')
     const before3 = await c.fingerprint()

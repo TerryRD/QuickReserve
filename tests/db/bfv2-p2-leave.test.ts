@@ -258,34 +258,146 @@ await c.rec.run(async () => {
   const l2b = await submit('B', b2, '家裡有事', null, '（撤回後再送）')
   eq('撤回後再送：新的一筆審核中', (await c.leave(l2b))?.status, 'pending')
 
-  // 8. 附的時段不合格
+  // 8. 附的時段不合格 → 送出當下就擋，代碼與「教練同意改期」被擋的代碼相同
+  //    （2026-12-02 terry 決定：送出時做與 reschedule_booking_core 同一套檢查；改前一律是 LEAVE_SLOT_INVALID）
+  //    每個條件比三條：送出請假、教練同意改期（直接造一筆附該時段的審核中申請）、直接呼叫 core（同意請假改期的參數）。
   {
     const sFull = await c.far('mOwner', 'sv1')
     await c.book('F', sFull, '預約（把一對一訂滿）')
     const sClosed = await c.far('mOwner', 'sv1')
     await ok('close_slot', 'Owner 關閉空時段（附時段用）', U('owner'), FN.close, [sClosed, null])
     const sOther = await createSlot(c.db, id.tenant2!, id.mOwner2!, id.t2sv1!, 3 * 24 * 60)
-    const cases: Array<[string, string]> = [
-      ['不同服務（團班）', await c.far('mOwner', 'sv2')],
-      ['已額滿', sFull],
-      ['已開課', await c.past('mOwner', 'sv1')],
-      ['原本的時段', (await c.booking(b4)).slot_id],
-      ['已關閉', sClosed],
-      ['別的教練團隊', sOther],
-      ['不存在', ZERO],
+    // 學員E 自己已經訂了的時段
+    const sMine = await c.far('mOwner', 'sv1')
+    await c.book('E', sMine, '預約（已訂過的時段用）')
+    // 學員E 在這個時段被記過「學員臨時取消」
+    const sLate = await c.soon('mOwner', 'sv1')
+    const bLate = await c.book('E', sLate, '預約（之後被記臨時取消）')
+    await ok('late_cancel_booking', 'Owner 代登學員E 臨時取消（附時段用）', U('owner'), FN.late, [
+      bLate,
+      '沒來',
+    ])
+    // 學員E 的一對一購買 60 天後到期；61 天後的時段晚於到期日
+    const sAfterExpiry = await c.slotAt('mOwner', 'sv1', 61 * 24 * 60)
+    // 名額已滿但時段狀態沒跟上（core 的 SLOT_FULL 這道保險）：一對一訂滿後，在同一個交易裡把狀態改回可預約
+    const sStale = await c.far('mOwner', 'sv1')
+    await c.book('G', sStale, '預約（名額已滿、狀態沒跟上用）')
+    const staleSetup: SetupSql = [
+      `update public.availability_slots set status = 'available' where id = $1`,
+      [sStale],
+    ]
+    const sNearExpiry = await c.far('mOwner', 'sv1')
+    const nearExpirySetup: SetupSql = [
+      `update public.customer_purchases
+          set expires_at = (select start_at from public.availability_slots where id = $2) - interval '1 second'
+        where id = $1`,
+      [id.p_E_sv1, sNearExpiry],
+    ]
+    const cases: Array<[string, string, string, SetupSql[]]> = [
+      ['原本的時段', (await c.booking(b4)).slot_id, 'SAME_SLOT', []],
+      ['已經訂了這個時段', sMine, 'ALREADY_BOOKED', []],
+      ['在這個時段被記過學員臨時取消', sLate, 'LATE_CANCEL_NO_REBOOK', []],
+      ['已額滿（時段狀態＝已滿）', sFull, 'SLOT_UNAVAILABLE', []],
+      ['已關閉', sClosed, 'SLOT_UNAVAILABLE', []],
+      ['別的教練團隊', sOther, 'CROSS_TENANT', []],
+      ['不同服務（團班）', await c.far('mOwner', 'sv2'), 'SERVICE_MISMATCH', []],
+      ['已開課', await c.past('mOwner', 'sv1'), 'SLOT_PAST', []],
+      ['名額已滿、時段狀態還是可預約', sStale, 'SLOT_FULL', [staleSetup]],
+      ['上課時間晚於購買到期日（61 天後）', sAfterExpiry, 'PURCHASE_EXPIRES_BEFORE_CLASS', []],
+      [
+        '購買到期日＝上課時間 − 1 秒（臨界值）',
+        sNearExpiry,
+        'PURCHASE_EXPIRES_BEFORE_CLASS',
+        [nearExpirySetup],
+      ],
     ]
     const before2 = await c.fingerprint()
-    for (const [label, slot] of cases) {
-      await err(
+    for (const [label, slot, code, setup] of cases) {
+      await at(
         'submit_leave_request',
-        `學員E 附的時段：${label}`,
+        `學員E 附的時段：${label} → ${code}`,
         U('E'),
+        setup,
         FN.submit,
         [b4, '生病', slot],
-        'LEAVE_SLOT_INVALID',
+        code,
+      )
+      const lid = randomUUID()
+      await at(
+        'resolve_leave_request',
+        `一致性：同一個時段（${label}）由 Owner 同意改期 → ${code}`,
+        U('owner'),
+        [
+          ...setup,
+          [
+            `insert into public.leave_requests (id, tenant_id, booking_id, customer_id, reason, requested_slot_id)
+             values ($1, $2, $3, $4, '生病', $5)`,
+            [lid, id.tenant, b4, id.E, slot],
+          ],
+        ],
+        FN.resolve,
+        [lid, 'approve_reschedule', null],
+        code,
+      )
+      await at(
+        'reschedule_booking_core',
+        `一致性：同一個時段（${label}）直接呼叫 core（同意請假改期的參數）→ ${code}`,
+        { uid: id.owner },
+        setup,
+        `select * from public.reschedule_booking_core($1, $2, 'owner', '生病', false, 'leave_request')`,
+        [b4, slot],
+        code,
       )
     }
-    eq('附的時段不合格的 7 種情況：整個資料庫不變', await c.fingerprint(), before2)
+    // 不存在的時段：請假申請的「想改去的時段」有外鍵，造不出指向不存在時段的申請，只比送出與 core
+    await err(
+      'submit_leave_request',
+      '學員E 附的時段：不存在 → SLOT_NOT_FOUND',
+      U('E'),
+      FN.submit,
+      [b4, '生病', ZERO],
+      'SLOT_NOT_FOUND',
+    )
+    await at(
+      'reschedule_booking_core',
+      '一致性：不存在的時段直接呼叫 core → SLOT_NOT_FOUND',
+      { uid: id.owner },
+      [],
+      `select * from public.reschedule_booking_core($1, $2, 'owner', '生病', false, 'leave_request')`,
+      [b4, ZERO],
+      'SLOT_NOT_FOUND',
+    )
+    eq(
+      `附的時段不合格的 ${cases.length + 1} 種情況（送出、同意改期、core 各自被擋）：整個資料庫不變（沒有新增申請、預約狀態、歷程與通知筆數不變）`,
+      await c.fingerprint(),
+      before2,
+    )
+    eq(
+      '附的時段不合格：學員E 這筆預約沒有任何請假申請、仍已確認',
+      [
+        (
+          await q(`select count(*)::int n from public.leave_requests where booking_id = $1`, [b4])
+        )[0]?.n,
+        await c.status(b4),
+      ],
+      [0, 'confirmed'],
+    )
+    // 臨界值的另一邊：購買到期日＝上課時間 → 可以送（core 用「到期日早於上課時間」才擋）
+    const bEq = await c.book('H', await c.soon('mOwner', 'sv1'), '預約（到期日臨界值用）')
+    const sEq = await c.far('mOwner', 'sv1')
+    await q(
+      `update public.customer_purchases
+          set expires_at = (select start_at from public.availability_slots where id = $2)
+        where id = $1`,
+      [id.p_H_sv1, sEq],
+    )
+    const lEq = await submit('H', bEq, '生病', sEq, '（附時段：購買到期日＝上課時間）')
+    eq('購買到期日＝上課時間：送出成功、審核中', (await c.leave(lEq))?.status, 'pending')
+    await ok('withdraw_leave_request', '學員H 撤回（到期日臨界值用）', U('H'), FN.withdraw, [lEq])
+    await q(
+      `update public.customer_purchases set expires_at = now() + interval '60 days' where id = $1`,
+      [id.p_H_sv1],
+    )
   }
   // 附第二位助教的時段（同服務、不同成員）→ 可以
   const tE = await c.far('mStaff2', 'sv1')
@@ -1007,11 +1119,15 @@ await c.rec.run(async () => {
   // 五、讀取範圍（計畫 T15-20）
   // =========================================================================
   {
+    // Owner 時段的一筆審核中申請：助教讀得到，但不能處理（2026-12-02 terry 決定：只能看、不能處理）
+    const bRead = await c.book('B', await c.soon('mOwner', 'sv1'), '預約（讀取範圍：Owner 時段）')
+    const lRead = await submit('B', bRead, '生病', null, '（Owner 時段，助教讀取用）')
     const all = await q(
-      `select lr.id, lr.customer_id, s.member_id
+      `select lr.id, lr.customer_id, lr.tenant_id, s.member_id
          from public.leave_requests lr join public.bookings b on b.id = lr.booking_id
          join public.availability_slots s on s.id = b.slot_id order by lr.id`,
     )
+    const inTenant = all.filter((x) => x.tenant_id === id.tenant)
     const ids = (rows: { id: string }[]) => rows.map((x) => x.id).sort()
     const see = async (who: string) => {
       const r = await call(c.db, U(who), `select id from public.leave_requests order by id`)
@@ -1023,11 +1139,46 @@ await c.rec.run(async () => {
       ids(all.filter((x) => x.customer_id === id.A)),
     )
     eq(
-      '讀取：助教只看到自己時段的申請',
-      await see('staff'),
-      ids(all.filter((x) => x.member_id === id.mStaff)),
+      '讀取：學員F 只看到自己的申請（看不到別的學員的）',
+      await see('F'),
+      ids(all.filter((x) => x.customer_id === id.F)),
     )
-    eq('讀取：Owner 看到整個教練團隊的申請', await see('owner'), ids(all))
+    // 2026-12-02 改：原本「助教只看到自己時段的申請」，改成在職助教看得到整個教練團隊的申請
+    eq(
+      '讀取：在職助教看到整個教練團隊的申請（含別的教練時段的）',
+      await see('staff'),
+      ids(inTenant),
+    )
+    eq('讀取：第二位助教也看到整個教練團隊的申請', await see('staff2'), ids(inTenant))
+    c.rec.ok(
+      '讀取：助教讀得到的申請裡，有不是自己時段的（Owner 時段那筆）',
+      (await see('staff')).includes(lRead) && inTenant.some((x) => x.member_id !== id.mStaff),
+    )
+    {
+      const before = await c.fingerprint()
+      await err(
+        'resolve_leave_request',
+        '助教讀得到 Owner 時段的申請，但處理（同意退回）被擋',
+        U('staff'),
+        FN.resolve,
+        [lRead, 'approve_refund', null],
+        'FORBIDDEN',
+      )
+      await err(
+        'resolve_leave_request',
+        '第二位助教處理 Owner 時段的申請（不同意）被擋',
+        U('staff2'),
+        FN.resolve,
+        [lRead, 'reject', '不行'],
+        'FORBIDDEN',
+      )
+      eq(
+        '助教處理別的時段的申請被擋：整個資料庫不變、申請仍審核中',
+        [await c.fingerprint(), (await c.leave(lRead))?.status],
+        [before, 'pending'],
+      )
+    }
+    eq('讀取：Owner 看到整個教練團隊的申請', await see('owner'), ids(inTenant))
     eq('讀取：平台管理員看到全部', await see('admin'), ids(all))
     eq('讀取：別的教練團隊的 Owner 看不到', await see('owner2'), [])
     eq('讀取：已移除的助教看不到', await see('removed'), [])
