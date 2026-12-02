@@ -8,6 +8,13 @@
 -- 排程的修改（每日工作多呼叫 event_daily_cleanup）在另一個檔：
 --   20261202100100_event_signup_cron.sql（上線時才執行，要在本檔之後）
 --
+-- 2026-12-02 第二版（執行前的修改；與第一版的差別）：
+--   1. event_signups 多兩欄：promoted_by（誰按的轉成正式報名）、cancelled_by_user_id（哪位教練取消的），
+--      名單才能照示意圖顯示「王教練 12/18 取消」「由候補轉入（王教練）」。
+--   2. event_signup_set_paid 多一個參數 p_force：逾期的報名按已收款會超過名額上限時，先回 OVER_CAPACITY。
+--   3. event_signup_get：多回 refund_marked_at（結果頁顯示退款日期）；
+--      收款帳號只在「待付款、逾期釋出」回傳，已填末 5 碼與已收款不再回傳。
+--
 -- 語法與行為檢查：2026-12-02 在本機的記憶體版 Postgres（PGlite，不連任何真實資料庫）
 --   連跑兩次通過，並逐一呼叫每支函式的每個分支、每條防線；前置的表與函式是用空殼代替的，
 --   所以「與正式庫現有物件相容」這一點仍要以正式庫為準。
@@ -46,7 +53,7 @@
 --  12. 四張表的存取規則：沒登入的人與學員帳號完全不能讀寫；
 --      教練團隊成員（Owner、助教）可讀寫自己團隊的活動與題目、可讀報名；
 --      收款帳號只有 Owner 可寫                                      〔規格 §19 #7〕
---  13. ★【這一項待 terry 同意；不同意時刪掉本檔第 13 段即可】
+--  13. ★【terry 2026-12-02 已同意】
 --      「查詢我的報名」的次數限制：第五張表 event_lookup_attempts（只記活動、來源雜湊、時間），
 --      event_signup_find 換成多一個來源參數的版本（同一來源同一場 10 分鐘最多 5 次）。
 --      第 13 段整段拿掉時：event_signup_find 留在第 8 段的三個參數版本（找不到丟 SIGNUP_NOT_FOUND、
@@ -62,7 +69,8 @@
 --
 -- 與既有物件的接觸點（全部是「新物件指向既有物件」，既有物件本身不改）：
 --   外鍵指向既有表：tenants(id)（五張新表的 tenant_id，on delete cascade）、
---     auth.users(id)（events.created_by、event_signups.paid_by、event_signups.refund_marked_by、
+--     auth.users(id)（events.created_by、event_signups.paid_by、event_signups.promoted_by、
+--       event_signups.cancelled_by_user_id、event_signups.refund_marked_by、
 --     tenant_payment_settings.updated_by，on delete set null）
 --   用到的既有函式：set_updated_at()、is_platform_admin()、current_user_tenant_ids()、
 --     current_user_owner_tenant_ids()、auth.uid()
@@ -99,12 +107,12 @@
 --   select has_function_privilege('service_role',
 --     'public.event_signup_get(text)', 'execute');                                     -- 預期 true
 --   select has_function_privilege('anon',
---     'public.event_signup_set_paid(uuid,boolean)', 'execute');                         -- 預期 false
+--     'public.event_signup_set_paid(uuid,boolean,boolean)', 'execute');                         -- 預期 false
 --   select has_function_privilege('authenticated',
---     'public.event_signup_set_paid(uuid,boolean)', 'execute');                         -- 預期 true
+--     'public.event_signup_set_paid(uuid,boolean,boolean)', 'execute');                         -- 預期 true
 --   select has_function_privilege('authenticated',
 --     'public.event_daily_cleanup()', 'execute');                                       -- 預期 false
---   -- 第 13 段（待 terry 同意）有執行時：
+--   -- 第 13 段（terry 2026-12-02 已同意）有執行時：
 --   select rowsecurity from pg_tables where schemaname = 'public' and tablename = 'event_lookup_attempts';  -- true
 --   select count(*) from pg_policies where tablename = 'event_lookup_attempts';                           -- 0
 --   select has_table_privilege('authenticated', 'public.event_lookup_attempts', 'select');                -- false
@@ -116,7 +124,7 @@
 --   drop function if exists public.event_daily_cleanup();
 --   drop function if exists public.event_cancel(uuid, text);
 --   drop function if exists public.event_signup_tenant_action(uuid, text, text, boolean);
---   drop function if exists public.event_signup_set_paid(uuid, boolean);
+--   drop function if exists public.event_signup_set_paid(uuid, boolean, boolean);
 --   drop function if exists public.event_signups_refresh(uuid);
 --   drop function if exists public.event_signup_cancel_self(text);
 --   drop function if exists public.event_signup_report_transfer(text, text);
@@ -353,11 +361,13 @@ create table if not exists public.event_signups (
   transfer_reported_at timestamptz,
   hold_expires_at      timestamptz,
   promoted_at          timestamptz,
+  promoted_by          uuid references auth.users(id) on delete set null,
   status_before_paid   text,
   paid_at              timestamptz,
   paid_by              uuid references auth.users(id) on delete set null,
   cancelled_at         timestamptz,
   cancelled_by         text,
+  cancelled_by_user_id uuid references auth.users(id) on delete set null,
   cancel_reason        text,
   refund_state         text,
   refund_marked_at     timestamptz,
@@ -417,8 +427,10 @@ comment on column public.event_signups.payment_method is '報名當時活動的�
 comment on column public.event_signups.amount is '報名當時應付的金額＝每人費用 × 人數';
 comment on column public.event_signups.hold_expires_at is '名額保留到什麼時候；只對待付款有意義（算法見 event_hold_deadline）';
 comment on column public.event_signups.promoted_at is '從候補轉成正式報名的時間';
+comment on column public.event_signups.promoted_by is '按「轉成正式報名」的教練（名單上顯示是誰轉的）；帳號刪除後清空';
 comment on column public.event_signups.status_before_paid is '按「已收款」之前的狀態，取消已收款時用來還原';
 comment on column public.event_signups.cancelled_by is 'self 報名者自己／tenant 教練／event 活動取消';
+comment on column public.event_signups.cancelled_by_user_id is '教練取消報名、或取消整場活動時，按下去的那位教練（名單上顯示是誰取消的）；報名者自己取消時是空的；帳號刪除後清空';
 comment on column public.event_signups.cancel_reason is '教練取消時填的原因；報名者在結果頁看得到';
 comment on column public.event_signups.refund_state is
   '退款紀錄：pending 待處理退款／refunded 已退款／not_refunded 不退款；空＝取消時還沒付過錢。由教練登記，系統不經手錢';
@@ -856,8 +868,9 @@ begin
      where event_id = v_s.event_id and status = 'waitlisted' and signup_no < v_s.signup_no;
   end if;
 
-  -- 收款帳號只給「轉帳、不是候補、不是已取消」的報名（規格 §5.6）
-  if v_s.payment_method = 'transfer' and v_s.status not in ('waitlisted', 'cancelled') then
+  -- 收款帳號只給「還需要轉帳」的報名：轉帳的活動，而且狀態是待付款或逾期釋出（規格 §5.6）。
+  -- 已填末 5 碼、已收款的不再回傳（錢已經轉了，不需要再看帳號）；候補、已取消的也不回傳。
+  if v_s.payment_method = 'transfer' and v_s.status in ('awaiting_transfer', 'expired') then
     select jsonb_build_object(
              'bank_name', p.bank_name,
              'bank_code', p.bank_code,
@@ -891,6 +904,7 @@ begin
       'cancelled_by', v_s.cancelled_by,
       'cancel_reason', v_s.cancel_reason,
       'refund_state', v_s.refund_state,
+      'refund_marked_at', v_s.refund_marked_at,
       'created_at', v_s.created_at,
       'waitlist_position', v_position
     ),
@@ -940,7 +954,7 @@ revoke execute on function public.event_signup_get(text) from public, anon, auth
 grant execute on function public.event_signup_get(text) to service_role;
 
 -- 8-2. 查詢我的報名（規格 §4.1、§11）——沒有次數限制的版本
--- ※ 第 13 段（待 terry 同意）會建立有次數限制的四個參數版本，並把這個三個參數的版本刪掉。
+-- ※ 第 13 段（terry 2026-12-02 已同意）會建立有次數限制的四個參數版本，並把這個三個參數的版本刪掉。
 --   第 13 段拿掉時才會用到這一支；那時伺服器端要自己擋短時間內大量查詢。
 create or replace function public.event_signup_find(p_event_id uuid, p_phone text, p_name text)
 returns text
@@ -1152,7 +1166,11 @@ revoke execute on function public.event_signups_refresh(uuid) from public, anon;
 grant execute on function public.event_signups_refresh(uuid) to authenticated;
 
 -- 9-2. 已收款／取消已收款（規格 §5.8）
-create or replace function public.event_signup_set_paid(p_signup_id uuid, p_paid boolean)
+create or replace function public.event_signup_set_paid(
+  p_signup_id uuid,
+  p_paid      boolean,
+  p_force     boolean default false
+)
 returns jsonb
 language plpgsql
 security definer
@@ -1193,6 +1211,13 @@ begin
     if v_s.status = 'expired' and public.event_signup_phone_taken(v_e.id, v_s.phone, v_s.id) then
       raise exception 'PHONE_ALREADY_SIGNED' using errcode = 'P0001';
     end if;
+    -- 這一筆目前不佔名額（逾期釋出、或待付款但期限已過）時，按已收款等於重新佔用名額：
+    -- 會超過名額上限就先回 OVER_CAPACITY，畫面確認後帶 p_force = true 再呼叫（與轉成正式報名、恢復報名相同）。
+    if not public.event_signup_occupies(v_s.status, v_s.hold_expires_at)
+       and not coalesce(p_force, false)
+       and public.event_seats_taken(v_e.id) + v_s.headcount > v_e.capacity then
+      raise exception 'OVER_CAPACITY' using errcode = 'P0001';
+    end if;
     update public.event_signups
        set status = 'paid',
            status_before_paid = v_s.status,
@@ -1230,11 +1255,11 @@ begin
 end;
 $$;
 
-comment on function public.event_signup_set_paid(uuid, boolean) is
-  '教練按「已收款」（p_paid=true）或「取消已收款」（false）。Owner 與助教都可以。';
+comment on function public.event_signup_set_paid(uuid, boolean, boolean) is
+  '教練按「已收款」（p_paid=true）或「取消已收款」（false）。逾期的報名按已收款會超過名額上限時回 OVER_CAPACITY，確認後帶 p_force=true。Owner 與助教都可以。';
 
-revoke execute on function public.event_signup_set_paid(uuid, boolean) from public, anon;
-grant execute on function public.event_signup_set_paid(uuid, boolean) to authenticated;
+revoke execute on function public.event_signup_set_paid(uuid, boolean, boolean) from public, anon;
+grant execute on function public.event_signup_set_paid(uuid, boolean, boolean) to authenticated;
 
 -- 9-3. 教練對一筆報名的其他動作（規格 §5.8）
 --   request_refill      請他重填末 5 碼：待核對 → 待付款（期限重算、末 5 碼清空）
@@ -1314,7 +1339,8 @@ begin
                then public.event_hold_deadline(v_e.start_at, v_e.transfer_hold_hours)
              else null
            end,
-           promoted_at = case when p_action = 'promote' then now() else promoted_at end
+           promoted_at = case when p_action = 'promote' then now() else promoted_at end,
+           promoted_by = case when p_action = 'promote' then auth.uid() else promoted_by end
      where id = v_s.id;
 
   elsif p_action = 'cancel' then
@@ -1331,6 +1357,7 @@ begin
        set status = 'cancelled',
            cancelled_at = now(),
            cancelled_by = 'tenant',
+           cancelled_by_user_id = auth.uid(),
            cancel_reason = v_reason,
            -- 待核對（可能已經轉帳）或已收款 → 待處理退款；其他沒付過錢 → 沒有退款紀錄
            refund_state = case when v_s.status in ('paid', 'transfer_reported') then 'pending' end
@@ -1417,7 +1444,8 @@ begin
        set refund_state = case when status in ('paid', 'transfer_reported') then 'pending' end,
            status = 'cancelled',
            cancelled_at = now(),
-           cancelled_by = 'event'
+           cancelled_by = 'event',
+           cancelled_by_user_id = auth.uid()
      where event_id = p_event_id
        and status <> 'cancelled'
     returning refund_state
@@ -1838,7 +1866,7 @@ create policy tenant_payment_settings_delete on public.tenant_payment_settings
 
 -- ============================================================================
 -- ---------- 13. 「查詢我的報名」的次數限制 ----------
--- 【這一項待 terry 同意；不同意時刪掉本段即可】
+-- 【terry 2026-12-02 已同意】
 --   本段從這一行到檔尾自成一段。拿掉後：event_signup_find 留在第 8 段的三個參數版本
 --   （找不到丟 SIGNUP_NOT_FOUND、沒有次數限制）；event_daily_cleanup 會自動略過查詢紀錄。
 -- 規格 §11「用『查詢我的報名』撈資料：……一樣受頻率限制」。

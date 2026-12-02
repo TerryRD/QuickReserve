@@ -660,6 +660,7 @@ export type Database = {
           cancel_reason: string | null
           cancelled_at: string | null
           cancelled_by: string | null
+          cancelled_by_user_id: string | null
           created_at: string
           event_id: string
           headcount: number
@@ -671,6 +672,7 @@ export type Database = {
           payment_method: string
           phone: string
           promoted_at: string | null
+          promoted_by: string | null
           refund_marked_at: string | null
           refund_marked_by: string | null
           refund_state: string | null
@@ -690,6 +692,7 @@ export type Database = {
           cancel_reason?: string | null
           cancelled_at?: string | null
           cancelled_by?: string | null
+          cancelled_by_user_id?: string | null
           created_at?: string
           event_id: string
           headcount?: number
@@ -701,6 +704,7 @@ export type Database = {
           payment_method: string
           phone: string
           promoted_at?: string | null
+          promoted_by?: string | null
           refund_marked_at?: string | null
           refund_marked_by?: string | null
           refund_state?: string | null
@@ -720,6 +724,7 @@ export type Database = {
           cancel_reason?: string | null
           cancelled_at?: string | null
           cancelled_by?: string | null
+          cancelled_by_user_id?: string | null
           created_at?: string
           event_id?: string
           headcount?: number
@@ -731,6 +736,7 @@ export type Database = {
           payment_method?: string
           phone?: string
           promoted_at?: string | null
+          promoted_by?: string | null
           refund_marked_at?: string | null
           refund_marked_by?: string | null
           refund_state?: string | null
@@ -1662,7 +1668,7 @@ export type Database = {
         Returns: Json
       }
       event_signup_set_paid: {
-        Args: { p_paid: boolean; p_signup_id: string }
+        Args: { p_force?: boolean; p_paid: boolean; p_signup_id: string }
         Returns: Json
       }
       event_signup_tenant_action: {

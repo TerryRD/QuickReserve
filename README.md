@@ -68,6 +68,8 @@
   /packages/pending            購買申請（審核中）佇列 + 4 KpiCard（S4）
   /events                      活動清單 ?tab=active|draft|ended|cancelled（上線開關 NEXT_PUBLIC_EVENTS_ENABLED 沒開時找不到頁面）
   /events/new                  新增活動（基本資料、名額與候補、費用與付款、報名表單題目）
+  /events/[eventId]            活動名單與對帳（卡片 / 表格 ?view=cards|table、篩選 ?filter=all|active|waitlist|cancelled、核對收款、候補轉正、取消與登記退款、停止報名、取消活動）
+  /events/[eventId]/export     名單匯出 CSV（route handler；帶同一個 ?filter；要登入且是教練團隊成員，不快取）
   /events/[eventId]/edit       編輯活動（有人報名後鎖住費用、付款方式、不退費天數；儲存前提醒撞到的預約）
   /settings/payment            收款帳號（Owner 可改、助教唯讀；同一個上線開關）
 
