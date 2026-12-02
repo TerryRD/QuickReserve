@@ -1,6 +1,7 @@
 'use client'
 
-// 建立或改活動時間時，撞到已經有人預約的時段（示意圖 E9 下半）。只提醒、不擋儲存。
+// 建立、改活動時間或教練、開放報名、重新開放時，撞到已經有人預約的時段（示意圖 E9 下半）。
+// 只提醒、不擋。表單與名單頁共用這個元件。
 import { Button } from '@/components/ui/button'
 import { formatTaipeiTime, taipeiParts } from '@/lib/taipei-time'
 import type { BookingConflict } from './event-form-logic'
@@ -14,14 +15,18 @@ export type ConflictCheckState =
 
 export type BookingConflictsNoticeProps = {
   state: Exclude<ConflictCheckState, { kind: 'idle' } | { kind: 'checking' }>
-  /** 帶活動的教練的名字，例：「王教練、陳教練」 */
+  /** 帶活動的教練的名字，例：「王教練、陳教練」；沒有名字可顯示時給空字串（括號裡只留時間） */
   hostNames: string
   /** 活動時間，例：「12/20（日）10:00–12:00」 */
   rangeText: string
   pending: boolean
   onChangeTime: () => void
   onProceed: () => void
+  /** 照樣繼續的按鈕文字；沒給就是「知道了，照樣儲存」 */
+  proceedLabel?: string
 }
+
+const DEFAULT_PROCEED_LABEL = '知道了，照樣儲存'
 
 function shortRange(startAt: string, endAt: string): string {
   const p = taipeiParts(startAt)
@@ -35,7 +40,9 @@ export default function BookingConflictsNotice({
   pending,
   onChangeTime,
   onProceed,
+  proceedLabel = DEFAULT_PROCEED_LABEL,
 }: BookingConflictsNoticeProps) {
+  const where = [hostNames, rangeText].filter(Boolean).join('，')
   return (
     <div
       role="alert"
@@ -49,7 +56,8 @@ export default function BookingConflictsNotice({
       ) : (
         <>
           <p>
-            <b>這段時間已經有 {state.conflicts.length} 筆預約</b>（{hostNames}，{rangeText}）
+            <b>這段時間已經有 {state.conflicts.length} 筆預約</b>
+            {where && `（${where}）`}
           </p>
           <ul className="mt-2 list-disc space-y-0.5 pl-5">
             {state.conflicts.map((c) => (
@@ -72,7 +80,7 @@ export default function BookingConflictsNotice({
           改活動時間
         </Button>
         <Button type="button" onClick={onProceed} disabled={pending}>
-          知道了，照樣儲存
+          {proceedLabel}
         </Button>
       </div>
     </div>

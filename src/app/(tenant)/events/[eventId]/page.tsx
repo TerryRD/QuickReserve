@@ -304,6 +304,11 @@ export default async function EventRosterPage({
           paid: stats.paidCount,
           toVerify: stats.toVerifyCount,
         }}
+        schedule={{
+          startAt: event.start_at,
+          endAt: event.end_at,
+          hostMemberIds: event.host_member_ids,
+        }}
       />
 
       {eventStatus === 'cancelled' && (

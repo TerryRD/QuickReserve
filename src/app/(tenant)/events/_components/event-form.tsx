@@ -35,10 +35,10 @@ import CopyButton from './copy-button'
 import { formatEventRangeShort, paymentAccountWarning } from './event-list-logic'
 import PaymentMissingNotice from './payment-missing-notice'
 import {
+  conflictCheckNeeded,
   eventEditRules,
   eventPayloadIssues,
   formToPayload,
-  needsConflictCheck,
   refundNoteAfterMethodChange,
   taipeiLocalToIso,
   timeChanged,
@@ -89,6 +89,9 @@ const INTENT_LABEL: Record<SaveIntent, string> = {
 }
 
 const GENERIC_ERROR = '操作失敗，請稍後再試'
+
+/** 查撞期時等著做的事：底部的三種儲存方式，或「重新開放報名」 */
+type PendingAction = SaveIntent | 'reopen'
 
 const sec = 'rounded-2xl border bg-card p-4 sm:p-5'
 const h = 'mb-2 text-base font-semibold'
@@ -214,7 +217,9 @@ export default function EventForm(props: EventFormProps) {
   const [issues, setIssues] = useState<FieldIssues>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [conflict, setConflict] = useState<ConflictCheckState>({ kind: 'idle' })
-  const [pendingIntent, setPendingIntent] = useState<SaveIntent | null>(null)
+  const [pendingIntent, setPendingIntent] = useState<PendingAction | null>(null)
+  /** 這次查撞期用的時間與教練（提醒上顯示的教練名字與時間照這一份） */
+  const [checkedTarget, setCheckedTarget] = useState<TimeAndHosts | null>(null)
   const startRef = useRef<HTMLInputElement>(null)
 
   const save = useAction(saveEventAction)
@@ -247,10 +252,36 @@ export default function EventForm(props: EventFormProps) {
   }
   const showTimeChangeWarning = hasSignups && timeChanged(original, current)
   const noRefundDays = /^\d+$/.test(v.noRefundDays.trim()) ? Number(v.noRefundDays) : null
-  const hostNames = hostOptions
-    .filter((o) => v.hostMemberIds.includes(o.id))
-    .map((o) => o.label.replace(/（我）$/, ''))
-    .join('、')
+  const hostNamesOf = (ids: readonly string[]) =>
+    hostOptions
+      .filter((o) => ids.includes(o.id))
+      .map((o) => o.label.replace(/（我）$/, ''))
+      .join('、')
+
+  /**
+   * 查撞期（只提醒、不擋）。沒有撞到回 true，呼叫端直接繼續；
+   * 有撞到或查詢失敗回 false，留下提醒，等教練按「知道了，照樣…」才繼續。
+   */
+  async function conflictsClear(action: PendingAction, target: TimeAndHosts): Promise<boolean> {
+    setPendingIntent(action)
+    setCheckedTarget(target)
+    setConflict({ kind: 'checking' })
+    const res = await check.executeAsync({
+      hostMemberIds: [...target.hostMemberIds],
+      startAt: target.startAt,
+      endAt: target.endAt,
+    })
+    if (!res?.data) {
+      setConflict({ kind: 'error' })
+      return false
+    }
+    if (res.data.conflicts.length > 0) {
+      setConflict({ kind: 'found', conflicts: res.data.conflicts })
+      return false
+    }
+    setConflict({ kind: 'idle' })
+    return true
+  }
 
   async function doSave(intent: SaveIntent) {
     setFormError(null)
@@ -281,31 +312,32 @@ export default function EventForm(props: EventFormProps) {
       setFormError('有欄位需要修正，請看標示紅字的地方')
       return
     }
-    if (needsConflictCheck(original, payload)) {
-      setPendingIntent(intent)
-      setConflict({ kind: 'checking' })
-      const res = await check.executeAsync({
-        hostMemberIds: payload.hostMemberIds,
-        startAt: payload.startAt,
-        endAt: payload.endAt,
-      })
-      if (!res?.data) {
-        setConflict({ kind: 'error' })
-        return
-      }
-      if (res.data.conflicts.length > 0) {
-        setConflict({ kind: 'found', conflicts: res.data.conflicts })
-        return
-      }
-      setConflict({ kind: 'idle' })
-    }
+    if (conflictCheckNeeded(intent, original, payload) && !(await conflictsClear(intent, payload)))
+      return
     await doSave(intent)
+  }
+
+  /**
+   * 停止報名、重新開放報名：只改狀態，表單上沒存的修改不送出（與原本一樣）。
+   * 要不要先查撞期照 conflictCheckNeeded；查的是資料庫裡現在存的時間與教練（original），不是表單上的。
+   */
+  async function changeStatusWithCheck(to: 'open' | 'closed') {
+    setFormError(null)
+    const action = to === 'open' ? 'reopen' : 'close'
+    if (
+      original &&
+      conflictCheckNeeded(action, original, original) &&
+      !(await conflictsClear('reopen', original))
+    )
+      return
+    await runStatus(to)
   }
 
   async function runStatus(to: 'open' | 'closed') {
     setFormError(null)
     const res = await changeStatus.executeAsync({ eventId, to })
     if (res?.data) {
+      setConflict({ kind: 'idle' })
       toast.success(to === 'closed' ? '已停止報名' : '已重新開放報名')
       router.refresh()
       return
@@ -812,19 +844,28 @@ export default function EventForm(props: EventFormProps) {
         </section>
       </fieldset>
 
-      {(conflict.kind === 'found' || conflict.kind === 'error') && pendingIntent && (
-        <BookingConflictsNotice
-          state={conflict}
-          hostNames={hostNames}
-          rangeText={startIso && endIso ? formatEventRangeShort(startIso, endIso) : ''}
-          pending={busy}
-          onChangeTime={() => {
-            setConflict({ kind: 'idle' })
-            startRef.current?.focus()
-          }}
-          onProceed={() => void doSave(pendingIntent)}
-        />
-      )}
+      {(conflict.kind === 'found' || conflict.kind === 'error') &&
+        pendingIntent &&
+        checkedTarget && (
+          <BookingConflictsNotice
+            state={conflict}
+            hostNames={hostNamesOf(checkedTarget.hostMemberIds)}
+            rangeText={
+              checkedTarget.startAt && checkedTarget.endAt
+                ? formatEventRangeShort(checkedTarget.startAt, checkedTarget.endAt)
+                : ''
+            }
+            pending={busy}
+            onChangeTime={() => {
+              setConflict({ kind: 'idle' })
+              startRef.current?.focus()
+            }}
+            onProceed={() =>
+              void (pendingIntent === 'reopen' ? runStatus('open') : doSave(pendingIntent))
+            }
+            proceedLabel={pendingIntent === 'reopen' ? '知道了，照樣開放報名' : undefined}
+          />
+        )}
 
       {formError && (
         <p role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -853,7 +894,7 @@ export default function EventForm(props: EventFormProps) {
               type="button"
               variant="outline"
               disabled={busy}
-              onClick={() => void runStatus('closed')}
+              onClick={() => void changeStatusWithCheck('closed')}
             >
               停止報名
             </Button>
@@ -863,9 +904,11 @@ export default function EventForm(props: EventFormProps) {
               type="button"
               variant="outline"
               disabled={busy}
-              onClick={() => void runStatus('open')}
+              onClick={() => void changeStatusWithCheck('open')}
             >
-              重新開放報名
+              {conflict.kind === 'checking' && pendingIntent === 'reopen'
+                ? '檢查中…'
+                : '重新開放報名'}
             </Button>
           )}
           {rules.submitIntents.map((intent) => (

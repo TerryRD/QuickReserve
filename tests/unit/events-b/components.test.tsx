@@ -457,6 +457,146 @@ describe('EventForm（E2）', () => {
   })
 })
 
+describe('EventForm：開放報名、重新開放前也查撞期（E9 下半）', () => {
+  const original = {
+    startAt: '2026-12-20T02:00:00.000Z',
+    endAt: '2026-12-20T04:00:00.000Z',
+    hostMemberIds: ['m1'],
+  }
+  const sameAsOriginal = values({
+    startDate: '2026-12-20',
+    startTime: '10:00',
+    endDate: '2026-12-20',
+    endTime: '12:00',
+  })
+  const oneConflict = {
+    data: {
+      conflicts: [
+        {
+          bookingId: 'b1',
+          startAt: '2026-12-20T02:00:00Z',
+          endAt: '2026-12-20T03:00:00Z',
+          serviceName: '一對一',
+          customerName: '林小芳',
+          hostMemberId: 'm1',
+        },
+      ],
+    },
+  }
+  const draft = () => formProps({ status: 'draft', original, initialValues: sameAsOriginal })
+  const closed = () => formProps({ status: 'closed', original, initialValues: sameAsOriginal })
+
+  it('草稿原封不動按開放報名：先查；撞到時不送出，按「知道了」才送出', async () => {
+    actions.check.mockResolvedValue(oneConflict)
+    actions.save.mockResolvedValue({ data: { eventId: EVENT_ID } })
+    render(<EventForm {...draft()} />)
+    fireEvent.click(screen.getByRole('button', { name: '開放報名' }))
+    const notice = await screen.findByTestId('booking-conflicts')
+    expect(actions.check).toHaveBeenCalledTimes(1)
+    expect(actions.check.mock.calls[0]![0]).toEqual({
+      hostMemberIds: ['m1'],
+      startAt: original.startAt,
+      endAt: original.endAt,
+    })
+    expect(notice).toHaveTextContent('林小芳')
+    expect(notice).toHaveTextContent('這些預約照常有效，系統不會自動取消')
+    expect(actions.save).not.toHaveBeenCalled()
+    fireEvent.click(within(notice).getByRole('button', { name: '知道了，照樣儲存' }))
+    await waitFor(() => expect(actions.save).toHaveBeenCalledTimes(1))
+    expect(actions.save.mock.calls[0]![0]).toMatchObject({ intent: 'open' })
+  })
+  it('草稿原封不動按開放報名：沒撞到直接送出', async () => {
+    actions.check.mockResolvedValue({ data: { conflicts: [] } })
+    actions.save.mockResolvedValue({ data: { eventId: EVENT_ID } })
+    render(<EventForm {...draft()} />)
+    fireEvent.click(screen.getByRole('button', { name: '開放報名' }))
+    await waitFor(() => expect(actions.save).toHaveBeenCalledTimes(1))
+    expect(actions.check).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('booking-conflicts')).toBeNull()
+  })
+  it('草稿原封不動按開放報名：查詢失敗顯示無法確認、不自動送出', async () => {
+    actions.check.mockResolvedValue({ serverError: { message: '目前無法確認有沒有撞到既有預約' } })
+    render(<EventForm {...draft()} />)
+    fireEvent.click(screen.getByRole('button', { name: '開放報名' }))
+    const notice = await screen.findByTestId('booking-conflicts')
+    expect(notice).toHaveTextContent('目前無法確認有沒有撞到既有預約')
+    expect(actions.save).not.toHaveBeenCalled()
+  })
+  it('草稿原封不動存草稿：不查、直接送出', async () => {
+    actions.save.mockResolvedValue({ data: { eventId: EVENT_ID } })
+    render(<EventForm {...draft()} />)
+    fireEvent.click(screen.getByRole('button', { name: '儲存草稿' }))
+    await waitFor(() => expect(actions.save).toHaveBeenCalledTimes(1))
+    expect(actions.check).not.toHaveBeenCalled()
+  })
+
+  it('編輯頁重新開放報名：撞到時不改狀態，按「知道了，照樣開放報名」才改', async () => {
+    actions.check.mockResolvedValue(oneConflict)
+    actions.status.mockResolvedValue({ data: { ok: true } })
+    render(<EventForm {...closed()} />)
+    fireEvent.click(screen.getByRole('button', { name: '重新開放報名' }))
+    const notice = await screen.findByTestId('booking-conflicts')
+    expect(notice).toHaveTextContent('這段時間已經有 1 筆預約')
+    expect(actions.status).not.toHaveBeenCalled()
+    fireEvent.click(within(notice).getByRole('button', { name: '知道了，照樣開放報名' }))
+    await waitFor(() => expect(actions.status).toHaveBeenCalledTimes(1))
+    expect(actions.status.mock.calls[0]![0]).toEqual({ eventId: EVENT_ID, to: 'open' })
+    expect(actions.save).not.toHaveBeenCalled()
+  })
+  it('編輯頁重新開放報名：沒撞到直接改狀態', async () => {
+    actions.check.mockResolvedValue({ data: { conflicts: [] } })
+    actions.status.mockResolvedValue({ data: { ok: true } })
+    render(<EventForm {...closed()} />)
+    fireEvent.click(screen.getByRole('button', { name: '重新開放報名' }))
+    await waitFor(() => expect(actions.status).toHaveBeenCalledTimes(1))
+    expect(actions.check).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('booking-conflicts')).toBeNull()
+  })
+  it('編輯頁重新開放報名：查詢失敗顯示無法確認、不自動改狀態', async () => {
+    actions.check.mockResolvedValue({ serverError: { message: '目前無法確認有沒有撞到既有預約' } })
+    render(<EventForm {...closed()} />)
+    fireEvent.click(screen.getByRole('button', { name: '重新開放報名' }))
+    const notice = await screen.findByTestId('booking-conflicts')
+    expect(notice).toHaveTextContent('目前無法確認有沒有撞到既有預約')
+    expect(within(notice).getByRole('button', { name: '知道了，照樣開放報名' })).toBeEnabled()
+    expect(actions.status).not.toHaveBeenCalled()
+  })
+  it('編輯頁重新開放報名：表單上改了沒存的時間，查的仍是資料庫現存的時間', async () => {
+    actions.check.mockResolvedValue({ data: { conflicts: [] } })
+    actions.status.mockResolvedValue({ data: { ok: true } })
+    render(<EventForm {...closed()} />)
+    fireEvent.change(screen.getByLabelText('開始時間'), { target: { value: '11:00' } })
+    fireEvent.click(screen.getByRole('button', { name: '重新開放報名' }))
+    await waitFor(() => expect(actions.status).toHaveBeenCalledTimes(1))
+    expect(actions.check.mock.calls[0]![0]).toEqual({
+      hostMemberIds: ['m1'],
+      startAt: original.startAt,
+      endAt: original.endAt,
+    })
+    expect(actions.save).not.toHaveBeenCalled()
+  })
+  it('編輯頁停止報名：不查', async () => {
+    actions.status.mockResolvedValue({ data: { ok: true } })
+    render(
+      <EventForm {...formProps({ status: 'open', original, initialValues: sameAsOriginal })} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '停止報名' }))
+    await waitFor(() => expect(actions.status).toHaveBeenCalledTimes(1))
+    expect(actions.status.mock.calls[0]![0]).toEqual({ eventId: EVENT_ID, to: 'closed' })
+    expect(actions.check).not.toHaveBeenCalled()
+  })
+  it('已開放的活動只改名稱按儲存：不查', async () => {
+    actions.save.mockResolvedValue({ data: { eventId: EVENT_ID } })
+    render(
+      <EventForm {...formProps({ status: 'open', original, initialValues: sameAsOriginal })} />,
+    )
+    fireEvent.change(screen.getByLabelText('活動名稱＊'), { target: { value: '改過的名稱' } })
+    fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+    await waitFor(() => expect(actions.save).toHaveBeenCalledTimes(1))
+    expect(actions.check).not.toHaveBeenCalled()
+  })
+})
+
 describe('QuestionSection（E2a）', () => {
   const saved = questionRowToEditable(
     {
@@ -598,6 +738,37 @@ describe('BookingConflictsNotice（E9 下半）', () => {
     )
     expect(screen.getByRole('listitem').textContent).toBe('12/20 10:00–11:00　一對一　林小芳')
     expect(screen.getByRole('button', { name: '改活動時間' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '知道了，照樣儲存' })).toBeInTheDocument()
+  })
+  it('可以指定照樣繼續的按鈕文字；沒有教練名字時括號裡只留時間', () => {
+    render(
+      <BookingConflictsNotice
+        state={{
+          kind: 'found',
+          conflicts: [
+            {
+              bookingId: 'b1',
+              startAt: '2026-12-20T02:00:00Z',
+              endAt: '2026-12-20T03:00:00Z',
+              serviceName: '一對一',
+              customerName: '林小芳',
+              hostMemberId: 'm1',
+            },
+          ],
+        }}
+        hostNames=""
+        rangeText="12/20 10:00–12:00"
+        pending={false}
+        onChangeTime={() => {}}
+        onProceed={() => {}}
+        proceedLabel="知道了，照樣開放報名"
+      />,
+    )
+    expect(screen.getByTestId('booking-conflicts')).toHaveTextContent(
+      '這段時間已經有 1 筆預約（12/20 10:00–12:00）',
+    )
+    expect(screen.getByRole('button', { name: '知道了，照樣開放報名' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '知道了，照樣儲存' })).toBeNull()
   })
 })
 

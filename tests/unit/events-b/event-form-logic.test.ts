@@ -17,6 +17,7 @@ import {
   PURGED_REASON,
   answerCountsByQuestion,
   changeQuestionKind,
+  conflictCheckNeeded,
   defaultEventFormValues,
   duplicateQuestion,
   eventEditRules,
@@ -491,6 +492,46 @@ describe('時間改了、撞期檢查', () => {
   })
   it('時間填錯時不顯示「時間已更改」的提醒', () => {
     expect(timeChanged(original, { ...original, startAt: '' })).toBe(false)
+  })
+})
+
+describe('每個入口要不要查撞期（conflictCheckNeeded）', () => {
+  const original = {
+    startAt: '2026-12-20T02:00:00.000Z',
+    endAt: '2026-12-20T04:00:00.000Z',
+    hostMemberIds: ['m1'],
+  }
+  const sameTime = { ...original, startAt: '2026-12-20T10:00:00+08:00' }
+  it('新活動存草稿：查', () => {
+    expect(conflictCheckNeeded('draft', null, original)).toBe(true)
+  })
+  it('新活動直接開放報名：查', () => {
+    expect(conflictCheckNeeded('open', null, original)).toBe(true)
+  })
+  it('編輯時改了時間：存草稿、開放報名、儲存都查', () => {
+    const moved = { ...original, endAt: '2026-12-20T05:00:00.000Z' }
+    for (const action of ['draft', 'open', 'save'] as const)
+      expect(conflictCheckNeeded(action, original, moved)).toBe(true)
+  })
+  it('編輯時改了帶活動的教練：存草稿、開放報名、儲存都查', () => {
+    const hosts = { ...original, hostMemberIds: ['m1', 'm2'] }
+    for (const action of ['draft', 'open', 'save'] as const)
+      expect(conflictCheckNeeded(action, original, hosts)).toBe(true)
+  })
+  it('草稿沒改時間與教練，按「開放報名」：查', () => {
+    expect(conflictCheckNeeded('open', original, sameTime)).toBe(true)
+  })
+  it('重新開放（編輯頁、名單頁）：用資料庫現存的時間與教練查', () => {
+    expect(conflictCheckNeeded('reopen', original, original)).toBe(true)
+  })
+  it('停止報名：不查', () => {
+    expect(conflictCheckNeeded('close', original, original)).toBe(false)
+  })
+  it('草稿存草稿、時間與教練沒改：不查', () => {
+    expect(conflictCheckNeeded('draft', original, sameTime)).toBe(false)
+  })
+  it('已開放的活動只改名稱等其他欄位（儲存）：不查', () => {
+    expect(conflictCheckNeeded('save', original, sameTime)).toBe(false)
   })
 })
 

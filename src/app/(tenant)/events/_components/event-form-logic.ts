@@ -701,6 +701,26 @@ export function needsConflictCheck(original: TimeAndHosts | null, next: TimeAndH
   return a.size !== b.size || [...b].some((id) => !a.has(id))
 }
 
+/** 這次的動作：表單底部的存草稿／開放報名／儲存，加上停止報名、重新開放（表單與名單頁都有） */
+export type ConflictCheckAction = SaveIntent | 'close' | 'reopen'
+
+/**
+ * 這次的動作要不要先查「撞到已有的預約」（示意圖 E9 下半；規格 §13.1）。表單與名單頁都用這一支判斷。
+ * - 開放報名、重新開放：一律查。草稿不擋時段，草稿期間可能已經有人約進去，開放那一刻才開始擋；
+ *   重新開放沒有表單，original 與 next 都傳資料庫裡這場活動現在存的時間與教練。
+ * - 停止報名：不查。
+ * - 存草稿、儲存：照 needsConflictCheck（新活動、時間改了、帶活動的教練改了才查）。
+ */
+export function conflictCheckNeeded(
+  action: ConflictCheckAction,
+  original: TimeAndHosts | null,
+  next: TimeAndHosts,
+): boolean {
+  if (action === 'open' || action === 'reopen') return true
+  if (action === 'close') return false
+  return needsConflictCheck(original, next)
+}
+
 /** 換付款方式時：補充文字還是舊方式的預設（或空白）就換成新方式的預設；教練改過的保留 */
 export function refundNoteAfterMethodChange(
   current: string,
