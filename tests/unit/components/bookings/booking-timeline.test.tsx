@@ -280,6 +280,98 @@ describe('BookingTimeline：第 2 階段的事件', () => {
     expect(rows[4]).toContain('教練取消・沒有可退回的堂數')
   })
 
+  describe('堂數退回失敗（堂數資料對不上，系統沒有退回）', () => {
+    const failed = (
+      id: string,
+      actorRole: TimelineEntry['actorRole'],
+      cancelDetail: Record<string, unknown>,
+    ): TimelineEntry[] => [
+      entry(id, 'booking.cancelled', actorRole, {
+        ...cancelDetail,
+        disposition: 'forfeited',
+        refund_result: 'none',
+        class_returned: false,
+      }),
+      entry(`${id}f`, 'booking.refund_failed', actorRole, {
+        reason: 'ledger_mismatch',
+        purchase_id: 'p1',
+        context: 'cancel_booking',
+      }),
+    ]
+    const TENANT_TEXT = '堂數退回失敗：堂數資料對不上，系統沒有退回堂數，請聯絡平台客服協助處理。'
+    const CUSTOMER_TEXT = '這堂課的堂數沒有退回，請聯絡教練。'
+
+    it('教練端：寫明要人工處理；學員端：請學員聯絡教練', () => {
+      const list = failed('e1', 'owner', { category: 'coach_cancelled' })
+      const { unmount } = render(<BookingTimeline entries={list} viewer="tenant" />)
+      expect(rowTexts()[0]).toContain(TENANT_TEXT)
+      unmount()
+      render(<BookingTimeline entries={list} viewer="customer" />)
+      const rows = rowTexts()
+      expect(rows[0]).toContain(CUSTOMER_TEXT)
+      expect(rows[0]).not.toContain('平台')
+    })
+
+    it('不顯示事件代碼、欄位名，也不出現禁用詞', () => {
+      for (const viewer of ['tenant', 'customer'] as const) {
+        const { container, unmount } = render(
+          <BookingTimeline
+            entries={failed('e2', 'system', { category: 'under_min' })}
+            viewer={viewer}
+          />,
+        )
+        const text = container.textContent ?? ''
+        expect(text).not.toMatch(/refund_failed|ledger_mismatch|purchase_id|forfeited|其他紀錄/)
+        for (const word of ['套裝', '課卡', '套票', '已完成', '未到場', '退還']) {
+          expect(text).not.toContain(word)
+        }
+        unmount()
+      }
+    })
+
+    it('取消那一行：說「堂數沒有退回」，不說成「不退回」（那是臨時取消、逾期取消的說法）', () => {
+      const cases: Array<[TimelineEntry['actorRole'], Record<string, unknown>, string]> = [
+        ['owner', { category: 'coach_cancelled' }, '教練取消・堂數沒有退回'],
+        ['customer', { category: 'customer' }, '學員取消・堂數沒有退回'],
+        [
+          'staff',
+          { category: 'coach_cancelled', via: 'slot_closed' },
+          '教練取消（關閉時段）・堂數沒有退回',
+        ],
+        ['owner', { category: 'leave', leave_source: 'request' }, '請假・堂數沒有退回'],
+        ['system', { category: 'under_min' }, '人數不足・堂數沒有退回'],
+      ]
+      for (const viewer of ['tenant', 'customer'] as const) {
+        for (const [role, detail, want] of cases) {
+          const { unmount } = render(
+            <BookingTimeline entries={failed('e3', role, detail).slice(0, 1)} viewer={viewer} />,
+          )
+          const row = rowTexts()[0]!
+          expect(row).toContain(want)
+          expect(row).not.toContain('不退回')
+          expect(row).not.toContain('臨時取消')
+          unmount()
+        }
+      }
+    })
+
+    it('學員臨時取消（教練代登）的「不退回」維持原說法', () => {
+      render(
+        <BookingTimeline
+          entries={[
+            entry('t1', 'booking.cancelled', 'owner', {
+              category: 'late_cancel',
+              disposition: 'forfeited',
+              class_returned: false,
+            }),
+          ]}
+          viewer="tenant"
+        />,
+      )
+      expect(rowTexts()[0]).toContain('學員臨時取消（教練代登）・不退回')
+    })
+  })
+
   it('第 2 階段一般的教練取消（已退回原購買）維持原本的說法', () => {
     render(
       <BookingTimeline

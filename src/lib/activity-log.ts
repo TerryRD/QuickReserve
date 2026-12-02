@@ -28,6 +28,7 @@ export type TimelineEntry = {
 // 第 2 階段同一交易的先後：
 //   教練處理請假（同意／不同意）→ 預約取消或改期 → 補堂發放
 //   預約取消、改期、簽到 → 審核中的請假申請失效
+//   預約取消 → 堂數退回失敗（booking.refund_failed，與取消同一交易、時間相同；先說取消、再說沒退到）
 const EVENT_ORDER: Record<string, number> = {
   'booking.rescheduled_in': 0,
   'booking.created': 0,
@@ -39,6 +40,7 @@ const EVENT_ORDER: Record<string, number> = {
   'leave_request.rejected': 2.5,
   'booking.cancelled': 3,
   'booking.rescheduled_out': 3,
+  'booking.refund_failed': 3.5,
   'purchase.makeup_issued': 4,
   'leave_request.voided': 4,
 }
