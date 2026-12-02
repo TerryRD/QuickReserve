@@ -44,6 +44,8 @@ export const BOOKING_RPC_ERROR_MESSAGE = {
   LEAVE_NO_SLOT: '學員沒有附上想改去的時段，無法同意改期',
   LEAVE_NOT_FOUND: '找不到這筆請假申請',
   INVALID_DECISION: GENERIC_MESSAGE,
+  // 活動擋住同時間的時段（20261204100000_event_slot_blocking.sql）。不寫活動名稱（terry 已定）
+  SLOT_EVENT_BLOCKED: '這個時間有活動，不能預約',
 } as const satisfies Record<string, string>
 
 export type BookingRpcErrorCode = keyof typeof BOOKING_RPC_ERROR_MESSAGE
