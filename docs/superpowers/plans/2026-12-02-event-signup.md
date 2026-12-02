@@ -292,7 +292,7 @@ type SlotDisplay = { /* 現有欄位 */ blockedByEventTitle: string | null }
 - [ ] 4. 列表檢視多一列活動；月檢視有活動的那天多一個標記。
 - [ ] 4a. #54 的「+N」清單裡，時段狀態的小標（可預約、待確認、已預約、已取消的文字與顏色）跟 `list-view.tsx` 各有一份。E2 會改 `list-view.tsx`，**順手把這兩份合併成一份共用的**（放在行事曆資料夾），兩邊都改用它；合併前後畫面不可有差異，用現有的 `list-view-time.test.tsx` 與週檢視的測試守住。
 - [ ] 5. 被擋的時段標「活動期間不開放預約」（`blockedByEventTitle`）——**等 F 定案**；F 還沒好之前這一項不做，欄位一律是 null。
-- [ ] 6. 建立或改活動時間時列出撞到的預約（E9 下半）——這是 B 的表單要顯示的東西，但查詢與 F 的規則綁在一起，**歸在 F**。
+- [ ] 6. （已改歸 B，2026-12-02 司令派工）建立或改活動時間時列出撞到的預約（E9 下半）：由 B 的活動表單做一支唯讀查詢，只提醒不擋，不碰 F 的檔。「什麼算撞到」一律用共用基礎的 `src/lib/events/slot-blocking.ts`（`slotBlockedByEvent`、`timeRangesOverlap`、`CONFLICTING_BOOKING_STATUSES`），F 的資料庫函式照同一條規則寫。
 
 **測試：** 更新 `list-view-time.test.tsx`、`month-view-time.test.tsx` 加活動案例；週檢視的活動案例（三個時區）；實機測試用 E 那一張定下的 `data-testid`。
 
