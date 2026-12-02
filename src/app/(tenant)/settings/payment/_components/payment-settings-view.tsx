@@ -103,7 +103,7 @@ export default function PaymentSettingsView({
         </p>
       </div>
 
-      <SubNav items={navItems} active="/settings/payment" className="max-w-full overflow-x-auto" />
+      <SubNav items={navItems} active="/settings/payment" />
 
       {loadError ? (
         <div
