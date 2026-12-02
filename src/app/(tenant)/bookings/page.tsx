@@ -83,7 +83,7 @@ export default async function TenantBookingsPage({
   const bookings = bookingRows ?? []
 
   // 團班尚未成班的時段要顯示「尚未成班（有效人數/開班人數）」：一次查完這些時段的有效預約，
-  // 算法與資料庫 slot_active_count 相同（待確認＋已確認）。已成班的只顯示「已成班」，不用查人數。
+  // 算法與資料庫 slot_active_count 相同（待確認＋已確認）；資料庫那邊的算法改了，這裡要跟著改。已成班的只顯示「已成班」，不用查人數。
   const unformedSlotIds = [
     ...new Set(
       bookings.flatMap((b) => {

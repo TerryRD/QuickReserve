@@ -129,7 +129,7 @@ export default async function TenantRescheduleBookingPage({
     .order('start_at', { ascending: true })
   if (purchase?.expires_at) slotQuery = slotQuery.lte('start_at', purchase.expires_at)
 
-  // 已佔名額：一次查這個服務所有未開課時段的佔位預約（算法與 slot_taken_count 相同），
+  // 已佔名額：一次查這個服務所有未開課時段的佔位預約（算法與資料庫 slot_taken_count 相同；資料庫那邊的算法改了，這裡要跟著改），
   // 不必每個時段各呼叫一次。同時用來排除這位學員已經預約過、或被記過學員臨時取消的時段。
   const takenQuery = supabase
     .from('bookings')
