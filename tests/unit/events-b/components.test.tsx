@@ -501,7 +501,7 @@ describe('EventForm：開放報名、重新開放前也查撞期（E9 下半）'
     expect(notice).toHaveTextContent('林小芳')
     expect(notice).toHaveTextContent('這些預約照常有效，系統不會自動取消')
     expect(actions.save).not.toHaveBeenCalled()
-    fireEvent.click(within(notice).getByRole('button', { name: '知道了，照樣儲存' }))
+    fireEvent.click(within(notice).getByRole('button', { name: '知道了，照樣開放報名' }))
     await waitFor(() => expect(actions.save).toHaveBeenCalledTimes(1))
     expect(actions.save.mock.calls[0]![0]).toMatchObject({ intent: 'open' })
   })

@@ -863,7 +863,12 @@ export default function EventForm(props: EventFormProps) {
             onProceed={() =>
               void (pendingIntent === 'reopen' ? runStatus('open') : doSave(pendingIntent))
             }
-            proceedLabel={pendingIntent === 'reopen' ? '知道了，照樣開放報名' : undefined}
+            // 按鈕文字跟實際動作一致：開放報名、重新開放都是「照樣開放報名」；只存檔才是預設的「照樣儲存」
+            proceedLabel={
+              pendingIntent === 'reopen' || pendingIntent === 'open'
+                ? '知道了，照樣開放報名'
+                : undefined
+            }
           />
         )}
 
