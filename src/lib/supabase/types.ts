@@ -1647,10 +1647,9 @@ export type Database = {
           p_purchase_id?: string
           p_slot_id: string
         }
-        // 正式庫執行 20261203100200 之前實際只回 auto_confirmed；執行後只回 booking_status、slot_formed。
-        // 過渡期三欄並列且都可能沒有；auto_confirmed 由學員端那一包換掉呼叫處時移除。
+        // 20261203100200 起回傳 booking_status、slot_formed（原 auto_confirmed 已移除，學員端已換掉呼叫處）。
+        // 正式庫執行該檔之前這兩欄讀不到，所以標成可能沒有。
         Returns: {
-          auto_confirmed?: boolean
           booking_id: string
           booking_status?: string
           slot_formed?: boolean

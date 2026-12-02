@@ -16,7 +16,10 @@ import { formatTaipeiTime, taipeiDateKey } from '@/lib/taipei-time'
 import { PrimaryCtaLink } from '@/components/ui/primary-cta'
 import { SectionHead } from '@/components/ui/section-head'
 import { VideoEmbed } from '@/components/public-page/video-embed'
-import { RescheduleBanner } from '@/components/booking/reschedule-banner'
+import { RescheduleBanner, RescheduleBlockedNotice } from '@/components/booking/reschedule-banner'
+import { loadOwnBookingActionView } from '@/app/(customer)/my-bookings/customer-booking-data'
+import { rescheduleGuardNotice } from '@/app/(customer)/my-bookings/customer-booking-rules'
+import { PUBLIC_PAGE_DEFAULT_INTRO } from '@/app/book/[slotId]/book-text'
 import { QRMark } from '@/components/brand/qr-mark'
 import SlotPicker from './slot-picker'
 import { EVENTS_ENABLED } from '@/lib/events/flags'
@@ -28,6 +31,8 @@ type RescheduleBookingRow = {
   services: { name: string } | null
   availability_slots: { start_at: string } | null
 }
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function deriveEngTitle(slug: string): string {
   // Use the slug as the English display title — uppercase, hyphens to spaces
@@ -93,6 +98,18 @@ export default async function TenantPublicPage({
     ])
 
   const rescheduleBooking = rescheduleBookingRaw as RescheduleBookingRow | null
+
+  // 改期模式：原預約不能自己改期時（過了取消期限、團班人數剛好…），一進來就說明並帶回明細頁，
+  // 不讓學員白選時段（計畫任務 21 Step 3）。未登入時讀不到預約，照原本不顯示改期提示。
+  if (rescheduleFrom && session) {
+    const guard = rescheduleGuardNotice(
+      rescheduleFrom,
+      UUID_PATTERN.test(rescheduleFrom)
+        ? await loadOwnBookingActionView(supabase, session.userId, rescheduleFrom, new Date())
+        : 'not_found',
+    )
+    if (guard) return <RescheduleBlockedNotice {...guard} />
+  }
   const photos = (photoRows ?? []).map((p) => ({
     id: p.id,
     public_url: getCoachMediaPublicUrl(p.storage_path),
@@ -160,8 +177,7 @@ export default async function TenantPublicPage({
               </div>
             )}
             <p className="font-cjk text-base font-medium leading-relaxed sm:text-lg">
-              {tenant.description?.trim() ||
-                '在下方選擇您想預訂的服務、日期與時段。送出後狀態為「待確認」，教練確認後即正式成立。'}
+              {tenant.description?.trim() || PUBLIC_PAGE_DEFAULT_INTRO}
             </p>
           </div>
 

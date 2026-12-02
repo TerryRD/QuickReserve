@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react'
-import Link from 'next/link'
+// 學員的預約明細頁：只負責查資料（畫面在 booking-detail-view.tsx）。
 import { notFound } from 'next/navigation'
 import { requireSession } from '@/lib/auth/get-session'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -12,13 +11,19 @@ import {
   type CancelCategory,
   type ClassDisposition,
 } from '@/lib/booking-terms'
-import { StatusBadge, type StatusType } from '@/components/ui/badge'
-import { BookingTimeline } from '@/components/bookings/booking-timeline'
-import { CancelRecord } from '@/components/bookings/cancel-record'
-import BookingChangeActions from '../booking-change-actions'
-import { formatTaipeiDateTime, formatTaipeiSlotRange } from '@/lib/taipei-time'
-import { canCustomerChangeBooking, isLegacyCancel } from '../booking-display'
+import type { StatusType } from '@/components/ui/badge'
+import { isLegacyCancel } from '../booking-display'
+import { customerCancelOutcome, type CancelOutcomeEvent } from '../cancel-outcome'
+import {
+  customerBookingActions,
+  customerBookingNotes,
+  isGroupClass,
+  type CustomerBookingRuleInput,
+} from '../customer-booking-rules'
+import { loadFormation } from '../customer-booking-data'
 import { coachContactRows } from './contact-rows'
+import { BookingDetailView, type RelatedResult } from './booking-detail-view'
+import { toLeaveRequestViews, type LeaveRequestRow, type VoidedEvent } from './leave-request-views'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const STATUS_TYPES: ReadonlyArray<StatusType> = [
@@ -32,13 +37,13 @@ const ACTOR_ROLES: ReadonlyArray<ActorRole> = ['customer', 'owner', 'staff', 'sy
 const DISPOSITIONS: ReadonlyArray<ClassDisposition> = ['refunded', 'forfeited', 'transferred']
 
 const TIMELINE_FAILED_MESSAGE = '目前無法取得預約歷程，請稍後再試'
-const RESCHEDULE_FAILED_MESSAGE = '目前無法取得改期資料，請稍後再試'
 
 type BookingDetailRow = {
   id: string
   status: string
   customer_notes: string | null
   service_id: string
+  slot_id: string
   cancel_deadline_at: string | null
   cancel_category: string | null
   cancel_reason: string | null
@@ -54,37 +59,24 @@ type BookingDetailRow = {
     contact_email: string | null
     contact_note: string | null
   } | null
-  services: { name: string; duration_minutes: number; cancel_deadline_hours: number } | null
+  services: {
+    name: string
+    duration_minutes: number
+    cancel_deadline_hours: number
+    min_attendance: number
+  } | null
   availability_slots: { start_at: string; end_at: string } | null
   customer_purchases: { classes_total: number } | null
 }
-
-type RelatedBooking = { id: string; startAt: string | null }
-/** 改期的另一筆預約：查詢失敗時為 error，不以「沒有改期」頂替（B6.9） */
-type RelatedResult = { ok: true; booking: RelatedBooking | null } | { ok: false }
 
 function pick<T extends string>(list: ReadonlyArray<T>, value: string | null): T | null {
   return value !== null && (list as readonly string[]).includes(value) ? (value as T) : null
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2.5">
-      <h2 className="font-mono text-[11px] font-bold tracking-[0.14em] text-muted-foreground">
-        {title}
-      </h2>
-      {children}
-    </section>
-  )
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
-    </>
-  )
+function toDetail(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null
 }
 
 export default async function MyBookingDetailPage({
@@ -101,7 +93,7 @@ export default async function MyBookingDetailPage({
   const { data, error } = await supabase
     .from('bookings')
     .select(
-      'id, status, customer_notes, service_id, cancel_deadline_at, cancel_category, cancel_reason, cancel_actor_role, class_disposition, cancelled_at, rescheduled_from_booking_id, tenants(name, slug, contact_line_id, contact_phone, contact_email, contact_note), services(name, duration_minutes, cancel_deadline_hours), availability_slots(start_at, end_at), customer_purchases(classes_total)',
+      'id, status, customer_notes, service_id, slot_id, cancel_deadline_at, cancel_category, cancel_reason, cancel_actor_role, class_disposition, cancelled_at, rescheduled_from_booking_id, tenants(name, slug, contact_line_id, contact_phone, contact_email, contact_note), services(name, duration_minutes, cancel_deadline_hours, min_attendance), availability_slots(start_at, end_at), customer_purchases(classes_total)',
     )
     .eq('id', bookingId)
     .eq('customer_id', session.userId)
@@ -119,10 +111,9 @@ export default async function MyBookingDetailPage({
   const service = b.services
   const slot = b.availability_slots
   const now = new Date()
-  const canChange = canCustomerChangeBooking(b.status, slot?.start_at, now)
   const isCancelled = b.status === 'cancelled'
   const rescheduledOut = isCancelled && b.cancel_category === 'rescheduled'
-  const contactRows = coachContactRows(tenant)
+  const minAttendance = service?.min_attendance ?? null
 
   const loadRelated = async (
     query: PromiseLike<{
@@ -142,183 +133,133 @@ export default async function MyBookingDetailPage({
     }
   }
 
-  const [timeline, rescheduledFrom, rescheduledTo, cancelReasons] = await Promise.all([
-    getBookingTimeline(supabase, b.id).then(
-      (entries): { ok: true; entries: TimelineEntry[] } => ({ ok: true, entries }),
-      (e: unknown): { ok: false; message: string } => ({
-        ok: false,
-        message: e instanceof AppError ? e.message : TIMELINE_FAILED_MESSAGE,
-      }),
-    ),
-    b.rescheduled_from_booking_id
-      ? loadRelated(
-          supabase
-            .from('bookings')
-            .select('id, availability_slots(start_at)')
-            .eq('id', b.rescheduled_from_booking_id)
-            .eq('customer_id', session.userId)
-            .limit(1),
+  const [timeline, rescheduledFrom, rescheduledTo, leaveRes, eventsRes, formation, cancelReasons] =
+    await Promise.all([
+      getBookingTimeline(supabase, b.id).then(
+        (entries): { ok: true; entries: TimelineEntry[] } => ({ ok: true, entries }),
+        (e: unknown): { ok: false; message: string } => ({
+          ok: false,
+          message: e instanceof AppError ? e.message : TIMELINE_FAILED_MESSAGE,
+        }),
+      ),
+      b.rescheduled_from_booking_id
+        ? loadRelated(
+            supabase
+              .from('bookings')
+              .select('id, availability_slots(start_at)')
+              .eq('id', b.rescheduled_from_booking_id)
+              .eq('customer_id', session.userId)
+              .limit(1),
+          )
+        : null,
+      rescheduledOut
+        ? loadRelated(
+            supabase
+              .from('bookings')
+              .select('id, availability_slots(start_at)')
+              .eq('rescheduled_from_booking_id', b.id)
+              .eq('customer_id', session.userId)
+              .order('created_at', { ascending: false })
+              .limit(1),
+          )
+        : null,
+      // 請假申請（RLS 只回自己的），新到舊
+      supabase
+        .from('leave_requests')
+        .select(
+          'id, status, reason, requested_slot_id, handled_at, handle_note, handled_by_system, created_at, requested_slot:availability_slots!leave_requests_requested_slot_id_fkey(id, start_at, end_at)',
         )
-      : null,
-    rescheduledOut
-      ? loadRelated(
-          supabase
-            .from('bookings')
-            .select('id, availability_slots(start_at)')
-            .eq('rescheduled_from_booking_id', b.id)
-            .eq('customer_id', session.userId)
-            .order('created_at', { ascending: false })
-            .limit(1),
-        )
-      : null,
-    // 讀取失敗時為 null（錯誤已在 getCustomerCancelReasons 內記錄），改顯示無法取消
-    canChange ? getCustomerCancelReasons(supabase).catch(() => null) : null,
-  ])
+        .eq('booking_id', b.id)
+        .order('created_at', { ascending: false }),
+      // 堂數結果（退不了）與請假申請失效原因要用的歷程
+      supabase
+        .from('activity_log')
+        .select('subject_id, event, detail')
+        .eq('booking_id', b.id)
+        .in('event', ['booking.cancelled', 'booking.refund_failed', 'leave_request.voided']),
+      isGroupClass(minAttendance) &&
+      (b.status === 'pending' || b.status === 'confirmed') &&
+      slot &&
+      new Date(slot.start_at).getTime() > now.getTime()
+        ? loadFormation(supabase, b.slot_id)
+        : Promise.resolve(null),
+      // 讀取失敗時為 null（錯誤已在 getCustomerCancelReasons 內記錄），改顯示無法取消
+      b.status === 'pending' || b.status === 'confirmed'
+        ? getCustomerCancelReasons(supabase).catch(() => null)
+        : null,
+    ])
 
-  const relatedLink = (result: RelatedResult, text: (when: string) => string, fallback: string) => {
-    if (!result.ok)
-      return <span className="text-muted-foreground">{RESCHEDULE_FAILED_MESSAGE}</span>
-    if (!result.booking) return fallback
-    const when = result.booking.startAt ? formatTaipeiDateTime(result.booking.startAt) : null
-    return (
-      <Link
-        href={`/my-bookings/${result.booking.id}`}
-        className="underline underline-offset-[3px] hover:text-muted-foreground"
-      >
-        {when ? text(when) : fallback}
-      </Link>
-    )
+  if (leaveRes.error) console.error('[my-bookings] 讀取請假申請失敗', leaveRes.error)
+  if (eventsRes.error) console.error('[my-bookings] 讀取取消與請假歷程失敗', eventsRes.error)
+  const events = eventsRes.error || !eventsRes.data ? null : eventsRes.data
+  const leaveRows = leaveRes.error || !leaveRes.data ? null : (leaveRes.data as LeaveRequestRow[])
+
+  const ruleInput: CustomerBookingRuleInput = {
+    status: b.status,
+    startAt: slot?.start_at ?? null,
+    cancelDeadlineAt: b.cancel_deadline_at,
+    deadlineHours: service?.cancel_deadline_hours ?? null,
+    minAttendance,
+    formation,
+    leaveRequests: leaveRows
+      ? leaveRows.map((r) => ({ id: r.id, status: r.status, handledBySystem: r.handled_by_system }))
+      : 'error',
   }
+  const view = customerBookingActions(now, ruleInput)
+
+  const newBookingHref =
+    rescheduledTo?.ok && rescheduledTo.booking ? `/my-bookings/${rescheduledTo.booking.id}` : null
+  const voided: VoidedEvent[] = (events ?? [])
+    .filter((e) => e.event === 'leave_request.voided')
+    .map((e) => ({ subjectId: e.subject_id, detail: toDetail(e.detail) }))
+  const cancelEvents: CancelOutcomeEvent[] | 'error' = events
+    ? events
+        .filter((e) => e.event !== 'leave_request.voided')
+        .map((e) => ({ event: e.event, detail: toDetail(e.detail) }))
+    : 'error'
 
   const category = pick(Object.keys(CANCEL_CATEGORY_LABEL) as CancelCategory[], b.cancel_category)
+  const disposition = pick(DISPOSITIONS, b.class_disposition)
 
   return (
-    <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-[800px] px-5 py-10 sm:px-10 sm:py-12">
-        <Link
-          href="/my-bookings"
-          className="font-cjk text-sm text-muted-foreground hover:text-foreground"
-        >
-          ← 我的預約
-        </Link>
-
-        <div className="mt-4 flex flex-col gap-6 rounded-2xl border border-border bg-card px-5 py-5 sm:px-6 sm:py-6">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="font-mono mb-1 text-[10.5px] uppercase tracking-[0.12em] text-muted-foreground">
-                {tenant?.name ?? '—'}
-                {service?.duration_minutes != null && <> · {service.duration_minutes} MIN</>}
-              </div>
-              <h1 className="font-display font-cjk text-[22px] font-black leading-tight">
-                {service?.name ?? '—'}
-              </h1>
-            </div>
-            <StatusBadge status={pick(STATUS_TYPES, b.status) ?? 'pending'} />
-          </div>
-
-          <Section title="預約資料">
-            <dl className="font-cjk grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <Row label="上課時間">
-                {slot ? formatTaipeiSlotRange(slot.start_at, slot.end_at) : '—'}
-              </Row>
-              <Row label="教練">
-                {tenant ? (
-                  <Link
-                    href={`/${tenant.slug}`}
-                    className="underline underline-offset-[3px] hover:text-muted-foreground"
-                  >
-                    {tenant.name}
-                  </Link>
-                ) : (
-                  '—'
-                )}
-              </Row>
-              {b.customer_purchases && (
-                <Row label="使用堂數">{b.customer_purchases.classes_total} 堂課的其中 1 堂</Row>
-              )}
-              {b.cancel_deadline_at && (
-                <Row label="取消期限">
-                  {formatTaipeiDateTime(b.cancel_deadline_at)} 前可自行取消
-                </Row>
-              )}
-              {rescheduledFrom && (
-                <Row label="改期">
-                  {relatedLink(
-                    rescheduledFrom,
-                    (when) => `由 ${when} 的預約改期而來`,
-                    '由另一筆預約改期而來',
-                  )}
-                </Row>
-              )}
-              {rescheduledTo && (
-                <Row label="改期">
-                  {relatedLink(rescheduledTo, (when) => `已改期到 ${when}`, '已改期到新的時段')}
-                </Row>
-              )}
-              {b.customer_notes && <Row label="我的備註">{b.customer_notes}</Row>}
-            </dl>
-          </Section>
-
-          {isCancelled && (
-            <Section title="取消紀錄">
-              <CancelRecord
-                viewer="customer"
-                // 沒有取消類別的舊預約一律視為改版前取消（isLegacyCancel）
-                category={category && !isLegacyCancel(category) ? category : 'legacy'}
-                reason={b.cancel_reason}
-                actorRole={pick(ACTOR_ROLES, b.cancel_actor_role)}
-                cancelledAt={b.cancelled_at}
-                disposition={pick(DISPOSITIONS, b.class_disposition)}
-              />
-            </Section>
-          )}
-
-          {contactRows.length > 0 && (
-            <Section title="聯絡教練">
-              <dl className="font-cjk grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-                {contactRows.map((row) => (
-                  <Row key={row.key} label={row.label}>
-                    {/* 長 Email／LINE ID 沒有空白也要能斷行，避免手機版橫向溢出 */}
-                    {row.href ? (
-                      <a
-                        href={row.href}
-                        className="underline underline-offset-[3px] hover:text-muted-foreground"
-                      >
-                        <span className="break-all">{row.value}</span>
-                      </a>
-                    ) : (
-                      <span className="break-all">{row.value}</span>
-                    )}
-                  </Row>
-                ))}
-              </dl>
-            </Section>
-          )}
-
-          <Section title="歷程">
-            {timeline.ok ? (
-              <BookingTimeline entries={timeline.entries} viewer="customer" />
-            ) : (
-              <p className="font-cjk text-sm text-muted-foreground">{timeline.message}</p>
-            )}
-          </Section>
-
-          {canChange && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-5">
-              <BookingChangeActions
-                bookingId={b.id}
-                status={b.status}
-                tenantSlug={tenant?.slug ?? null}
-                serviceId={b.service_id}
-                startAt={slot?.start_at ?? null}
-                cancelDeadlineAt={b.cancel_deadline_at}
-                cancelDeadlineHours={service?.cancel_deadline_hours ?? null}
-                cancelReasons={cancelReasons}
-              />
-            </div>
-          )}
-        </div>
-      </main>
-    </div>
+    <BookingDetailView
+      booking={{
+        id: b.id,
+        status: pick(STATUS_TYPES, b.status) ?? 'pending',
+        serviceId: b.service_id,
+        customerNotes: b.customer_notes,
+        cancelDeadlineAt: b.cancel_deadline_at,
+        cancelDeadlinePassed:
+          !!b.cancel_deadline_at && now.getTime() > new Date(b.cancel_deadline_at).getTime(),
+      }}
+      tenant={tenant ? { name: tenant.name, slug: tenant.slug } : null}
+      service={service ? { name: service.name, durationMinutes: service.duration_minutes } : null}
+      slot={slot ? { startAt: slot.start_at, endAt: slot.end_at } : null}
+      purchaseTotal={b.customer_purchases?.classes_total ?? null}
+      rescheduledFrom={rescheduledFrom}
+      rescheduledTo={rescheduledTo}
+      cancel={
+        isCancelled
+          ? {
+              // 沒有取消類別的舊預約一律視為改版前取消（isLegacyCancel）
+              category: category && !isLegacyCancel(category) ? category : 'legacy',
+              reason: b.cancel_reason,
+              actorRole: pick(ACTOR_ROLES, b.cancel_actor_role),
+              cancelledAt: b.cancelled_at,
+              disposition,
+              outcome: customerCancelOutcome(
+                { category: b.cancel_category, disposition: b.class_disposition },
+                cancelEvents,
+              ),
+            }
+          : null
+      }
+      contactRows={coachContactRows(tenant)}
+      timeline={timeline}
+      leaveRequests={leaveRows ? toLeaveRequestViews(leaveRows, voided, newBookingHref) : 'error'}
+      view={view}
+      notes={customerBookingNotes(ruleInput, view)}
+      cancelReasons={cancelReasons}
+    />
   )
 }
