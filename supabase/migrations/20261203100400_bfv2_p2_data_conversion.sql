@@ -1,7 +1,7 @@
 -- ============================================================================
 -- 預約流程改版 v2 / P2 — Migration 4：既有資料轉換（純資料，只做一次）
--- 【草稿，尚未執行；需 terry 同意後由 terry 執行】
--- 前置：20261126120000（站內通知欄位）、20261127100000、20261127100100 已執行。
+-- 【terry 2026-12-02 已同意內容；尚未執行，由 terry 執行】
+-- 前置：20261126120000（站內通知欄位）、20261203100000、20261203100200 已執行。
 --
 -- 白話說明（設計文件 §16）：
 --   尚未開課的「待確認」預約 → 改成「已確認」，並在預約歷程記一筆「系統轉換」。
@@ -11,7 +11,7 @@
 --   已經過了上課時間卻還停在待確認的預約：第一段不動它們。
 --   檔案最下方的第二段專門處理這種預約：以人數不足（系統）取消並退回堂數（terry 2026-11-26 決定要做）。
 --
---   （現存時段補成班時間不在這個檔：它必須跟函式同一次執行，已放在 20261127100100 的最後一段。）
+--   （現存時段補成班時間不在這個檔：它必須跟函式同一次執行，已放在 20261203100200 的最後一段。）
 --
 --   只做一次：做完會在平台設定寫一個記號（bfv2_p2_converted_at）。重跑時看到記號就整段跳過，
 --   避免第 3 階段之後把「真的需要教練確認」的待確認預約也改掉。
@@ -77,7 +77,7 @@ begin
   insert into public.notification_log (
     user_id, type, related_id, channel, status, title, body, url
   )
-  select upd.customer_id, 'booking_status', upd.id, 'in_app', 'sent',
+  select upd.customer_id, 'booking_confirmed', upd.id, 'in_app', 'sent',
          '預約已確認',
          '系統改版調整：你在 '
            || to_char(upd.start_at at time zone 'Asia/Taipei', 'MM/DD HH24:MI')
@@ -185,7 +185,7 @@ begin
     insert into public.notification_log (
       user_id, type, related_id, channel, status, title, body, url
     ) values (
-      v_b.customer_id, 'booking_status', v_b.id, 'in_app', 'sent',
+      v_b.customer_id, 'booking_cancelled', v_b.id, 'in_app', 'sent',
       '預約已取消',
       '系統改版調整：你在 '
         || to_char(v_b.start_at at time zone 'Asia/Taipei', 'YYYY/MM/DD HH24:MI')

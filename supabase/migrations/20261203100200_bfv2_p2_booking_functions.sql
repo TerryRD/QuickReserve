@@ -1,7 +1,7 @@
 -- ============================================================================
 -- 預約流程改版 v2 / P2 — Migration 2：預約、取消、改期、成班的資料庫函式
--- 【草稿，尚未執行；需 terry 同意後由 terry 執行】可重複執行。
--- 前置：20261126110000（slot_taken_count）、20261127100000（formed_at、leave_requests、source_booking_id）。
+-- 【terry 2026-12-02 已同意內容；尚未執行，由 terry 執行】可重複執行。
+-- 前置：20261126110000（slot_taken_count）、20261203100000（formed_at、leave_requests、source_booking_id）。
 --
 -- 白話說明（與現行的差異，請逐項看）：
 --   A. 預約 book_with_purchase
@@ -33,7 +33,7 @@
 --      新增一支空殼函式 void_pending_substitution（什麼都不做、不碰任何資料表），
 --      並在 cancel_booking、late_cancel_booking、reschedule_booking_core、checkin_booking、
 --      auto_cancel_group_slot、close_slot 各加一行呼叫它。第 2 階段的行為完全不變。
---      代課上線時只換掉這支空殼的內容，不必再改這 6 支（另 2 支在 20261127100200）。
+--      代課上線時只換掉這支空殼的內容，不必再改這 6 支（另 2 支在 20261203100300）。
 --
 -- 新增的錯誤代碼（畫面訊息對照寫在 src/lib/booking-rpc-errors.ts，一律中文白話）：
 --   PAST_CANCEL_DEADLINE、GROUP_MIN_LOCKED、PENDING_CANNOT_RESCHEDULE、PURCHASE_EXPIRES_BEFORE_CLASS、
@@ -303,7 +303,7 @@ revoke execute on function public.void_pending_leave(uuid, text) from public, an
 --   先在這裡把「呼叫點」放進下面 8 支函式，代課上線時就不必再改這 8 支：
 --     本檔：cancel_booking、late_cancel_booking、reschedule_booking_core、checkin_booking、
 --           auto_cancel_group_slot、close_slot
---     20261127100200：submit_leave_request、resolve_leave_request
+--     20261203100300：submit_leave_request、resolve_leave_request
 --   空殼完全不碰代課的資料表（那時還不存在），所以第 2 階段的行為與沒有這一行完全相同。
 --   代課上線時，代課的函式檔會用 create or replace 把同名函式換成真的內容。
 --   ★ 寫成「不存在才建立」：代課上線後即使重跑本檔，也不會把真的內容蓋回空殼。
@@ -385,22 +385,8 @@ begin
   if not found then
     raise exception 'SLOT_NOT_FOUND' using errcode = 'P0002';
   end if;
-  if v_slot.status not in ('available', 'pending') then
-    raise exception 'SLOT_UNAVAILABLE' using errcode = 'P0001';
-  end if;
-  if v_slot.start_at <= now() then
-    raise exception 'SLOT_PAST' using errcode = 'P0001';
-  end if;
-
-  -- 被這位教練封鎖的學員不可預約
-  select tc.is_blocked into v_blocked
-    from public.tenant_customers tc
-   where tc.tenant_id = v_slot.tenant_id and tc.customer_id = p_customer_id;
-  if v_blocked then
-    raise exception 'CUSTOMER_BLOCKED' using errcode = 'P0001';
-  end if;
-
   -- 同一學員同一時段：已有預約不可重複；被記過「學員臨時取消」不可再訂
+  -- （放在時段狀態的檢查之前：一對一時段一有人訂就是額滿，先看狀態的話，學員重複訂會只看到「時段無法預約」）
   select b.status
     into v_prev
     from public.bookings b
@@ -414,6 +400,21 @@ begin
       raise exception 'ALREADY_BOOKED' using errcode = 'P0001';
     end if;
     raise exception 'LATE_CANCEL_NO_REBOOK' using errcode = 'P0001';
+  end if;
+
+  if v_slot.status not in ('available', 'pending') then
+    raise exception 'SLOT_UNAVAILABLE' using errcode = 'P0001';
+  end if;
+  if v_slot.start_at <= now() then
+    raise exception 'SLOT_PAST' using errcode = 'P0001';
+  end if;
+
+  -- 被這位教練封鎖的學員不可預約
+  select tc.is_blocked into v_blocked
+    from public.tenant_customers tc
+   where tc.tenant_id = v_slot.tenant_id and tc.customer_id = p_customer_id;
+  if v_blocked then
+    raise exception 'CUSTOMER_BLOCKED' using errcode = 'P0001';
   end if;
 
   select sv.id, sv.max_capacity, sv.min_attendance, sv.cancel_deadline_hours
@@ -905,20 +906,8 @@ begin
   if not found then
     raise exception 'SLOT_NOT_FOUND' using errcode = 'P0002';
   end if;
-  if v_new_slot.status not in ('available', 'pending') then
-    raise exception 'SLOT_UNAVAILABLE' using errcode = 'P0001';
-  end if;
-  if v_new_slot.tenant_id <> v_old.tenant_id then
-    raise exception 'CROSS_TENANT' using errcode = 'P0001';
-  end if;
-  if v_new_slot.service_id <> v_old.service_id then
-    raise exception 'SERVICE_MISMATCH' using errcode = 'P0001';
-  end if;
-  if v_new_slot.start_at <= now() then
-    raise exception 'SLOT_PAST' using errcode = 'P0001';
-  end if;
-
   -- 這位學員在新時段：已有預約不可重複；被記過「學員臨時取消」不可再訂
+  -- （放在時段狀態的檢查之前：一對一時段一有人訂就是額滿，先看狀態的話，學員重複訂會只看到「時段無法預約」）
   select b.status
     into v_prev
     from public.bookings b
@@ -932,6 +921,19 @@ begin
       raise exception 'ALREADY_BOOKED' using errcode = 'P0001';
     end if;
     raise exception 'LATE_CANCEL_NO_REBOOK' using errcode = 'P0001';
+  end if;
+
+  if v_new_slot.status not in ('available', 'pending') then
+    raise exception 'SLOT_UNAVAILABLE' using errcode = 'P0001';
+  end if;
+  if v_new_slot.tenant_id <> v_old.tenant_id then
+    raise exception 'CROSS_TENANT' using errcode = 'P0001';
+  end if;
+  if v_new_slot.service_id <> v_old.service_id then
+    raise exception 'SERVICE_MISMATCH' using errcode = 'P0001';
+  end if;
+  if v_new_slot.start_at <= now() then
+    raise exception 'SLOT_PAST' using errcode = 'P0001';
   end if;
 
   select sv.id, sv.max_capacity, sv.cancel_deadline_hours
