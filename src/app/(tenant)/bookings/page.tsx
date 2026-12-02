@@ -3,10 +3,40 @@ import { Calendar, ClipboardList, User } from 'lucide-react'
 import { requireTenantMember } from '@/lib/auth/get-session'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { Card, CardContent } from '@/components/ui/card'
-import { BookingActionButtons } from './booking-actions'
-import { canActOnBooking, loadTenantMembers } from './booking-access'
+import { TenantBookingActionButtons } from './booking-actions'
+import { canActOnBooking, loadTenantMembers, tenantViewer } from './booking-access'
+import { FormationLabel, LeaveRequestBadge } from './booking-badges'
 import { formatTaipeiSlotRange } from '@/lib/taipei-time'
-import { STATUS_STYLES, cancelSummary, statusLabel } from './booking-display'
+import {
+  STATUS_STYLES,
+  cancelSummary,
+  countActiveBySlot,
+  isFormationService,
+  listCardActions,
+  statusLabel,
+  tenantBookingActions,
+} from './booking-display'
+
+/** 篩選列的「請假申請」：有審核中請假申請的預約（不是預約狀態，所以另用一個 key） */
+const LEAVE_FILTER = 'leave'
+
+type ServiceInfo = {
+  name: string
+  duration_minutes: number
+  min_attendance: number
+  cancel_deadline_hours: number
+}
+type SlotInfo = {
+  id: string
+  start_at: string
+  end_at: string
+  member_id: string
+  formed_at: string | null
+}
+
+function isActive(status: string): boolean {
+  return status === 'pending' || status === 'confirmed'
+}
 
 export default async function TenantBookingsPage({
   searchParams,
@@ -17,17 +47,69 @@ export default async function TenantBookingsPage({
   const { status: filter } = await searchParams
   const supabase = await createSupabaseServerClient()
 
-  let query = supabase
-    .from('bookings')
-    .select(
-      'id, status, customer_notes, customer_id, created_at, cancel_category, cancel_reason, class_disposition, customers(display_name), services(name, duration_minutes), availability_slots(start_at, end_at, member_id)',
-    )
-    .order('created_at', { ascending: false })
-  if (filter && filter !== 'all') query = query.eq('status', filter)
-  const { data: bookings, error } = await query
+  // 審核中的請假申請（卡片標記與「請假申請」篩選都用）。讀取規則：Owner 看整個租戶、助教只看自己時段的。
+  // 讀取失敗就整頁顯示錯誤，不當成沒有請假申請。
+  const { data: pendingLeaves, error: leaveError } = await supabase
+    .from('leave_requests')
+    .select('booking_id')
+    .eq('tenant_id', session.tenantId)
+    .eq('status', 'pending')
+  if (leaveError) {
+    console.error('[bookings] 讀取請假申請失敗', leaveError)
+    throw new Error('讀取請假申請失敗')
+  }
+  const pendingLeaveIds = new Set((pendingLeaves ?? []).map((r) => r.booking_id))
+
+  const loadBookings = () => {
+    let query = supabase
+      .from('bookings')
+      .select(
+        'id, status, customer_notes, customer_id, created_at, cancel_deadline_at, cancel_category, cancel_reason, class_disposition, customers(display_name), services(name, duration_minutes, min_attendance, cancel_deadline_hours), availability_slots(id, start_at, end_at, member_id, formed_at)',
+      )
+      .order('created_at', { ascending: false })
+    if (filter === LEAVE_FILTER) query = query.in('id', [...pendingLeaveIds])
+    else if (filter && filter !== 'all') query = query.eq('status', filter)
+    return query
+  }
+  // 「請假申請」篩選沒有任何審核中的申請時，不必再查預約
+  const skipBookings = filter === LEAVE_FILTER && pendingLeaveIds.size === 0
+  const { data: bookingRows, error } = skipBookings
+    ? { data: [], error: null }
+    : await loadBookings()
   if (error) {
     console.error('[bookings] 讀取預約失敗', error)
     throw new Error('讀取預約失敗')
+  }
+  const bookings = bookingRows ?? []
+
+  // 團班尚未成班的時段要顯示「尚未成班（有效人數/開班人數）」：一次查完這些時段的有效預約，
+  // 算法與資料庫 slot_active_count 相同（待確認＋已確認）；資料庫那邊的算法改了，這裡要跟著改。已成班的只顯示「已成班」，不用查人數。
+  const unformedSlotIds = [
+    ...new Set(
+      bookings.flatMap((b) => {
+        const slot = b.availability_slots as SlotInfo | null
+        const service = b.services as ServiceInfo | null
+        return isActive(b.status) &&
+          slot &&
+          !slot.formed_at &&
+          isFormationService(service?.min_attendance)
+          ? [slot.id]
+          : []
+      }),
+    ),
+  ]
+  let activeCounts = new Map<string, number>()
+  if (unformedSlotIds.length > 0) {
+    const { data: activeRows, error: countError } = await supabase
+      .from('bookings')
+      .select('slot_id, status')
+      .in('slot_id', unformedSlotIds)
+      .in('status', ['pending', 'confirmed'])
+    if (countError) {
+      console.error('[bookings] 讀取成班人數失敗', countError)
+      throw new Error('讀取成班人數失敗')
+    }
+    activeCounts = countActiveBySlot(activeRows ?? [])
   }
 
   // 助教看到別人時段的預約時，要標出是誰的時段
@@ -40,11 +122,13 @@ export default async function TenantBookingsPage({
     { key: 'all', label: '全部' },
     { key: 'pending', label: statusLabel('pending') },
     { key: 'confirmed', label: statusLabel('confirmed') },
+    { key: LEAVE_FILTER, label: '請假申請' },
     { key: 'completed', label: statusLabel('completed') },
     { key: 'no_show', label: statusLabel('no_show') },
     { key: 'cancelled', label: statusLabel('cancelled') },
   ]
   const activeFilter = filter ?? 'all'
+  const now = new Date()
 
   return (
     <div className="space-y-6">
@@ -69,7 +153,7 @@ export default async function TenantBookingsPage({
         ))}
       </div>
 
-      {!bookings || bookings.length === 0 ? (
+      {bookings.length === 0 ? (
         <Card>
           <CardContent className="p-12 text-center">
             <ClipboardList className="mx-auto h-10 w-10 text-slate-300" />
@@ -80,21 +164,36 @@ export default async function TenantBookingsPage({
         <div className="space-y-3">
           {bookings.map((b) => {
             const customer = b.customers as { display_name: string | null } | null
-            const service = b.services as { name: string; duration_minutes: number } | null
-            const slot = b.availability_slots as {
-              start_at: string
-              end_at: string
-              member_id: string
-            } | null
+            const service = b.services as ServiceInfo | null
+            const slot = b.availability_slots as SlotInfo | null
             const canAct = canActOnBooking(session, slot?.member_id)
-            const actionable = b.status === 'pending' || b.status === 'confirmed'
+            const hasPendingLeave = pendingLeaveIds.has(b.id)
+            const actions =
+              slot && service
+                ? listCardActions(
+                    tenantBookingActions(
+                      tenantViewer(session, slot.member_id),
+                      {
+                        status: b.status,
+                        startAt: slot.start_at,
+                        cancelDeadlineAt: b.cancel_deadline_at,
+                        deadlineHours: service.cancel_deadline_hours,
+                        hasPendingLeave,
+                      },
+                      now,
+                    ),
+                  )
+                : []
+            const showFormation =
+              isActive(b.status) && !!slot && isFormationService(service?.min_attendance)
             const slotOwnerName =
               !canAct && memberNames && slot ? (memberNames.get(slot.member_id) ?? null) : null
             const summary = b.status === 'cancelled' ? cancelSummary(b) : null
             return (
               <Card key={b.id}>
                 <CardContent className="p-5">
-                  <div className="flex items-start justify-between gap-3">
+                  {/* 手機寬度按鈕排到資料下方（示意圖 M7 手機版），寬螢幕維持在右側 */}
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="inline-flex items-center gap-1.5 text-base font-semibold">
@@ -108,6 +207,7 @@ export default async function TenantBookingsPage({
                         >
                           {statusLabel(b.status)}
                         </span>
+                        {hasPendingLeave && <LeaveRequestBadge />}
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                         <span>
@@ -119,6 +219,13 @@ export default async function TenantBookingsPage({
                             {formatTaipeiSlotRange(slot.start_at, slot.end_at)}
                             {slotOwnerName && ` · ${slotOwnerName}的時段`}
                           </span>
+                        )}
+                        {showFormation && slot && service && (
+                          <FormationLabel
+                            active={activeCounts.get(slot.id) ?? 0}
+                            min={service.min_attendance}
+                            formedAt={slot.formed_at}
+                          />
                         )}
                       </div>
                       {b.customer_notes && (
@@ -135,13 +242,8 @@ export default async function TenantBookingsPage({
                         </div>
                       )}
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {canAct && actionable && (
-                        <BookingActionButtons
-                          bookingId={b.id}
-                          bookingStatus={b.status as 'pending' | 'confirmed'}
-                        />
-                      )}
+                    <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
+                      <TenantBookingActionButtons bookingId={b.id} actions={actions} />
                       <Link
                         href={`/bookings/${b.id}`}
                         className="px-2 text-xs text-slate-500 underline underline-offset-2 hover:text-slate-700"

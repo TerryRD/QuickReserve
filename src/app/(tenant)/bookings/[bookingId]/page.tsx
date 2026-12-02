@@ -10,10 +10,23 @@ import type { ActorRole } from '@/lib/booking-terms'
 import { Card, CardContent } from '@/components/ui/card'
 import { BookingTimeline } from '@/components/bookings/booking-timeline'
 import { CancelRecord } from '@/components/bookings/cancel-record'
-import { BookingActionButtons } from '../booking-actions'
-import { canActOnBooking, loadTenantMembers, type MemberInfo } from '../booking-access'
+import { TenantBookingActionButtons } from '../booking-actions'
+import {
+  canActOnBooking,
+  loadTenantMembers,
+  tenantViewer,
+  type MemberInfo,
+} from '../booking-access'
+import { LeaveRequestBadge } from '../booking-badges'
 import { formatTaipeiDateTime, formatTaipeiSlotRange } from '@/lib/taipei-time'
-import { STATUS_STYLES, asCategory, asDisposition, statusLabel } from '../booking-display'
+import {
+  STATUS_STYLES,
+  asCategory,
+  asDisposition,
+  detailPageActions,
+  statusLabel,
+  tenantBookingActions,
+} from '../booking-display'
 
 const TIMELINE_FAILED_MESSAGE = '目前無法取得預約歷程，請稍後再試'
 const ACTOR_ROLES: readonly string[] = ['customer', 'owner', 'staff', 'system']
@@ -67,7 +80,7 @@ export default async function TenantBookingDetailPage({
   const { data: booking, error } = await supabase
     .from('bookings')
     .select(
-      'id, status, customer_id, customer_notes, cancel_deadline_at, cancel_category, cancel_reason, cancel_actor_role, cancelled_by, cancelled_at, class_disposition, rescheduled_from_booking_id, customers(display_name), services(name, duration_minutes), availability_slots(start_at, end_at, member_id), customer_purchases(classes_total, classes_used)',
+      'id, status, customer_id, customer_notes, cancel_deadline_at, cancel_category, cancel_reason, cancel_actor_role, cancelled_by, cancelled_at, class_disposition, rescheduled_from_booking_id, customers(display_name), services(name, duration_minutes, cancel_deadline_hours), availability_slots(start_at, end_at, member_id), customer_purchases(classes_total, classes_used)',
     )
     .eq('id', bookingId)
     .eq('tenant_id', session.tenantId)
@@ -79,7 +92,11 @@ export default async function TenantBookingDetailPage({
   if (!booking) notFound()
 
   const customer = booking.customers as { display_name: string | null } | null
-  const service = booking.services as { name: string; duration_minutes: number } | null
+  const service = booking.services as {
+    name: string
+    duration_minutes: number
+    cancel_deadline_hours: number
+  } | null
   const slot = booking.availability_slots as {
     start_at: string
     end_at: string
@@ -92,9 +109,8 @@ export default async function TenantBookingDetailPage({
 
   // 是否為這個時段的教練（或 Owner）：在伺服器端依時段的負責成員判斷
   const canAct = canActOnBooking(session, slot?.member_id)
-  const actionable = booking.status === 'pending' || booking.status === 'confirmed'
 
-  const [members, rescheduledFrom, rescheduledTo, timeline] = await Promise.all([
+  const [members, rescheduledFrom, rescheduledTo, timeline, pendingLeave] = await Promise.all([
     loadTenantMembers(supabase, session.tenantId),
     booking.rescheduled_from_booking_id
       ? supabase
@@ -118,11 +134,42 @@ export default async function TenantBookingDetailPage({
           (e: unknown) => ({ error: e instanceof AppError ? e.message : TIMELINE_FAILED_MESSAGE }),
         )
       : null,
+    // 這筆預約有沒有審核中的請假申請（讀取規則：Owner 看整個租戶、助教只看自己時段的）
+    supabase
+      .from('leave_requests')
+      .select('id')
+      .eq('booking_id', booking.id)
+      .eq('status', 'pending')
+      .limit(1),
   ])
   if (rescheduledFrom?.error || rescheduledTo.error) {
     console.error('[bookings] 讀取改期關聯失敗', rescheduledFrom?.error ?? rescheduledTo.error)
     throw new Error('讀取改期關聯失敗')
   }
+  // 讀取失敗就整頁顯示錯誤，不當成沒有請假申請
+  if (pendingLeave.error) {
+    console.error('[bookings] 讀取請假申請失敗', pendingLeave.error)
+    throw new Error('讀取請假申請失敗')
+  }
+  const hasPendingLeave = (pendingLeave.data ?? []).length > 0
+
+  // 最下方的按鈕組（示意圖 M8 ④）：開課後整列不顯示；「處理請假」不出按鈕（處理區塊就在這一頁）
+  const actions =
+    slot && service
+      ? detailPageActions(
+          tenantBookingActions(
+            tenantViewer(session, slot.member_id),
+            {
+              status: booking.status,
+              startAt: slot.start_at,
+              cancelDeadlineAt: booking.cancel_deadline_at,
+              deadlineHours: service.cancel_deadline_hours,
+              hasPendingLeave,
+            },
+            new Date(),
+          ),
+        )
+      : []
 
   const slotCoach = slot ? members.find((m) => m.id === slot.member_id) : undefined
   const fromStart = (rescheduledFrom?.data?.availability_slots as SlotTime)?.start_at
@@ -159,12 +206,15 @@ export default async function TenantBookingDetailPage({
           >
             {statusLabel(booking.status)}
           </span>
+          {hasPendingLeave && <LeaveRequestBadge />}
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
           {service?.name} · {service?.duration_minutes} 分
           {slot && ` · ${formatTaipeiSlotRange(slot.start_at, slot.end_at)}`}
         </p>
       </header>
+
+      {/* TODO(包 4a 任務 25)：LeaveRequestPanel＋leave-resolve-actions，等顯示區塊合進整合分支後補 */}
 
       <Section title="預約資料">
         <dl className="flex flex-col gap-1.5 text-sm">
@@ -229,12 +279,9 @@ export default async function TenantBookingDetailPage({
               <p className="text-sm text-rose-600">{timeline.error}</p>
             )}
           </Section>
-          {actionable && (
+          {actions.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              <BookingActionButtons
-                bookingId={booking.id}
-                bookingStatus={booking.status as 'pending' | 'confirmed'}
-              />
+              <TenantBookingActionButtons bookingId={booking.id} actions={actions} />
             </div>
           )}
         </>

@@ -22,15 +22,25 @@ export type TimelineEntry = {
   createdAt: string
 }
 
-// 同一交易寫入的多筆紀錄時間相同（例如建立預約後立即自動確認），以事件先後補排序
+// 同一交易寫入的多筆紀錄時間相同（例如建立預約後立即自動確認），以事件先後補排序。
+// 依 booking_id 查詢會一併帶出請假申請（leave_request.*）與補堂發放（purchase.makeup_issued），
+// 這兩類都有寫 booking_id；時段的成班、關閉（slot.formed／slot.closed）沒有 booking_id，不會出現在單筆預約的歷程。
+// 第 2 階段同一交易的先後：
+//   教練處理請假（同意／不同意）→ 預約取消或改期 → 補堂發放
+//   預約取消、改期、簽到 → 審核中的請假申請失效
 const EVENT_ORDER: Record<string, number> = {
   'booking.rescheduled_in': 0,
   'booking.created': 0,
   'booking.confirmed': 1,
   'booking.checked_in': 2,
   'booking.no_show': 2,
+  'leave_request.approved_reschedule': 2.5,
+  'leave_request.approved_refund': 2.5,
+  'leave_request.rejected': 2.5,
   'booking.cancelled': 3,
   'booking.rescheduled_out': 3,
+  'purchase.makeup_issued': 4,
+  'leave_request.voided': 4,
 }
 
 function isActorRole(value: string): value is ActorRole {

@@ -1,13 +1,38 @@
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { pushToUser } from '@/lib/push'
 import { previewReason } from '@/lib/booking-terms'
-import { formatTaipeiDateTime } from '@/lib/taipei-time'
+import { formatTaipeiDate, formatTaipeiDateTime, taipeiDateKey } from '@/lib/taipei-time'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/types'
 
 export type BookingEvent = 'created' | 'confirmed' | 'cancelled'
 
 export type NoticeCopy = { title: string; body: string }
+
+type Admin = SupabaseClient<Database>
+
+/**
+ * 退回的實際結果（第 2 階段起退回可能改發補堂）。
+ * - makeup：原購買已過期，改發 1 堂補堂；expiresAt 是補堂的到期時間
+ * - unknown：查不到結果；內文不寫堂數結果，避免寫錯（例如其實是補堂卻寫成已退回）
+ * 沒帶（undefined）＝照預約上的堂數處理寫。
+ */
+export type RefundOutcome = { kind: 'makeup'; expiresAt: string } | { kind: 'unknown' }
+
+/** 退回時發了補堂，給學員的一句（含到期日，台灣日期） */
+export function makeupSentence(expiresAt: string): string {
+  return `原本的堂數已過期，改發補堂 1 堂，請在 ${formatTaipeiDate(expiresAt)} 前使用。`
+}
+
+/** 教練端、學員端的課程時間一律用台灣時間、含年份 */
+export function noticeTime(iso: string | null | undefined): string {
+  return iso ? formatTaipeiDateTime(iso, { withYear: true }) : ''
+}
+
+/** 時段層級的通知（成班、關閉時段）連到行事曆的那一週 */
+export function calendarWeekUrl(slotStartAt: string | null | undefined): string {
+  return slotStartAt ? `/calendar?week=${taipeiDateKey(slotStartAt)}` : '/calendar'
+}
 
 export type CancelNoticeInput = {
   tenantName: string | null
@@ -23,6 +48,8 @@ export type CancelNoticeInput = {
   disposition: string | null
   /** bookings.cancel_actor_role */
   actorRole: string | null
+  /** 退回的實際結果；只影響給學員的堂數結果句 */
+  refund?: RefundOutcome
 }
 
 export type CancelNotice = {
@@ -41,7 +68,10 @@ function reasonSentence(reason: string | null): string {
 }
 
 /** 教練取消／拒絕時給學員的堂數結果句 */
-function coachDispositionSentence(disposition: string | null): string {
+function coachDispositionSentence(disposition: string | null, refund?: RefundOutcome): string {
+  if (disposition === 'refunded' && refund) {
+    return refund.kind === 'makeup' ? makeupSentence(refund.expiresAt) : ''
+  }
   switch (disposition) {
     case 'refunded':
       return '已退回 1 堂。'
@@ -77,6 +107,22 @@ export function buildCancelNotice(input: CancelNoticeInput): CancelNotice {
     }
   }
 
+  // 請假同意退回：學員由 notifyLeaveResolved 通知（內文要帶教練的處理說明，這裡讀不到），這裡不重複發
+  if (input.category === 'leave') return {}
+
+  // 學員臨時取消（教練代登，只限 Owner）：不退回；第 4 階段前沒有異議入口，先請學員聯絡教練
+  if (input.category === 'late_cancel') {
+    return {
+      toCustomer: {
+        title: '預約已取消（不退回）',
+        body:
+          `${coach} 登記您臨時取消 ${input.startAt} 的課，這 1 堂不退回。` +
+          reasonSentence(input.reason) +
+          '如有疑問請聯絡教練。',
+      },
+    }
+  }
+
   if (input.actorRole === 'customer') {
     return {
       toCoach: {
@@ -100,7 +146,7 @@ export function buildCancelNotice(input: CancelNoticeInput): CancelNotice {
         body:
           `${coach} ${rejected ? '未接受您的預約' : '取消了您的預約'}（${input.startAt}）。` +
           reasonSentence(input.reason) +
-          coachDispositionSentence(input.disposition),
+          coachDispositionSentence(input.disposition, input.refund),
       },
     }
     if (input.actorRole === 'staff') {
@@ -114,6 +160,83 @@ export function buildCancelNotice(input: CancelNoticeInput): CancelNotice {
 
   // 系統取消（人數不足）由 notifyGroupAutoCancel 通知
   return {}
+}
+
+/** 預約成立（取代第 1 階段的「新預約申請」）：給該時段教練。純函式。 */
+export function buildBookingCreatedNotice(input: {
+  customerName: string | null
+  serviceName: string | null
+  startAt: string
+}): NoticeCopy {
+  return {
+    title: '新預約',
+    body: `${input.customerName ?? '學員'} 預約了 ${input.serviceName ?? '課程'}（${input.startAt}），已成立`,
+  }
+}
+
+/** 成班：給學員與給教練各一種說法。純函式。 */
+export function buildSlotFormedNotice(input: {
+  tenantName: string | null
+  serviceName: string | null
+  startAt: string
+  activeCount: number
+}): { toCustomer: NoticeCopy; toCoach: NoticeCopy } {
+  const service = input.serviceName ?? '課程'
+  return {
+    toCustomer: {
+      title: '已成班，確定開課',
+      body: `${input.tenantName ?? '教練'} 的 ${service}（${input.startAt}）已達開班人數，確定開課。`,
+    },
+    toCoach: {
+      title: '已成班，確定開課',
+      body: `${service}（${input.startAt}）已達開班人數（目前 ${input.activeCount} 人），確定開課。`,
+    },
+  }
+}
+
+/**
+ * 改期：學員自己改期 → 給教練；教練代改期 → 給學員（含原因）。純函式。
+ * 學員收到的一律稱「教練」或租戶名稱，不出現 Owner／助教。
+ */
+export function buildRescheduledNotice(input: {
+  by: 'customer' | 'tenant'
+  tenantName: string | null
+  customerName: string | null
+  serviceName: string | null
+  oldStartAt: string
+  newStartAt: string
+  reason: string | null
+}): NoticeCopy {
+  const service = input.serviceName ?? '課程'
+  if (input.by === 'tenant') {
+    return {
+      title: '教練幫您改期了',
+      body:
+        `${input.tenantName ?? '教練'} 幫您把 ${service} 從 ${input.oldStartAt} 改到 ${input.newStartAt}。` +
+        reasonSentence(input.reason),
+    }
+  }
+  return {
+    title: '預約已改期',
+    body:
+      `${input.customerName ?? '學員'} 把 ${service} 從 ${input.oldStartAt} 改到 ${input.newStartAt}。` +
+      reasonSentence(input.reason),
+  }
+}
+
+/** 助教關閉時段：給 Owner 的一則（每位學員各自收到教練取消的通知）。純函式。 */
+export function buildSlotClosedOwnerNotice(input: {
+  serviceName: string | null
+  startAt: string
+  cancelledCount: number
+  reason: string | null
+}): NoticeCopy {
+  return {
+    title: '助教關閉了時段',
+    body:
+      `${input.serviceName ?? '課程'}（${input.startAt}）已關閉，取消了 ${input.cancelledCount} 筆預約。` +
+      reasonSentence(input.reason),
+  }
 }
 
 /**
@@ -130,122 +253,226 @@ export async function notifyBookingChange(
 ): Promise<void> {
   try {
     const admin = createSupabaseAdminClient()
-    const { data: booking, error } = await admin
-      .from('bookings')
-      .select(
-        'id, tenant_id, customer_id, cancel_category, cancel_reason, class_disposition, cancel_actor_role, customers(display_name), services(name), availability_slots(start_at, tenant_members(user_id)), tenants(name, slug)',
-      )
-      .eq('id', bookingId)
-      .maybeSingle()
-    if (error) {
-      console.error('[notify-booking] 讀取預約失敗', error)
-      return
-    }
+    const booking = await loadBookingForNotice(admin, bookingId)
     if (!booking) return
 
-    const customer = booking.customers as { display_name: string | null } | null
-    const service = booking.services as { name: string } | null
-    const slot = booking.availability_slots as {
-      start_at: string
-      tenant_members: { user_id: string | null } | null
-    } | null
-    const tenant = booking.tenants as { name: string; slug: string } | null
-
-    const customerUserId = booking.customer_id
-    const memberUserId = slot?.tenant_members?.user_id ?? null
-    const startAt = slot?.start_at ? formatTaipeiDateTime(slot.start_at, { withYear: true }) : ''
-
-    if (event === 'created' && memberUserId) {
+    if (event === 'created' && booking.memberUserId) {
       await pushToUser(admin, {
-        userId: memberUserId,
+        userId: booking.memberUserId,
         type: 'booking_created',
         payload: {
-          title: '新預約申請',
-          body: `${customer?.display_name ?? '學員'} 申請 ${service?.name ?? '服務'} (${startAt})`,
-          url: '/bookings?status=pending',
+          ...buildBookingCreatedNotice({
+            customerName: booking.customerName,
+            serviceName: booking.serviceName,
+            startAt: booking.startAt,
+          }),
+          url: `/bookings/${bookingId}`,
           tag: `booking-${bookingId}`,
         },
         relatedId: bookingId,
       })
-    } else if (event === 'confirmed' && customerUserId) {
+    } else if (event === 'confirmed' && booking.customerUserId) {
       await pushToUser(admin, {
-        userId: customerUserId,
+        userId: booking.customerUserId,
         type: 'booking_confirmed',
         payload: {
           title: '預約已確認',
-          body: `${tenant?.name ?? ''} 確認您的 ${service?.name ?? ''} (${startAt})`,
+          body: `${booking.tenantName ?? ''} 確認您的 ${booking.serviceName ?? ''} (${booking.startAt})`,
           url: '/my-bookings',
           tag: `booking-${bookingId}`,
         },
         relatedId: bookingId,
       })
     } else if (event === 'cancelled') {
-      if (!booking.cancel_actor_role) {
-        console.error('[notify-booking] 取消的預約沒有取消紀錄，無法決定通知對象', bookingId)
-        return
-      }
-      const notice = buildCancelNotice({
-        tenantName: tenant?.name ?? null,
-        customerName: customer?.display_name ?? null,
-        serviceName: service?.name ?? null,
-        startAt,
-        category: booking.cancel_category,
-        reason: booking.cancel_reason,
-        disposition: booking.class_disposition,
-        actorRole: booking.cancel_actor_role,
-      })
-
-      if (notice.toCustomer && customerUserId) {
-        await pushToUser(admin, {
-          userId: customerUserId,
-          type: 'booking_cancelled',
-          payload: {
-            ...notice.toCustomer,
-            url: `/my-bookings/${bookingId}`,
-            tag: `booking-${bookingId}`,
-          },
-          relatedId: bookingId,
-        })
-      }
-      if (notice.toCoach && memberUserId) {
-        await pushToUser(admin, {
-          userId: memberUserId,
-          // 改期時給教練的是「預約已改期」，其餘是學員自己取消
-          type:
-            booking.cancel_category === 'rescheduled' ? 'booking_rescheduled' : 'booking_cancelled',
-          payload: {
-            ...notice.toCoach,
-            url: `/bookings/${bookingId}`,
-            tag: `booking-${bookingId}`,
-          },
-          relatedId: bookingId,
-        })
-      }
-      if (notice.toOwners) {
-        const { data: owners, error: ownersErr } = await admin
-          .from('tenant_members')
-          .select('user_id')
-          .eq('tenant_id', booking.tenant_id)
-          .eq('role', 'owner')
-          .eq('status', 'active')
-        if (ownersErr) console.error('[notify-booking] 讀取 Owner 失敗', ownersErr)
-        for (const owner of owners ?? []) {
-          if (!owner.user_id) continue
-          await pushToUser(admin, {
-            userId: owner.user_id,
-            type: 'booking_cancelled',
-            payload: {
-              ...notice.toOwners,
-              url: `/bookings/${bookingId}`,
-              tag: `booking-${bookingId}-owner`,
-            },
-            relatedId: bookingId,
-          })
-        }
-      }
+      await sendCancelNotices(admin, booking, { notifyOwners: true })
     }
   } catch (err) {
     console.error('[notify-booking]', err)
+  }
+}
+
+/** 通知要用的一筆預約（已整理成平的欄位；時間已換成台灣時間的顯示字串） */
+type BookingForNotice = {
+  id: string
+  tenantId: string
+  customerUserId: string
+  memberUserId: string | null
+  customerName: string | null
+  serviceName: string | null
+  tenantName: string | null
+  /** 顯示用的上課時間 */
+  startAt: string
+  /** 原始的上課時間（ISO），算連結用 */
+  startAtIso: string | null
+  cancelCategory: string | null
+  cancelReason: string | null
+  classDisposition: string | null
+  cancelActorRole: string | null
+}
+
+/** 讀一筆預約；讀取失敗記錄後回 null（不發通知） */
+async function loadBookingForNotice(
+  admin: Admin,
+  bookingId: string,
+): Promise<BookingForNotice | null> {
+  const { data: booking, error } = await admin
+    .from('bookings')
+    .select(
+      'id, tenant_id, customer_id, cancel_category, cancel_reason, class_disposition, cancel_actor_role, customers(display_name), services(name), availability_slots(start_at, tenant_members(user_id)), tenants(name, slug)',
+    )
+    .eq('id', bookingId)
+    .maybeSingle()
+  if (error) {
+    console.error('[notify-booking] 讀取預約失敗', error)
+    return null
+  }
+  if (!booking) return null
+
+  const customer = booking.customers as { display_name: string | null } | null
+  const service = booking.services as { name: string } | null
+  const slot = booking.availability_slots as {
+    start_at: string
+    tenant_members: { user_id: string | null } | null
+  } | null
+  const tenant = booking.tenants as { name: string; slug: string } | null
+
+  return {
+    id: booking.id,
+    tenantId: booking.tenant_id,
+    customerUserId: booking.customer_id,
+    memberUserId: slot?.tenant_members?.user_id ?? null,
+    customerName: customer?.display_name ?? null,
+    serviceName: service?.name ?? null,
+    tenantName: tenant?.name ?? null,
+    startAt: noticeTime(slot?.start_at),
+    startAtIso: slot?.start_at ?? null,
+    cancelCategory: booking.cancel_category,
+    cancelReason: booking.cancel_reason,
+    classDisposition: booking.class_disposition,
+    cancelActorRole: booking.cancel_actor_role,
+  }
+}
+
+/**
+ * 退回時有沒有改發補堂（補堂的 source_booking_id 指回這筆預約）。
+ * 沒有補堂回 undefined；查詢失敗回 unknown（內文不寫堂數結果，不冒充「已退回」）。
+ * 請假同意退回的通知（notify-leave.ts）也用這一支。
+ */
+export async function loadRefundOutcome(
+  admin: Admin,
+  bookingId: string,
+): Promise<RefundOutcome | undefined> {
+  try {
+    const { data, error } = await admin
+      .from('customer_purchases')
+      .select('expires_at')
+      .eq('source_booking_id', bookingId)
+      .eq('origin', 'makeup')
+      .maybeSingle()
+    if (error) {
+      console.error('[notify-booking] 讀取補堂失敗，通知不寫堂數結果', bookingId, error)
+      return { kind: 'unknown' }
+    }
+    if (!data) return undefined
+    return data.expires_at ? { kind: 'makeup', expiresAt: data.expires_at } : { kind: 'unknown' }
+  } catch (err) {
+    console.error('[notify-booking] 讀取補堂失敗，通知不寫堂數結果', bookingId, err)
+    return { kind: 'unknown' }
+  }
+}
+
+/**
+ * 租戶在職的 Owner。查詢失敗記錄後回 null——呼叫端不發，log 看得出是查詢失敗，
+ * 不以空名單冒充「沒有 Owner」。
+ */
+async function activeOwnerUserIds(admin: Admin, tenantId: string): Promise<string[] | null> {
+  const { data, error } = await admin
+    .from('tenant_members')
+    .select('user_id')
+    .eq('tenant_id', tenantId)
+    .eq('role', 'owner')
+    .eq('status', 'active')
+  if (error || !data) {
+    console.error('[notify-booking] 讀取 Owner 失敗，未通知 Owner', tenantId, error)
+    return null
+  }
+  return data.flatMap((o) => (o.user_id ? [o.user_id] : []))
+}
+
+/**
+ * 已取消的一筆預約：依取消紀錄通知學員／教練／Owner。
+ * 取消紀錄讀不到（沒有取消人身分）時不發，因為決定不了通知對象。
+ */
+async function sendCancelNotices(
+  admin: Admin,
+  booking: BookingForNotice,
+  options: { notifyOwners: boolean },
+): Promise<void> {
+  if (!booking.cancelActorRole) {
+    console.error('[notify-booking] 取消的預約沒有取消紀錄，無法決定通知對象', booking.id)
+    return
+  }
+
+  // 教練取消且退回：原購買已過期時改發補堂，學員的通知要寫補堂與到期日
+  const coachRefund =
+    (booking.cancelActorRole === 'owner' || booking.cancelActorRole === 'staff') &&
+    booking.classDisposition === 'refunded' &&
+    booking.cancelCategory !== 'rescheduled' &&
+    booking.cancelCategory !== 'leave' &&
+    booking.cancelCategory !== 'late_cancel'
+  const refund = coachRefund ? await loadRefundOutcome(admin, booking.id) : undefined
+
+  const notice = buildCancelNotice({
+    tenantName: booking.tenantName,
+    customerName: booking.customerName,
+    serviceName: booking.serviceName,
+    startAt: booking.startAt,
+    category: booking.cancelCategory,
+    reason: booking.cancelReason,
+    disposition: booking.classDisposition,
+    actorRole: booking.cancelActorRole,
+    refund,
+  })
+
+  if (notice.toCustomer && booking.customerUserId) {
+    await pushToUser(admin, {
+      userId: booking.customerUserId,
+      type: 'booking_cancelled',
+      payload: {
+        ...notice.toCustomer,
+        url: `/my-bookings/${booking.id}`,
+        tag: `booking-${booking.id}`,
+      },
+      relatedId: booking.id,
+    })
+  }
+  if (notice.toCoach && booking.memberUserId) {
+    await pushToUser(admin, {
+      userId: booking.memberUserId,
+      // 改期時給教練的是「預約已改期」，其餘是學員自己取消
+      type: booking.cancelCategory === 'rescheduled' ? 'booking_rescheduled' : 'booking_cancelled',
+      payload: {
+        ...notice.toCoach,
+        url: `/bookings/${booking.id}`,
+        tag: `booking-${booking.id}`,
+      },
+      relatedId: booking.id,
+    })
+  }
+  if (notice.toOwners && options.notifyOwners) {
+    const owners = await activeOwnerUserIds(admin, booking.tenantId)
+    for (const ownerUserId of owners ?? []) {
+      await pushToUser(admin, {
+        userId: ownerUserId,
+        type: 'booking_cancelled',
+        payload: {
+          ...notice.toOwners,
+          url: `/bookings/${booking.id}`,
+          tag: `booking-${booking.id}-owner`,
+        },
+        relatedId: booking.id,
+      })
+    }
   }
 }
 
@@ -398,53 +625,217 @@ export async function notifyPurchaseRequested(purchaseId: string): Promise<void>
   }
 }
 
+/**
+ * @deprecated 第 2 階段改用 notifySlotFormed(slotId)（對象多了該時段的教練）。
+ * 保留這個名稱只為了相容還沒換掉的呼叫處，內容直接轉給 notifySlotFormed。
+ */
 export async function notifyGroupAutoConfirm(slotId: string): Promise<void> {
+  return notifySlotFormed(slotId)
+}
+
+// ---------------------------------------------------------------------------
+// 預約流程 v2 第 2 階段的通知。一律：後端身分連線、失敗只記錄不往外丟
+// （通知失敗不影響已成立的動作）、對每個收件人呼叫 pushToUser（同時留下站內紀錄）。
+// ---------------------------------------------------------------------------
+
+/**
+ * 成班：通知這堂課的所有學員與該時段的教練（取代 notifyGroupAutoConfirm）。
+ * 由「這次預約剛好成班」的呼叫端呼叫；時段沒有成班時間（還沒成班）時不發，避免誤報。
+ */
+export async function notifySlotFormed(slotId: string): Promise<void> {
   try {
     const admin = createSupabaseAdminClient()
-    const { data: bookings } = await admin
+    const { data: slot, error: slotErr } = await admin
+      .from('availability_slots')
+      .select('id, start_at, formed_at, services(name), tenants(name), tenant_members(user_id)')
+      .eq('id', slotId)
+      .maybeSingle()
+    if (slotErr || !slot) {
+      console.error('[notify-slot-formed] 讀取時段失敗，未發通知', slotId, slotErr)
+      return
+    }
+    if (!slot.formed_at) {
+      console.error('[notify-slot-formed] 時段還沒有成班時間，未發通知', slotId)
+      return
+    }
+
+    const { data: bookings, error: bookingsErr } = await admin
       .from('bookings')
-      .select('id, customer_id, services(name), availability_slots(start_at), tenants(name)')
+      .select('id, customer_id')
       .eq('slot_id', slotId)
       .eq('status', 'confirmed')
-    if (!bookings) return
+    if (bookingsErr || !bookings) {
+      console.error('[notify-slot-formed] 讀取學員名單失敗，未發通知', slotId, bookingsErr)
+      return
+    }
+
+    const service = slot.services as { name: string } | null
+    const tenant = slot.tenants as { name: string } | null
+    const member = slot.tenant_members as { user_id: string | null } | null
+    const notice = buildSlotFormedNotice({
+      tenantName: tenant?.name ?? null,
+      serviceName: service?.name ?? null,
+      startAt: noticeTime(slot.start_at),
+      activeCount: bookings.length,
+    })
 
     for (const b of bookings) {
-      const svc = b.services as { name: string } | null
-      const slot = b.availability_slots as { start_at: string } | null
-      const tenant = b.tenants as { name: string } | null
-      const startLabel = slot?.start_at
-        ? formatTaipeiDateTime(slot.start_at, { withYear: true })
-        : ''
       await pushToUser(admin, {
         userId: b.customer_id,
         type: 'booking_confirmed',
         payload: {
-          title: '團班已開課',
-          body: `${tenant?.name ?? ''} ${svc?.name ?? '課程'} (${startLabel}) 已達開課人數，課程確認`,
-          url: '/my-bookings',
-          tag: `group-confirm-${b.id}`,
+          ...notice.toCustomer,
+          url: `/my-bookings/${b.id}`,
+          tag: `slot-formed-${b.id}`,
         },
         relatedId: b.id,
       })
     }
+    if (member?.user_id) {
+      await pushToUser(admin, {
+        userId: member.user_id,
+        type: 'booking_confirmed',
+        payload: {
+          ...notice.toCoach,
+          url: calendarWeekUrl(slot.start_at),
+          tag: `slot-formed-${slotId}`,
+        },
+        relatedId: slotId,
+      })
+    }
   } catch (err) {
-    console.error('[notify-group-confirm]', err)
+    console.error('[notify-slot-formed]', err)
   }
 }
 
-// ---------------------------------------------------------------------------
-// 預約流程 v2 第 2 階段的通知：簽章先定，內容由通知那一包補上；現在呼叫不會發任何通知。
-// 空實作：不讀資料庫、不發通知、不丟錯，讓呼叫端（Server Action、排程）可以先接上。
-// ---------------------------------------------------------------------------
-
-/** 成班：通知這堂課的所有學員與該時段的教練（之後取代 notifyGroupAutoConfirm） */
-export async function notifySlotFormed(_slotId: string): Promise<void> {}
-
-/** 改期：學員自己改期通知教練；教練代改期通知學員。newBookingId 是改期後的新預約 */
+/**
+ * 改期：學員自己改期通知教練（原時段與新時段的教練，同一人只發一次）；
+ * 教練代改期通知學員（含原因）。newBookingId 是改期後的新預約。
+ * 舊預約讀不到（找不到從哪一筆改來）時不發。
+ */
 export async function notifyRescheduled(
-  _newBookingId: string,
-  _by: 'customer' | 'tenant',
-): Promise<void> {}
+  newBookingId: string,
+  by: 'customer' | 'tenant',
+): Promise<void> {
+  try {
+    const admin = createSupabaseAdminClient()
+    const { data: nb, error: newErr } = await admin
+      .from('bookings')
+      .select(
+        'id, customer_id, rescheduled_from_booking_id, customers(display_name), services(name), availability_slots(start_at, tenant_members(user_id)), tenants(name)',
+      )
+      .eq('id', newBookingId)
+      .maybeSingle()
+    if (newErr || !nb) {
+      console.error('[notify-rescheduled] 讀取新預約失敗，未發通知', newBookingId, newErr)
+      return
+    }
+    if (!nb.rescheduled_from_booking_id) {
+      console.error('[notify-rescheduled] 新預約沒有記錄由哪一筆改期而來，未發通知', newBookingId)
+      return
+    }
+
+    const { data: ob, error: oldErr } = await admin
+      .from('bookings')
+      .select('id, cancel_reason, availability_slots(start_at, tenant_members(user_id))')
+      .eq('id', nb.rescheduled_from_booking_id)
+      .maybeSingle()
+    if (oldErr || !ob) {
+      console.error('[notify-rescheduled] 讀取原預約失敗，未發通知', newBookingId, oldErr)
+      return
+    }
+
+    type SlotWithCoach = { start_at: string; tenant_members: { user_id: string | null } | null }
+    const newSlot = nb.availability_slots as SlotWithCoach | null
+    const oldSlot = ob.availability_slots as SlotWithCoach | null
+    const notice = buildRescheduledNotice({
+      by,
+      tenantName: (nb.tenants as { name: string } | null)?.name ?? null,
+      customerName: (nb.customers as { display_name: string | null } | null)?.display_name ?? null,
+      serviceName: (nb.services as { name: string } | null)?.name ?? null,
+      oldStartAt: noticeTime(oldSlot?.start_at),
+      newStartAt: noticeTime(newSlot?.start_at),
+      reason: ob.cancel_reason,
+    })
+
+    if (by === 'tenant') {
+      await pushToUser(admin, {
+        userId: nb.customer_id,
+        type: 'booking_rescheduled',
+        payload: { ...notice, url: `/my-bookings/${nb.id}`, tag: `booking-${nb.id}` },
+        relatedId: nb.id,
+      })
+      return
+    }
+
+    const coaches = new Set<string>()
+    for (const uid of [oldSlot?.tenant_members?.user_id, newSlot?.tenant_members?.user_id]) {
+      if (uid) coaches.add(uid)
+    }
+    for (const coachUserId of coaches) {
+      await pushToUser(admin, {
+        userId: coachUserId,
+        type: 'booking_rescheduled',
+        payload: { ...notice, url: `/bookings/${nb.id}`, tag: `booking-${nb.id}` },
+        relatedId: nb.id,
+      })
+    }
+  } catch (err) {
+    console.error('[notify-rescheduled]', err)
+  }
+}
+
+/**
+ * 關閉時段（close_slot 回傳的被取消預約）：
+ * - 每位學員收到教練取消的通知（含原因與堂數結果，與單筆教練取消同一套文案）
+ * - 助教關閉時，Owner 收到「一則」關閉時段的通知（不逐筆發）
+ * 沒有被取消的預約時什麼都不發。讀不到某一筆預約時略過那一筆並記錄。
+ */
+export async function notifySlotClosed(
+  slotId: string,
+  cancelledBookingIds: readonly string[],
+): Promise<void> {
+  try {
+    if (cancelledBookingIds.length === 0) return
+    const admin = createSupabaseAdminClient()
+
+    let first: BookingForNotice | null = null
+    let cancelledCount = 0
+    for (const bookingId of cancelledBookingIds) {
+      const booking = await loadBookingForNotice(admin, bookingId)
+      if (!booking) {
+        console.error('[notify-slot-closed] 讀取被取消的預約失敗，略過這一筆', slotId, bookingId)
+        continue
+      }
+      first ??= booking
+      cancelledCount++
+      await sendCancelNotices(admin, booking, { notifyOwners: false })
+    }
+
+    if (first?.cancelActorRole !== 'staff') return
+    const owners = await activeOwnerUserIds(admin, first.tenantId)
+    const notice = buildSlotClosedOwnerNotice({
+      serviceName: first.serviceName,
+      startAt: first.startAt,
+      cancelledCount,
+      reason: first.cancelReason,
+    })
+    for (const ownerUserId of owners ?? []) {
+      await pushToUser(admin, {
+        userId: ownerUserId,
+        type: 'booking_cancelled',
+        payload: {
+          ...notice,
+          url: calendarWeekUrl(first.startAtIso),
+          tag: `slot-closed-${slotId}-owner`,
+        },
+        relatedId: slotId,
+      })
+    }
+  } catch (err) {
+    console.error('[notify-slot-closed]', err)
+  }
+}
 
 export async function notifyGroupAutoCancel(
   customerId: string,
