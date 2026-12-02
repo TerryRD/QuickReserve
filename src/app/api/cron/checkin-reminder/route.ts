@@ -3,6 +3,8 @@
 // 由資料庫內排程每分鐘呼叫。排程端先用 public.checkin_reminder_due() 判斷這一輪有沒有東西要處理，
 // 沒有就不呼叫這支路由（supabase/migrations/20261130160000_cron_gate_and_cleanup.sql）。
 // ★ 這支路由多處理一種情況時（例如放寬時間窗、多一種掃描），那個函式的條件要一起改，否則會漏打。
+//   第 2 階段多了請假申請的兩件事（自動不同意、第二次提醒），判斷函式已在
+//   20261203100100_bfv2_p2_cron_gates.sql 一起放寬（審核中、已進入提醒提前量之內含已開課的申請）。
 import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { planCheckinReminders, type ReminderBooking } from '@/lib/checkin-reminder-plan'
@@ -14,6 +16,7 @@ import {
 import { rejectUnauthorizedCron } from '@/lib/cron-auth'
 import { createCronBudget, settleWithin } from '@/lib/cron-budget'
 import { fetchSentCheckinKeys, sentKey } from '@/lib/checkin-reminder-dedup'
+import { notifyLeaveAutoRejected, notifyLeaveReminder } from '@/lib/notify-leave'
 
 /** 平台強制上限（秒）。必須比排程間隔（60 秒）短，上一輪才一定會在下一輪之前結束。 */
 export const maxDuration = 30
@@ -50,10 +53,90 @@ export async function GET(request: Request) {
   }
 }
 
+type Admin = ReturnType<typeof createSupabaseAdminClient>
+type Budget = ReturnType<typeof createCronBudget>
+
 async function run(): Promise<NextResponse> {
   const budget = createCronBudget(TOTAL_BUDGET_MS)
   const admin = createSupabaseAdminClient()
   const now = new Date()
+
+  // 第 1 段：簽到提醒、未簽到提醒、標未出席（原本的工作，回應與狀態碼不變）
+  const checkin = await runCheckin(admin, budget, now)
+  // 第 2 段（預約流程 v2 第 2 階段）：請假申請。失敗只記錄，不影響上一段的結果
+  const leave = await runLeave(admin, budget)
+
+  const body = (await checkin.json()) as Record<string, unknown>
+  return NextResponse.json({ ...body, ...leave }, { status: checkin.status })
+}
+
+type LeaveResult = {
+  /** 開課時仍審核中、被系統自動不同意的筆數 */
+  leaveAutoRejected: number
+  leaveAutoRejectFailed: boolean
+  /** 再提醒教練一次的筆數 */
+  leaveReminders: number
+  leaveReminderFailed: boolean
+  /** 總時限到了，這一輪沒有處理請假申請（下一輪會處理，資料庫那邊的狀態沒有動） */
+  leaveSkipped: boolean
+}
+
+/**
+ * 請假申請的兩件事：
+ *   1. expire_leave_requests()：開課時仍審核中 → 自動不同意 → 通知學員
+ *   2. leave_requests_due_reminder()：到了提醒提前量仍未處理 → 再提醒教練一次
+ * 兩件各自失敗只記錄、互不影響。總時限到了就不開始（狀態沒動，下一輪會再撈到）。
+ * 兩支函式一回傳，資料庫就已經改了狀態（或記了「已提醒」），下一輪不會再回傳同一筆，
+ * 所以呼叫本身與之後的通知都不套時限——中途放棄會讓學員或教練永遠收不到這則通知。
+ */
+async function runLeave(admin: Admin, budget: Budget): Promise<LeaveResult> {
+  const result: LeaveResult = {
+    leaveAutoRejected: 0,
+    leaveAutoRejectFailed: false,
+    leaveReminders: 0,
+    leaveReminderFailed: false,
+    leaveSkipped: false,
+  }
+  if (budget.expired()) {
+    console.error('[checkin-reminder] 超過總時限，這一輪不處理請假申請')
+    result.leaveSkipped = true
+    return result
+  }
+
+  try {
+    const { data, error } = await admin.rpc('expire_leave_requests')
+    if (error) {
+      console.error('[checkin-reminder] expire_leave_requests', error.message)
+      result.leaveAutoRejectFailed = true
+    } else {
+      const rows = data ?? []
+      await Promise.all(rows.map((r) => notifyLeaveAutoRejected(r.request_id)))
+      result.leaveAutoRejected = rows.length
+    }
+  } catch (err) {
+    console.error('[checkin-reminder] expire_leave_requests', err)
+    result.leaveAutoRejectFailed = true
+  }
+
+  try {
+    const { data, error } = await admin.rpc('leave_requests_due_reminder')
+    if (error) {
+      console.error('[checkin-reminder] leave_requests_due_reminder', error.message)
+      result.leaveReminderFailed = true
+    } else {
+      const rows = data ?? []
+      await Promise.all(rows.map((r) => notifyLeaveReminder(r.request_id)))
+      result.leaveReminders = rows.length
+    }
+  } catch (err) {
+    console.error('[checkin-reminder] leave_requests_due_reminder', err)
+    result.leaveReminderFailed = true
+  }
+
+  return result
+}
+
+async function runCheckin(admin: Admin, budget: Budget, now: Date): Promise<NextResponse> {
   const from = new Date(now.getTime() - 2 * 3600 * 1000).toISOString()
   const to = new Date(now.getTime() + 3 * 3600 * 1000).toISOString() // +3h must cover the max reminder lead (tenants.checkin_reminder_minutes is DB-capped at 180)
 

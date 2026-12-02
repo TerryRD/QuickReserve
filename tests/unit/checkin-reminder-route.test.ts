@@ -13,11 +13,15 @@ const {
   notifyCheckinReminder,
   notifyCheckinMissingStudent,
   notifyCheckinMissingCoach,
+  notifyLeaveAutoRejected,
+  notifyLeaveReminder,
 } = vi.hoisted(() => ({
   createSupabaseAdminClient: vi.fn(),
   notifyCheckinReminder: vi.fn(),
   notifyCheckinMissingStudent: vi.fn(),
   notifyCheckinMissingCoach: vi.fn(),
+  notifyLeaveAutoRejected: vi.fn(),
+  notifyLeaveReminder: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -29,6 +33,7 @@ vi.mock('@/lib/notify-checkin', () => ({
   notifyCheckinMissingStudent,
   notifyCheckinMissingCoach,
 }))
+vi.mock('@/lib/notify-leave', () => ({ notifyLeaveAutoRejected, notifyLeaveReminder }))
 
 import { GET } from '@/app/api/cron/checkin-reminder/route'
 
@@ -64,16 +69,26 @@ type Setup = {
   log?: () => FakeBuilder
   owners?: unknown[]
   noShow?: () => FakeBuilder
+  /** expire_leave_requests()（請假申請開課時自動不同意） */
+  expire?: () => FakeBuilder
+  /** leave_requests_due_reminder()（請假申請第二次提醒） */
+  dueReminder?: () => FakeBuilder
 }
 
-function setup({ bookings, log, owners = [], noShow }: Setup) {
+const noRows = () => fakeBuilder({ data: [], error: null })
+
+function setup({ bookings, log, owners = [], noShow, expire, dueReminder }: Setup) {
   const admin = fakeAdmin(
     {
       bookings: () => fakeBuilder(bookings),
       notification_log: log ?? (() => fakeBuilder({ data: [], error: null })),
       tenant_members: () => fakeBuilder({ data: owners, error: null }),
     },
-    { mark_no_show_bookings: noShow ?? (() => fakeBuilder({ data: 0, error: null })) },
+    {
+      mark_no_show_bookings: noShow ?? (() => fakeBuilder({ data: 0, error: null })),
+      expire_leave_requests: expire ?? noRows,
+      leave_requests_due_reminder: dueReminder ?? noRows,
+    },
   )
   createSupabaseAdminClient.mockReturnValue(admin)
   return admin
@@ -98,6 +113,8 @@ describe('簽到提醒排程路由', () => {
       notifyCheckinReminder,
       notifyCheckinMissingStudent,
       notifyCheckinMissingCoach,
+      notifyLeaveAutoRejected,
+      notifyLeaveReminder,
     ]) {
       fn.mockReset()
       fn.mockResolvedValue(undefined)
@@ -325,6 +342,133 @@ describe('簽到提醒排程路由', () => {
 
       expect(bookingsBuilder.abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal))
       expect(noShowBuilder.abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal))
+    })
+  })
+
+  describe('請假申請（第 2 階段）', () => {
+    const leaveRows =
+      (...ids: string[]) =>
+      () =>
+        fakeBuilder({
+          data: ids.map((id) => ({
+            request_id: id,
+            request_booking_id: `b-${id}`,
+            request_customer_id: 'stu-1',
+          })),
+          error: null,
+        })
+
+    it('自動不同意的通知學員、該提醒的通知教練；回應帶筆數', async () => {
+      const admin = setup({
+        bookings: { data: [], error: null },
+        expire: leaveRows('r1', 'r2'),
+        dueReminder: leaveRows('r3'),
+      })
+
+      const res = await GET(req())
+      const body = await res.json()
+
+      expect(res.status).toBe(200)
+      expect(admin.rpc).toHaveBeenCalledWith('expire_leave_requests')
+      expect(admin.rpc).toHaveBeenCalledWith('leave_requests_due_reminder')
+      expect(notifyLeaveAutoRejected.mock.calls).toEqual([['r1'], ['r2']])
+      expect(notifyLeaveReminder.mock.calls).toEqual([['r3']])
+      expect(body).toMatchObject({
+        leaveAutoRejected: 2,
+        leaveAutoRejectFailed: false,
+        leaveReminders: 1,
+        leaveReminderFailed: false,
+        leaveSkipped: false,
+      })
+    })
+
+    it('自動不同意那句失敗 → 標明失敗、提醒照做、簽到提醒照做、回 200', async () => {
+      setup({
+        bookings: { data: [booking('b1', 'stu-1', UPCOMING)], error: null },
+        expire: () => fakeBuilder({ data: null, error: { message: 'boom' } }),
+        dueReminder: leaveRows('r3'),
+      })
+
+      const res = await GET(req())
+      const body = await res.json()
+
+      expect(res.status).toBe(200)
+      expect(notifyCheckinReminder).toHaveBeenCalledTimes(1)
+      expect(notifyLeaveAutoRejected).not.toHaveBeenCalled()
+      expect(notifyLeaveReminder).toHaveBeenCalledTimes(1)
+      expect(body).toMatchObject({
+        reminders: 1,
+        leaveAutoRejected: 0,
+        leaveAutoRejectFailed: true,
+        leaveReminders: 1,
+        leaveReminderFailed: false,
+      })
+    })
+
+    it('提醒那句丟例外 → 標明失敗，自動不同意與標未出席照做', async () => {
+      setup({
+        bookings: { data: [], error: null },
+        expire: leaveRows('r1'),
+        dueReminder: () =>
+          fakeBuilder(() => {
+            throw new Error('network down')
+          }),
+        noShow: () => fakeBuilder({ data: 2, error: null }),
+      })
+
+      const body = await (await GET(req())).json()
+
+      expect(notifyLeaveAutoRejected).toHaveBeenCalledTimes(1)
+      expect(body).toMatchObject({
+        noShowMarked: 2,
+        leaveAutoRejected: 1,
+        leaveReminders: 0,
+        leaveReminderFailed: true,
+      })
+    })
+
+    it('掃預約失敗（500）→ 請假申請照樣處理', async () => {
+      setup({
+        bookings: { data: null, error: { message: 'db down' } },
+        expire: leaveRows('r1'),
+      })
+
+      const res = await GET(req())
+      const body = await res.json()
+
+      expect(res.status).toBe(500)
+      expect(notifyLeaveAutoRejected).toHaveBeenCalledTimes(1)
+      expect(body).toMatchObject({ leaveAutoRejected: 1, leaveSkipped: false })
+    })
+
+    it('前面已用完總時限 → 這一輪不處理請假申請，標明略過', async () => {
+      const admin = setup({ bookings: { data: [booking('b1', 'stu-1', UPCOMING)], error: null } })
+      notifyCheckinReminder.mockReturnValue(new Promise<void>(() => {}))
+
+      const pending = GET(req())
+      await vi.advanceTimersByTimeAsync(25_000)
+      const res = await pending
+      const body = await res.json()
+
+      expect(res.status).toBe(503)
+      expect(admin.rpc).not.toHaveBeenCalledWith('expire_leave_requests')
+      expect(admin.rpc).not.toHaveBeenCalledWith('leave_requests_due_reminder')
+      expect(body).toMatchObject({ timedOut: true, leaveSkipped: true })
+    })
+
+    it('請假申請的兩句不帶中止訊號（一回傳資料庫就已改狀態，中途放棄會漏發通知）', async () => {
+      const expireBuilder = fakeBuilder({ data: [], error: null })
+      const remindBuilder = fakeBuilder({ data: [], error: null })
+      setup({
+        bookings: { data: [], error: null },
+        expire: () => expireBuilder,
+        dueReminder: () => remindBuilder,
+      })
+
+      await GET(req())
+
+      expect(expireBuilder.abortSignal).not.toHaveBeenCalled()
+      expect(remindBuilder.abortSignal).not.toHaveBeenCalled()
     })
   })
 
