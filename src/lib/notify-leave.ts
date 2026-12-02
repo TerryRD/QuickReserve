@@ -7,8 +7,10 @@ import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { pushToUser } from '@/lib/push'
 import { classDispositionText, previewReason, REFUND_FAILED_TEXT } from '@/lib/booking-terms'
 import {
+  activeOwnerUserIds,
   loadRefundFailure,
   loadRefundOutcome,
+  loadTenantMember,
   makeupSentence,
   noticeTime,
   type NoticeCopy,
@@ -118,6 +120,48 @@ export function buildLeaveResolvedNotice(input: LeaveResolvedInput): NoticeCopy 
   }
 }
 
+export type LeaveResolvedOwnerInput = LeaveNoticeInput & {
+  /** 處理這筆申請的助教名稱；查不到時寫「助教」 */
+  staffName: string | null
+  /** leave_requests.status：approved_reschedule／approved_refund／rejected */
+  status: string
+  /** 助教的處理說明 */
+  handleNote: string | null
+  /** 同意退回但退回失敗（堂數資料對不上）時帶 failed，內文加一句請聯絡平台客服 */
+  refundFailure?: RefundFailureCheck
+}
+
+/**
+ * 助教處理了請假申請 → 教練團隊的負責人（Owner）。給教練團隊成員看的，可以寫「助教」。
+ * 只處理三種結果；其他狀態回 null（呼叫端不發）。terry 2026-12-02 決定新增。
+ */
+export function buildLeaveResolvedOwnerNotice(input: LeaveResolvedOwnerInput): NoticeCopy | null {
+  const staff = input.staffName?.trim() || '助教'
+  const head = `${staff}（助教）處理了 ${input.customerName ?? '學員'} 對 ${input.startAt} 的 ${input.serviceName ?? '課程'} 的請假申請`
+  const note = sentence('處理說明', input.handleNote)
+  switch (input.status) {
+    case 'approved_reschedule':
+      return {
+        title: '助教同意了請假申請（改期）',
+        body: `${head}：同意改期到 ${input.requestedStartAt ?? '新的時段'}。${note}`,
+      }
+    case 'approved_refund':
+      return {
+        title: '助教同意了請假申請（退回）',
+        body:
+          `${head}：同意退回，這堂課已取消。${note}` +
+          (input.refundFailure === 'failed' ? REFUND_FAILED_TEXT.tenant : ''),
+      }
+    case 'rejected':
+      return {
+        title: '助教不同意請假申請',
+        body: `${head}：不同意，預約維持不變。${note}`,
+      }
+    default:
+      return null
+  }
+}
+
 /** 開課時仍未處理、系統自動不同意 → 學員 */
 export function buildLeaveAutoRejectedNotice(input: LeaveNoticeInput): NoticeCopy {
   return {
@@ -132,7 +176,10 @@ export function buildLeaveAutoRejectedNotice(input: LeaveNoticeInput): NoticeCop
 
 type LeaveContext = {
   id: string
+  tenantId: string | null
   bookingId: string
+  /** 處理的人（leave_requests.handled_by）；系統處理或還沒處理時為 null */
+  handledBy: string | null
   customerUserId: string
   coachUserId: string | null
   status: string
@@ -148,7 +195,7 @@ async function loadLeaveContext(admin: Admin, requestId: string): Promise<LeaveC
   const { data, error } = await admin
     .from('leave_requests')
     .select(
-      'id, booking_id, customer_id, reason, status, handle_note, handled_by_system, customers(display_name), tenants(name), requested_slot:availability_slots(start_at), bookings(class_disposition, services(name), availability_slots(start_at, tenant_members(user_id)))',
+      'id, tenant_id, booking_id, customer_id, reason, status, handle_note, handled_by, handled_by_system, customers(display_name), tenants(name), requested_slot:availability_slots(start_at), bookings(class_disposition, services(name), availability_slots(start_at, tenant_members(user_id)))',
     )
     .eq('id', requestId)
     .maybeSingle()
@@ -159,7 +206,9 @@ async function loadLeaveContext(admin: Admin, requestId: string): Promise<LeaveC
 
   const row = data as unknown as {
     id: string
+    tenant_id?: string | null
     booking_id: string
+    handled_by?: string | null
     customer_id: string
     reason: string
     status: string
@@ -180,7 +229,9 @@ async function loadLeaveContext(admin: Admin, requestId: string): Promise<LeaveC
 
   return {
     id: row.id,
+    tenantId: row.tenant_id ?? null,
     bookingId: row.booking_id,
+    handledBy: row.handled_by ?? null,
     customerUserId: row.customer_id,
     coachUserId: row.bookings?.availability_slots?.tenant_members?.user_id ?? null,
     status: row.status,
@@ -268,6 +319,7 @@ export async function notifyLeaveResolved(requestId: string): Promise<void> {
     let refund: RefundOutcome | undefined
     let refundFailure: RefundFailureCheck | undefined
     let url = `/my-bookings/${ctx.bookingId}`
+    let newBookingId: string | null = null
     if (ctx.status === 'approved_refund') {
       refund = await loadRefundOutcome(admin, ctx.bookingId)
       // 同意退回卻記「不退回」：多查一次退回失敗的歷程（查不到就不寫堂數結果）
@@ -275,8 +327,8 @@ export async function notifyLeaveResolved(requestId: string): Promise<void> {
         refundFailure = await loadRefundFailure(admin, ctx.bookingId)
       }
     } else if (ctx.status === 'approved_reschedule') {
-      const newId = await loadRescheduledBookingId(admin, ctx.bookingId)
-      if (newId) url = `/my-bookings/${newId}`
+      newBookingId = await loadRescheduledBookingId(admin, ctx.bookingId)
+      if (newBookingId) url = `/my-bookings/${newBookingId}`
     }
 
     const notice = buildLeaveResolvedNotice({
@@ -296,8 +348,62 @@ export async function notifyLeaveResolved(requestId: string): Promise<void> {
       payload: { ...notice, url, tag: `leave-${requestId}-resolved` },
       relatedId: requestId,
     })
+    await notifyOwnersOfStaffResolution(admin, ctx, { newBookingId, refundFailure })
   } catch (err) {
     console.error('[notify-leave-resolved]', err)
+  }
+}
+
+/**
+ * 助教處理了請假申請 → 通知教練團隊的負責人（Owner；terry 2026-12-02 決定新增）。
+ * 只有處理的人是助教才發：Owner 自己處理、系統自動不同意（呼叫前已排除）、查不到處理的人都不發；
+ * 處理的人本身不收（不通知到自己），同一位 Owner 只發一次。
+ * 查成員身分或 Owner 名單失敗時不發（不確定是不是助教，不亂發）。失敗只記錄、不往外丟。
+ * 同意改期時連到教練端的新預約明細（找不到時連原預約）。
+ */
+async function notifyOwnersOfStaffResolution(
+  admin: Admin,
+  ctx: LeaveContext,
+  extra: { newBookingId: string | null; refundFailure: RefundFailureCheck | undefined },
+): Promise<void> {
+  try {
+    if (ctx.handledBySystem || !ctx.handledBy || !ctx.tenantId) return
+    const handler = await loadTenantMember(admin, ctx.tenantId, ctx.handledBy)
+    if (handler === 'error') {
+      console.error('[notify-leave] 讀取處理人身分失敗，未通知負責人', ctx.id)
+      return
+    }
+    if (!handler || handler.role !== 'staff') return
+
+    const notice = buildLeaveResolvedOwnerNotice({
+      ...ctx.copy,
+      staffName: handler.name,
+      status: ctx.status,
+      handleNote: ctx.handleNote,
+      refundFailure: extra.refundFailure,
+    })
+    if (!notice) return
+
+    const owners = await activeOwnerUserIds(admin, ctx.tenantId)
+    const recipients = new Set((owners ?? []).filter((uid) => uid !== ctx.handledBy))
+    const bookingId =
+      ctx.status === 'approved_reschedule' && extra.newBookingId
+        ? extra.newBookingId
+        : ctx.bookingId
+    for (const ownerUserId of recipients) {
+      await pushToUser(admin, {
+        userId: ownerUserId,
+        type: LEAVE_EVENT,
+        payload: {
+          ...notice,
+          url: `/bookings/${bookingId}`,
+          tag: `leave-${ctx.id}-owner`,
+        },
+        relatedId: ctx.id,
+      })
+    }
+  } catch (err) {
+    console.error('[notify-leave] 通知負責人失敗', ctx.id, err)
   }
 }
 

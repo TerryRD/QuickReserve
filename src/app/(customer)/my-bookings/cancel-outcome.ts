@@ -7,6 +7,7 @@
 // 第 (2) 種一律顯示 REFUND_FAILED_TEXT，不可顯示成「不退回」。
 // 歷程讀不到時不可當成「沒有退回失敗」，回 unknown 由畫面顯示讀取失敗。
 import { REFUND_FAILED_TEXT as SHARED_REFUND_FAILED_TEXT } from '@/lib/booking-terms'
+import { formatTaipeiDate } from '@/lib/taipei-time'
 import { isLegacyCancel } from './booking-display'
 
 /** 判斷要用到的歷程事件（activity_log 的 event 與 detail） */
@@ -72,6 +73,30 @@ export function customerCancelOutcome(
     (e) => e.event === 'booking.cancelled' && e.detail?.refund_result === 'makeup',
   )
   return outcome(makeup ? 'makeup' : 'refunded')
+}
+
+/** 改發補堂的到期日（歷程 purchase.makeup_issued 的 detail.expires_at）；沒有或不是可辨識的時間回 null */
+export function makeupExpiresAt(events: readonly CancelOutcomeEvent[]): string | null {
+  for (const e of events) {
+    if (e.event !== 'purchase.makeup_issued') continue
+    const at = e.detail?.expires_at
+    if (typeof at === 'string' && !Number.isNaN(new Date(at).getTime())) return at
+  }
+  return null
+}
+
+/**
+ * 明細頁取消紀錄「堂數」那一列的說法：只有改發補堂時跟預約上的堂數處理不同，
+ * 寫「已改發補堂 1 堂」，有到期日再加「，請在 2027/01/10 前使用」（說法與通知的 makeupSentence 一致）。
+ * 其他情形回 null（照預約上的堂數處理寫；退不回去、讀不到歷程另由畫面處理）。
+ */
+export function cancelRecordClassText(
+  result: CustomerCancelOutcome,
+  events: readonly CancelOutcomeEvent[] | 'error',
+): string | null {
+  if (result.kind !== 'makeup') return null
+  const expiresAt = events === 'error' ? null : makeupExpiresAt(events)
+  return expiresAt ? `${result.text}，請在 ${formatTaipeiDate(expiresAt)} 前使用` : result.text
 }
 
 /** 取消成功後的提示（M4：只剩「已取消預約，已退回 1 堂」，「不退回」那一句拿掉） */

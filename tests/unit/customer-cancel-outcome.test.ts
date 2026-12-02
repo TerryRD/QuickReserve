@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   REFUND_FAILED_TEXT,
+  cancelRecordClassText,
   cancelToastText,
   customerCancelOutcome,
   hasRefundFailed,
+  makeupExpiresAt,
 } from '@/app/(customer)/my-bookings/cancel-outcome'
 import { FORBIDDEN_TERMS } from '@/lib/booking-terms'
 
@@ -111,5 +113,66 @@ describe('取消成功的提示（M4）', () => {
       cancelToastText({ kind: 'makeup', text: '已改發補堂 1 堂' }),
     ].join()
     for (const term of [...FORBIDDEN_TERMS, '退還']) expect(texts).not.toContain(term)
+  })
+})
+
+describe('cancelRecordClassText（明細頁取消紀錄「堂數」那一列）', () => {
+  const makeupIssued = {
+    event: 'purchase.makeup_issued',
+    detail: { expires_at: '2027-01-10T04:00:00Z' },
+  }
+  const makeupCancel = cancelled('makeup')
+
+  it('改發補堂、有到期日 → 已改發補堂 1 堂，請在 〈日期〉 前使用（台灣日期）', () => {
+    const events = [makeupCancel, makeupIssued]
+    const r = customerCancelOutcome(
+      { category: 'coach_cancelled', disposition: 'refunded' },
+      events,
+    )
+    expect(cancelRecordClassText(r, events)).toBe('已改發補堂 1 堂，請在 2027/01/10 前使用')
+  })
+
+  it('改發補堂、查不到到期日或歷程讀不到 → 只寫已改發補堂 1 堂', () => {
+    const r = customerCancelOutcome({ category: 'leave', disposition: 'refunded' }, [makeupCancel])
+    expect(cancelRecordClassText(r, [makeupCancel])).toBe('已改發補堂 1 堂')
+    expect(
+      cancelRecordClassText(r, [
+        makeupCancel,
+        { event: 'purchase.makeup_issued', detail: { expires_at: 'x' } },
+      ]),
+    ).toBe('已改發補堂 1 堂')
+    expect(cancelRecordClassText(r, 'error')).toBe('已改發補堂 1 堂')
+  })
+
+  it('不是補堂（一般退回、不退回、退不回去、讀不到）→ null，照原本的寫法', () => {
+    const refunded = customerCancelOutcome({ category: 'customer', disposition: 'refunded' }, [])
+    const forfeited = customerCancelOutcome(
+      { category: 'late_cancel', disposition: 'forfeited' },
+      [],
+    )
+    const failed = customerCancelOutcome({ category: 'customer', disposition: 'forfeited' }, [
+      { event: 'booking.refund_failed', detail: null },
+    ])
+    const unknown = customerCancelOutcome(
+      { category: 'customer', disposition: 'refunded' },
+      'error',
+    )
+    for (const r of [refunded, forfeited, failed, unknown])
+      expect(cancelRecordClassText(r, [])).toBeNull()
+    expect(failed.text).toBe(REFUND_FAILED_TEXT)
+  })
+
+  it('makeupExpiresAt：只看 purchase.makeup_issued 的到期日', () => {
+    expect(makeupExpiresAt([makeupIssued])).toBe('2027-01-10T04:00:00Z')
+    expect(makeupExpiresAt([makeupCancel])).toBeNull()
+    expect(makeupExpiresAt([{ event: 'purchase.makeup_issued', detail: null }])).toBeNull()
+  })
+
+  it('不含禁用詞、「退還」、「已退回」', () => {
+    const r = customerCancelOutcome({ category: 'customer', disposition: 'refunded' }, [
+      makeupCancel,
+    ])
+    const text = cancelRecordClassText(r, [makeupCancel, makeupIssued]) ?? ''
+    for (const term of [...FORBIDDEN_TERMS, '退還', '已退回']) expect(text).not.toContain(term)
   })
 })

@@ -374,8 +374,10 @@ describe('notifyRescheduled', () => {
     tenants: { name: '羽球王教練' },
   }
 
-  it('教練代改期 → 只通知學員，含新舊時間與原因，連到新預約', async () => {
-    useAdmin({ bookings: [oldBooking, newBooking] })
+  // 2026-12-02 起：教練代改期到別的教練的時段時，也通知新時段的教練。
+  // 這題的操作人（舊預約的 cancelled_by）就是新時段的教練，所以仍然只通知學員。
+  it('教練代改期（操作人就是新時段的教練）→ 只通知學員，含新舊時間與原因，連到新預約', async () => {
+    useAdmin({ bookings: [{ ...oldBooking, cancelled_by: 'u-coach-b' }, newBooking] })
     await notifyRescheduled('b-new', 'tenant')
 
     expect(recipients()).toEqual(['u-student'])

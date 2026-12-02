@@ -46,6 +46,8 @@ export type BookingDetailViewProps = {
     cancelledAt: string | null
     disposition: ClassDisposition | null
     outcome: CustomerCancelOutcome
+    /** 「堂數」那一列的說法（改發補堂時，見 cancelRecordClassText）；其他情形為 null，照 disposition 寫 */
+    classText?: string | null
   } | null
   contactRows: ContactRow[]
   timeline: { ok: true; entries: TimelineEntry[] } | { ok: false; message: string }
@@ -213,6 +215,12 @@ export function BookingDetailView({
                 cancelledAt={cancel.cancelledAt}
                 // 退不了或讀不到歷程時，「堂數」不顯示「不退回／已退回」，改在下面寫清楚
                 disposition={needsOutcomeLine(cancel.outcome) ? null : cancel.disposition}
+                // 改發補堂時不可寫成「已退回 1 堂」
+                classText={
+                  cancel.outcome.kind === 'makeup'
+                    ? (cancel.classText ?? cancel.outcome.text)
+                    : null
+                }
               />
               {needsOutcomeLine(cancel.outcome) && (
                 <p className="font-cjk text-sm text-muted-foreground">{cancel.outcome.text}</p>

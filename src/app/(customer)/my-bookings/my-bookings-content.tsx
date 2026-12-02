@@ -141,6 +141,7 @@ export default async function MyBookingsContent({ userId }: { userId: string }) 
       disposition: b.class_disposition,
     }
     const isCancelled = b.status === 'cancelled'
+    const bookingCancelEvents = cancelEvents === 'error' ? 'error' : (cancelEvents.get(b.id) ?? [])
     return {
       id: b.id,
       status: b.status,
@@ -150,12 +151,9 @@ export default async function MyBookingsContent({ userId }: { userId: string }) 
       tenant: b.tenants,
       service: service ? { name: service.name, durationMinutes: service.duration_minutes } : null,
       slot: slot ? { startAt: slot.start_at, endAt: slot.end_at } : null,
-      cancelSummary: isCancelled ? cancelSummaryLine(cancelInfo) : null,
+      cancelSummary: isCancelled ? cancelSummaryLine(cancelInfo, bookingCancelEvents) : null,
       cancelOutcome: isCancelled
-        ? customerCancelOutcome(
-            cancelInfo,
-            cancelEvents === 'error' ? 'error' : (cancelEvents.get(b.id) ?? []),
-          ).text
+        ? customerCancelOutcome(cancelInfo, bookingCancelEvents).text
         : null,
       view: actionView,
       notes: customerBookingNotes(ruleInput, actionView),
