@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { requireTenantMember } from '@/lib/auth/get-session'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { loadPendingLeaveBookingIds } from '@/lib/leave-request-server'
 import { getBookingTimeline, type TimelineEntry } from '@/lib/activity-log'
 import { AppError } from '@/lib/errors'
 import type { ActorRole } from '@/lib/booking-terms'
@@ -145,8 +146,8 @@ export default async function TenantBookingDetailPage({
         )
       : null,
     // 這筆預約所有的請假申請，新到舊，連同想改去的時段。
-    // 讀取規則（leave_requests）：同一個教練團隊的在職成員都讀得到；處理只有 Owner 與該時段的助教。
-    // 助教看別人時段的預約時讀得到申請，但畫面只顯示「請假申請」標記，不顯示申請內容（見下方 LeaveRequestPanel）
+    // 讀取規則（leave_requests）：Owner 讀整個教練團隊的、助教只讀自己時段的（terry 2026-12-03）。
+    // 助教看別人時段的預約讀不到申請內容，「請假申請」標記改由 loadPendingLeaveBookingIds 判斷（見下方 hasPendingLeave）
     supabase
       .from('leave_requests')
       .select(
@@ -171,7 +172,11 @@ export default async function TenantBookingDetailPage({
     throw new Error('讀取請假申請失敗')
   }
   const pendingRow = leaveRows.find((r) => r.status === 'pending')
-  const hasPendingLeave = !!pendingRow
+  // 看得到申請內容的人（Owner、自己的時段）用申請本身；其他人（助教看別人的時段）只問「有沒有審核中的申請」，
+  // 讀取失敗會丟錯、整頁顯示錯誤，不當成沒有請假申請
+  const hasPendingLeave = canAct
+    ? !!pendingRow
+    : (await loadPendingLeaveBookingIds(supabase, session.tenantId)).has(booking.id)
 
   const now = new Date()
   // 最下方的按鈕組（示意圖 M8 ④）：開課後整列不顯示；「處理請假」不出按鈕（處理區塊就在這一頁）

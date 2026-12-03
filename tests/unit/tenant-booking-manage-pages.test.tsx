@@ -43,6 +43,14 @@ const client = {
     h.calls.push({ table, method: 'from', args: [] })
     return fakeQuery(table, next)
   },
+  // 資料庫函式：結果放在 `rpc:函式名稱` 的佇列，呼叫參數一樣記下來
+  rpc: async (name: string, args: unknown) => {
+    const key = `rpc:${name}`
+    const next = h.queues[key]?.shift()
+    if (!next) throw new Error(`測試沒有準備函式 ${name} 的結果`)
+    h.calls.push({ table: key, method: 'rpc', args: [args] })
+    return next
+  },
 }
 
 vi.mock('@/lib/auth/get-session', () => ({
@@ -102,6 +110,11 @@ function queue(table: string, ...results: Result[]) {
 }
 const ok = (data: unknown): Result => ({ data, error: null })
 const fail: Result = { data: null, error: { message: 'boom' } }
+const PENDING_LEAVE_RPC = 'rpc:team_pending_leave_booking_ids'
+/** 審核中請假申請的預約 id（卡片標記與「請假申請」篩選），由資料庫函式 team_pending_leave_booking_ids 提供 */
+function pendingLeaves(result: Result) {
+  queue(PENDING_LEAVE_RPC, result)
+}
 
 function callsOf(table: string): Call[] {
   return h.calls.filter((c) => c.table === table)
@@ -151,19 +164,24 @@ const listPage = (status?: string) =>
   html(TenantBookingsPage({ searchParams: Promise.resolve(status ? { status } : {}) }))
 
 describe('預約管理清單（M7）', () => {
-  it('讀不到請假申請 → 整頁讀取失敗，不當成沒有請假', async () => {
-    queue('leave_requests', fail)
+  it('讀不到請假申請（資料庫函式回錯誤）→ 整頁讀取失敗，不當成沒有請假', async () => {
+    pendingLeaves(fail)
     await expect(listPage()).rejects.toThrow('讀取請假申請失敗')
+    // 標記一律問資料庫函式、只帶這個教練團隊；不直接讀請假申請表
+    expect(callsOf(PENDING_LEAVE_RPC)).toEqual([
+      { table: PENDING_LEAVE_RPC, method: 'rpc', args: [{ p_tenant_id: TENANT_ID }] },
+    ])
+    expect(callsOf('leave_requests')).toHaveLength(0)
   })
 
   it('讀不到成班人數 → 整頁讀取失敗，不當成 0 人', async () => {
-    queue('leave_requests', ok([]))
+    pendingLeaves(ok([]))
     queue('bookings', ok([listBooking()]), fail)
     await expect(listPage()).rejects.toThrow('讀取成班人數失敗')
   })
 
   it('Owner、取消期限後、有請假的團班：請假標記、尚未成班（人數）、處理請假／取消／代改期，沒有學員臨時取消', async () => {
-    queue('leave_requests', ok([{ booking_id: BOOKING_ID }]))
+    pendingLeaves(ok([BOOKING_ID]))
     queue(
       'bookings',
       ok([listBooking()]),
@@ -195,7 +213,7 @@ describe('預約管理清單（M7）', () => {
   })
 
   it('已成班的時段只顯示「已成班」，不查人數', async () => {
-    queue('leave_requests', ok([]))
+    pendingLeaves(ok([]))
     queue(
       'bookings',
       ok([
@@ -216,7 +234,7 @@ describe('預約管理清單（M7）', () => {
   })
 
   it('已開課：只剩明細連結（不再顯示取消）', async () => {
-    queue('leave_requests', ok([]))
+    pendingLeaves(ok([]))
     queue(
       'bookings',
       ok([
@@ -245,7 +263,7 @@ describe('預約管理清單（M7）', () => {
 
   it('助教看別人時段的預約：沒有任何按鈕，保留「誰的時段」', async () => {
     h.session = STAFF
-    queue('leave_requests', ok([]))
+    pendingLeaves(ok([]))
     queue('bookings', ok([listBooking()]), ok([{ slot_id: 'slot-1', status: 'confirmed' }]))
     queue('tenant_members', ok(MEMBERS))
     const out = await listPage()
@@ -257,7 +275,7 @@ describe('預約管理清單（M7）', () => {
 
   it('助教看別人時段、那筆預約有審核中的請假：看得到「請假申請」標記，但沒有「處理請假」等任何按鈕', async () => {
     h.session = STAFF
-    queue('leave_requests', ok([{ booking_id: BOOKING_ID }]))
+    pendingLeaves(ok([BOOKING_ID]))
     queue('bookings', ok([listBooking()]), ok([{ slot_id: 'slot-1', status: 'confirmed' }]))
     queue('tenant_members', ok(MEMBERS))
     const out = await listPage()
@@ -268,7 +286,7 @@ describe('預約管理清單（M7）', () => {
   })
 
   it('「請假申請」篩選：只查有審核中申請的預約', async () => {
-    queue('leave_requests', ok([{ booking_id: BOOKING_ID }]))
+    pendingLeaves(ok([BOOKING_ID]))
     queue('bookings', ok([]))
     const out = await listPage('leave')
     expect(callsOf('bookings')).toContainEqual({
@@ -281,7 +299,7 @@ describe('預約管理清單（M7）', () => {
   })
 
   it('「請假申請」篩選但沒有任何審核中的申請：不查預約，顯示尚無預約', async () => {
-    queue('leave_requests', ok([]))
+    pendingLeaves(ok([]))
     const out = await listPage('leave')
     expect(callsOf('bookings')).toHaveLength(0)
     expect(out).toContain('尚無預約')
