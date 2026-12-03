@@ -251,7 +251,7 @@ describe('listSignupStatRows：整個教練團隊各場活動的統計欄位', (
     const chunks = builders.map((b) => b.in.mock.calls[0]![1] as string[])
     expect(chunks.map((c) => c.length)).toEqual([200, 200, 200, 1])
     expect(new Set(chunks.flat())).toEqual(new Set(eventIds))
-    expect(builders.map((b) => b.range.mock.calls[0])).toEqual([
+    expect(builders.map((b) => b.range!.mock.calls[0])).toEqual([
       [0, 999],
       [1000, 1999],
       [0, 999],

@@ -11,6 +11,8 @@ type QueryResult = { data: unknown; error: unknown }
 const h = vi.hoisted(() => ({
   purchases: { data: [], error: null } as QueryResult,
   purchaseSelect: '' as string,
+  /** 有值時學員清單那一查回這個結果（測讀取失敗用） */
+  customers: null as QueryResult | null,
 }))
 
 function chain(result: QueryResult) {
@@ -26,6 +28,7 @@ vi.mock('@/lib/supabase/server', () => ({
     from: (table: string) => ({
       select: (cols: string) => {
         if (table === 'tenant_customers') {
+          if (h.customers) return chain(h.customers)
           return chain({
             data: [
               {
@@ -68,6 +71,7 @@ async function openDrawer() {
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  h.customers = null
   h.purchases = {
     data: [
       {
@@ -146,6 +150,13 @@ describe('學員資料的剩餘堂數：補堂', () => {
     h.purchases = { data: null, error: { message: 'column does not exist' } }
     await expect(CustomersPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(
       '讀取堂數失敗',
+    )
+  })
+
+  it('讀取學員清單失敗：不當成沒有學員，整頁顯示讀取失敗', async () => {
+    h.customers = { data: null, error: { message: 'boom' } }
+    await expect(CustomersPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(
+      '讀取學員失敗',
     )
   })
 })
