@@ -55,9 +55,10 @@ begin
     select m.id,
            m.user_id,
            m.role::text,
+           -- 去頭尾空白（含全形空白、換行），與程式的 trim() 一致
            coalesce(
-             nullif(btrim(m.display_name), ''),
-             nullif(btrim(split_part(m.invited_email, '@', 1)), '')
+             nullif(regexp_replace(coalesce(m.display_name, ''), '^[\s　]+|[\s　]+$', '', 'g'), ''),
+             nullif(regexp_replace(split_part(coalesce(m.invited_email, ''), '@', 1), '^[\s　]+|[\s　]+$', '', 'g'), '')
            ) as display_name
       from public.tenant_members m
      where m.tenant_id = p_tenant_id

@@ -43,10 +43,11 @@ await rec.run(async () => {
   await createMember(db, T1, removed, 'staff', 'removed', mOwner)
   await createMember(db, T1, null, 'staff', 'invited', mOwner)
   await createMember(db, T2, owner2, 'owner')
-  // 顯示名稱：Owner 有設姓名；助教 A 只有邀請信箱；助教 B 兩者都空白（只有空白字元）
-  await q(`update public.tenant_members set display_name = '王教練' where id = $1`, [mOwner])
+  // 顯示名稱：Owner 有設姓名（頭尾有全形空白）；助教 A 姓名只有全形空白與換行 → 用邀請信箱；
+  // 助教 B 兩者都沒有。去空白的規則與程式的 trim() 一致（含全形空白、換行）
+  await q(`update public.tenant_members set display_name = '　王教練 ' where id = $1`, [mOwner])
   await q(
-    `update public.tenant_members set invited_email = ' amy.lin@example.test' where id = $1`,
+    `update public.tenant_members set display_name = E'　\\n ', invited_email = '　amy.lin@example.test' where id = $1`,
     [mA],
   )
   await q(
