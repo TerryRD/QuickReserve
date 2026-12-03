@@ -285,7 +285,7 @@ describe('簽到提醒排程路由', () => {
       expect(notifyCheckinReminder).not.toHaveBeenCalled()
     })
 
-    it('讀負責人失敗 → 500，這一輪一則都不送、不標未出席（不可當成沒有負責人）', async () => {
+    it('讀負責人失敗 → 500＋ownersFailed；學員與時段教練照送、標未出席照做，只有負責人那份不送', async () => {
       const admin = setup({
         bookings: {
           data: [booking('b1', 'stu-1', STARTED, 'slot-1'), booking('b2', 'stu-2', UPCOMING)],
@@ -298,11 +298,27 @@ describe('簽到提醒排程路由', () => {
       const body = await res.json()
 
       expect(res.status).toBe(500)
-      expect(body).toMatchObject({ error: '讀取負責人失敗' })
-      expect(notifyCheckinReminder).not.toHaveBeenCalled()
-      expect(notifyCheckinMissingStudent).not.toHaveBeenCalled()
-      expect(notifyCheckinMissingCoach).not.toHaveBeenCalled()
-      expect(admin.rpc).not.toHaveBeenCalledWith('mark_no_show_bookings')
+      expect(body).toMatchObject({ ownersFailed: true, reminders: 1, missingStudents: 1 })
+      expect(notifyCheckinReminder).toHaveBeenCalledWith('stu-2', '團體課', UPCOMING, 'b2')
+      expect(notifyCheckinMissingStudent).toHaveBeenCalledWith('stu-1', '團體課', STARTED, 'b1')
+      // 只送時段教練，負責人那份這一輪沒送
+      expect(notifyCheckinMissingCoach).toHaveBeenCalledTimes(1)
+      expect(notifyCheckinMissingCoach.mock.calls[0]![0]).toBe('coach-1')
+      expect(admin.rpc).toHaveBeenCalledWith('mark_no_show_bookings')
+    })
+
+    it('讀負責人成功 → 200、ownersFailed 為 false', async () => {
+      setup({
+        bookings: { data: [booking('b1', 'stu-1', STARTED, 'slot-1')], error: null },
+        owners: [{ tenant_id: 'tenant-1', user_id: 'owner-1' }],
+      })
+
+      const res = await GET(req())
+      const body = await res.json()
+
+      expect(res.status).toBe(200)
+      expect(body).toMatchObject({ ownersFailed: false })
+      expect(notifyCheckinMissingCoach).toHaveBeenCalledTimes(2) // 教練＋負責人
     })
 
     it('標未出席失敗 → 回應標明失敗，不冒充成 0 筆', async () => {
