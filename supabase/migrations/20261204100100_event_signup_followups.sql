@@ -40,7 +40,9 @@
 --   select has_function_privilege('anon', 'public.event_seats_taken_for_member(uuid)', 'execute');           -- false
 --   select has_function_privilege('authenticated', 'public.tenant_payment_settings_stamp()', 'execute');     -- false
 --
--- 還原（照順序整段執行；程式不用退版——還沒有程式呼叫新函式時直接還原即可）：
+-- 還原（照順序整段執行）：只能在新程式上線之前用。新程式上線後，活動名單頁、編輯活動頁、
+--   儲存活動都會呼叫 event_seats_taken_for_member，刪掉它會讓這些頁面讀取失敗、不能儲存；
+--   那時要還原，得先把程式退回不呼叫它的版本。
 -- ↓↓↓ 還原語法開始 ↓↓↓
 --   drop trigger if exists tenant_payment_settings_stamp on public.tenant_payment_settings;
 --   drop function if exists public.tenant_payment_settings_stamp();

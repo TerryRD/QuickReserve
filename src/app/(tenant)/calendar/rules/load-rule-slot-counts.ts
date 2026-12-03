@@ -4,7 +4,8 @@
 // 規則 id 另外分批（每批 IN_ID_CHUNK 個），避免查詢網址太長。
 // 任何一頁失敗都丟錯（整頁顯示讀取失敗），不回部分或空的結果。
 // 分頁與分批的寫法共用 src/lib/supabase/read-all.ts。
-import 'server-only'
+// 不加 import 'server-only'：規則頁有在模擬瀏覽器環境（happy-dom）渲染的測試，那裡解析不到 server-only；
+// 這個檔不帶任何金鑰，連線由頁面（伺服器元件）傳進來。
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/types'
 import { readAllPagesByIdChunks } from '@/lib/supabase/read-all'

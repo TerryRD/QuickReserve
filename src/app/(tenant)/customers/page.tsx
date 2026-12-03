@@ -59,11 +59,16 @@ export default async function CustomersPage({
   }
 
   // 2) Bookings (single tenant-wide fetch, group in JS)
-  const { data: bookings } = await supabase
+  const { data: bookings, error: bookingsError } = await supabase
     .from('bookings')
     .select('id, customer_id, status, created_at, services(name), availability_slots(start_at)')
     .eq('tenant_id', session.tenantId)
     .order('created_at', { ascending: false })
+  // 讀取失敗就丟錯，不顯示每位學員 0 筆預約
+  if (bookingsError) {
+    console.error('[customers] 讀取預約失敗', bookingsError)
+    throw new Error('讀取預約失敗')
+  }
 
   // 3) Active package purchases (single tenant-wide fetch)
   //    補堂：origin = 'makeup'（20261203100200 的 refund_class 寫入），source_booking_id 指向被退回的那筆預約

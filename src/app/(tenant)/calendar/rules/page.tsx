@@ -99,7 +99,12 @@ export default async function RecurringRulesPage() {
     .eq('tenant_id', session.tenantId)
     .order('created_at', { ascending: false })
   if (session.role !== 'tenant_owner') query = query.eq('member_id', session.memberId)
-  const { data: rules } = await query
+  const { data: rules, error: rulesError } = await query
+  // 讀取失敗就丟錯，不顯示「沒有規則」
+  if (rulesError) {
+    console.error('[recurring-rules] 讀取固定課規則失敗', rulesError)
+    throw new Error('讀取固定課規則失敗')
+  }
 
   // Count slots per rule (active only, future)（分頁讀到底，見 load-rule-slot-counts.ts）
   const ruleIds = (rules ?? []).map((r) => r.id)

@@ -13,7 +13,8 @@ import {
 } from '@/lib/supabase/read-all'
 
 const range = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i)
-const fail = (error: unknown) => new Error(`讀取失敗：${String((error as { message?: string })?.message)}`)
+const fail = (error: unknown) =>
+  new Error(`讀取失敗：${String((error as { message?: string })?.message)}`)
 
 /** 假資料庫：總共 total 筆，依 from/to 回對應的那一頁 */
 function pagedSource(total: number) {

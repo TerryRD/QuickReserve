@@ -196,14 +196,23 @@ async function runCheckin(admin: Admin, budget: Budget, now: Date): Promise<Next
   // Each slot then notifies the slot's coach + tenant owner(s), deduped (coach==owner sends only once).
   const tenantIds = [...new Set([...missingBySlot.values()].map((rows) => rows[0]!.tenant_id))]
   const ownersByTenant = new Map<string, string[]>()
+  // 讀不到負責人：不可當成「沒有負責人」。學員提醒、時段教練的通知、標未出席照做，
+  // 只有負責人那份這一輪不送，整輪回 500 並標明 ownersFailed。
+  // 負責人那份在「開課後未簽到」的提醒時段內，下一輪會再送（查重依收件人，已送的教練不會重複）。
+  let ownersFailed = false
   if (tenantIds.length > 0) {
-    const { data: ownerRows } = await admin
+    const { data: ownerRows, error: ownersError } = await admin
       .from('tenant_members')
       .select('tenant_id, user_id')
       .eq('role', 'owner')
       .eq('status', 'active')
       .in('tenant_id', tenantIds)
       .abortSignal(budget.signal())
+    if (ownersError || !ownerRows) {
+      if (budget.expired()) return timedOutResponse('scan', now)
+      console.error('[checkin-reminder] 讀取負責人失敗', ownersError)
+      ownersFailed = true
+    }
     for (const row of ownerRows ?? []) {
       if (!row.user_id) continue
       const list = ownersByTenant.get(row.tenant_id) ?? []
@@ -286,6 +295,8 @@ async function runCheckin(admin: Admin, budget: Budget, now: Date): Promise<Next
     coachAlerts,
     skippedAlreadySent,
     dedupFallback,
+    // 讀負責人失敗時為 true：這一輪負責人的未簽到通知沒送（不是沒有負責人）
+    ownersFailed,
   }
 
   // 送通知最多等到總時限。超時就停：還沒記錄的下一輪會再送（有查重，不會漏）。
@@ -300,13 +311,17 @@ async function runCheckin(admin: Admin, budget: Budget, now: Date): Promise<Next
     .abortSignal(budget.signal())
   if (nsErr) console.error('[checkin-reminder] mark_no_show_bookings', nsErr.message)
 
-  return NextResponse.json({
-    ...counts,
-    noShowMarked: nsErr ? 0 : (noShowMarked ?? 0),
-    // 標記未出席失敗時為 true，避免 noShowMarked: 0 被誤讀成「沒有要標的預約」
-    noShowFailed: !!nsErr,
-    timestamp: now.toISOString(),
-  })
+  return NextResponse.json(
+    {
+      ...counts,
+      noShowMarked: nsErr ? 0 : (noShowMarked ?? 0),
+      // 標記未出席失敗時為 true，避免 noShowMarked: 0 被誤讀成「沒有要標的預約」
+      noShowFailed: !!nsErr,
+      timestamp: now.toISOString(),
+    },
+    // 讀負責人失敗：其他照做，但整輪不算成功
+    { status: ownersFailed ? 500 : 200 },
+  )
 }
 
 /** 總時限到了：回 503 並標明停在哪一階段。沒做完的下一輪會補。 */

@@ -7,7 +7,12 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/types'
-import { DB_PAGE_SIZE, IN_ID_CHUNK, readAllPages, readAllPagesByIdChunks } from '@/lib/supabase/read-all'
+import {
+  DB_PAGE_SIZE,
+  IN_ID_CHUNK,
+  readAllPages,
+  readAllPagesByIdChunks,
+} from '@/lib/supabase/read-all'
 import type { SlotBookingRow } from './slot-roster'
 
 type Client = SupabaseClient<Database>
