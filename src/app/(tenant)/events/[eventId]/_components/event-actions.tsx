@@ -5,6 +5,7 @@
 // 停止報名／重新開放用 B 包的 changeEventStatusAction（成功後它會更新名單頁 /events/〈id〉 的快取）；取消活動用名單頁自己的。
 import { useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useAction } from 'next-safe-action/hooks'
 import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -18,7 +19,15 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { REFUND_STATE_LABEL_TENANT, SIGNUP_STATUS_LABEL_TENANT } from '@/lib/events/event-terms'
-import { changeEventStatusAction } from '@/app/(tenant)/events/actions'
+import { changeEventStatusAction, checkBookingConflictsAction } from '@/app/(tenant)/events/actions'
+import BookingConflictsNotice, {
+  type ConflictCheckState,
+} from '@/app/(tenant)/events/_components/booking-conflicts-notice'
+import {
+  conflictCheckNeeded,
+  type TimeAndHosts,
+} from '@/app/(tenant)/events/_components/event-form-logic'
+import { formatEventRangeShort } from '@/app/(tenant)/events/_components/event-list-logic'
 import { cancelEventAction } from '../roster-actions'
 import { CopyButton } from './copy-button'
 import { ReasonField, isReasonValid } from './reason-field'
@@ -45,6 +54,7 @@ export function EventActions({
   activePhones,
   waitlistPhones,
   counts,
+  schedule,
 }: {
   eventId: string
   title: string
@@ -56,17 +66,46 @@ export function EventActions({
   /** 候補的電話（一行一支） */
   waitlistPhones: string
   counts: { active: number; waitlist: number; paid: number; toVerify: number }
+  /** 資料庫裡這場活動現在存的時間與帶活動的教練（重新開放前查撞期用） */
+  schedule: TimeAndHosts
 }) {
+  const router = useRouter()
   const [cancelOpen, setCancelOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [cancelError, setCancelError] = useState<string | null>(null)
+  const [conflict, setConflict] = useState<ConflictCheckState>({ kind: 'idle' })
 
   const openAction = useAction(changeEventStatusAction)
   const cancelAction = useAction(cancelEventAction)
-  const busy = openAction.isPending || cancelAction.isPending
+  const checkAction = useAction(checkBookingConflictsAction)
+  const busy = openAction.isPending || cancelAction.isPending || checkAction.isPending
 
-  async function setOpen(open: boolean) {
+  // 查撞期（只提醒、不擋）：沒有撞到回 true；有撞到或查詢失敗留下提醒、回 false
+  async function conflictsClear(): Promise<boolean> {
+    setConflict({ kind: 'checking' })
+    const res = await checkAction.executeAsync({
+      hostMemberIds: [...schedule.hostMemberIds],
+      startAt: schedule.startAt,
+      endAt: schedule.endAt,
+    })
+    if (!res?.data) {
+      setConflict({ kind: 'error' })
+      return false
+    }
+    if (res.data.conflicts.length > 0) {
+      setConflict({ kind: 'found', conflicts: res.data.conflicts })
+      return false
+    }
+    setConflict({ kind: 'idle' })
+    return true
+  }
+
+  async function setOpen(open: boolean, checked = false) {
+    const action = open ? 'reopen' : 'close'
+    if (!checked && conflictCheckNeeded(action, schedule, schedule) && !(await conflictsClear()))
+      return
     const res = await openAction.executeAsync({ eventId, to: open ? 'open' : 'closed' })
+    if (res?.data) setConflict({ kind: 'idle' })
     const failed = failureMessage(res)
     if (failed) toast.error(failed)
     else toast.success(open ? '已重新開放報名' : '已停止報名')
@@ -111,8 +150,21 @@ export function EventActions({
       )}
       {actions.reopen && (
         <Button size="sm" variant="outline" disabled={busy} onClick={() => void setOpen(true)}>
-          重新開放
+          {conflict.kind === 'checking' ? '檢查中…' : '重新開放'}
         </Button>
+      )}
+      {(conflict.kind === 'found' || conflict.kind === 'error') && (
+        <div className="w-full">
+          <BookingConflictsNotice
+            state={conflict}
+            hostNames=""
+            rangeText={formatEventRangeShort(schedule.startAt, schedule.endAt)}
+            pending={busy}
+            onChangeTime={() => router.push(`/events/${eventId}/edit`)}
+            onProceed={() => void setOpen(true, true)}
+            proceedLabel="知道了，照樣開放報名"
+          />
+        </div>
       )}
       <Link
         href={`/events/${eventId}/edit`}
