@@ -49,7 +49,7 @@ export default async function HomePage() {
             <h1 className="mt-6 font-display text-[clamp(2.75rem,8vw,5.5rem)] leading-[0.95] tracking-tight">
               讓學員 <em className="italic text-accent">真的</em>
               <br />
-              預約得到你。
+              預約得到您。
             </h1>
             <p className="mt-8 max-w-xl text-lg leading-relaxed text-foreground/70">
               設定可預約時段、開放專屬連結、自動偵測衝突、即時推播通知 ——
@@ -113,7 +113,7 @@ export default async function HomePage() {
             {
               n: '一',
               h: '註冊 / 接受邀請',
-              p: '平台管理員邀請你成為教練，你接受邀請後立即進入後台。',
+              p: '平台管理員邀請您成為教練，您接受邀請後立即進入後台。',
             },
             {
               n: '二',

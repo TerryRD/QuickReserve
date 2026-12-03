@@ -54,11 +54,16 @@ export default async function CustomersPage({
     .order('created_at', { ascending: false })
 
   // 2) Bookings (single tenant-wide fetch, group in JS)
-  const { data: bookings } = await supabase
+  const { data: bookings, error: bookingsError } = await supabase
     .from('bookings')
     .select('id, customer_id, status, created_at, services(name), availability_slots(start_at)')
     .eq('tenant_id', session.tenantId)
     .order('created_at', { ascending: false })
+  // 讀取失敗就丟錯，不顯示每位學員 0 筆預約
+  if (bookingsError) {
+    console.error('[customers] 讀取預約失敗', bookingsError)
+    throw new Error('讀取預約失敗')
+  }
 
   // 3) Active package purchases (single tenant-wide fetch)
   //    補堂：origin = 'makeup'（20261203100200 的 refund_class 寫入），source_booking_id 指向被退回的那筆預約
@@ -240,7 +245,7 @@ export default async function CustomersPage({
         kicker="CUSTOMERS · 學員管理"
         title="學員"
         eng="CUSTOMERS"
-        hint="所有預約過你服務的學員。點開查看預約紀錄與剩餘堂數。"
+        hint="所有預約過您服務的學員。點開查看預約紀錄與剩餘堂數。"
       />
 
       {/* Search row */}

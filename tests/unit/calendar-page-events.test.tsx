@@ -44,6 +44,8 @@ import CalendarPanel from '@/app/(tenant)/calendar/calendar-panel'
 function builder(result: unknown) {
   const b = fakeBuilder(result) as FakeBuilder & Record<string, ReturnType<typeof vi.fn>>
   b.order = vi.fn(() => b)
+  // 時段與預約分頁讀（load-calendar-slots.ts）
+  b.range = vi.fn(() => b)
   return b
 }
 

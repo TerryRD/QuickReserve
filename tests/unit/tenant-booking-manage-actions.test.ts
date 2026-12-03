@@ -180,7 +180,7 @@ describe('教練代改期 rescheduleBookingByTenantAction', () => {
     ['SLOT_FULL', '這個時段名額已滿'],
     ['PURCHASE_EXPIRES_BEFORE_CLASS', '這堂課的上課時間晚於堂數的到期日，請選到期日之前的時段'],
     ['PENDING_CANNOT_RESCHEDULE', '尚未確認的預約不能改期，請先取消再重新預約'],
-    ['FORBIDDEN', '你沒有權限操作這筆預約'],
+    ['FORBIDDEN', '沒有權限操作這筆預約'],
   ])('資料庫回 %s → 白話訊息，不通知、不更新畫面', async (code, message) => {
     withRpc({ data: null, error: { message: code } })
     const { rescheduleBookingByTenantAction } = await load()

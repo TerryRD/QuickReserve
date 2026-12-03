@@ -485,11 +485,11 @@ export function refundWindowHint(
 ): string | null {
   if (s.paymentMethod !== 'transfer' || !willNeedRefund(s)) return null
   const deadline = noRefundDeadline(event.start_at, event.no_refund_days)
-  if (deadline === null) return '依你的說明，報名完成後恕不退費。退不退由你決定，這只是參考。'
+  if (deadline === null) return '依您的說明，報名完成後恕不退費。退不退由您決定，這只是參考。'
   const when = formatTaipeiDateTime(deadline)
   return isInNoRefundWindow(event, now)
-    ? `依你的說明，這筆已在不退費期限內（活動開始前 ${event.no_refund_days} 天內，${when} 之後）。退不退由你決定，這只是參考。`
-    : `依你的說明，這筆在不退費期限外（${when} 之前），照說明應全額退費。退不退由你決定，這只是參考。`
+    ? `依您的說明，這筆已在不退費期限內（活動開始前 ${event.no_refund_days} 天內，${when} 之後）。退不退由您決定，這只是參考。`
+    : `依您的說明，這筆在不退費期限外（${when} 之前），照說明應全額退費。退不退由您決定，這只是參考。`
 }
 
 /** 金額顯示成 NT$ 1,000 */

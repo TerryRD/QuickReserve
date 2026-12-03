@@ -19,11 +19,11 @@ export const LOOKUP_NOT_FOUND_MESSAGE = '找不到符合的報名，請確認手
 export const BOOKMARK_HINT = '之後要查詢或補填，請回到這一頁（建議加入書籤或截圖）'
 /** 表單上固定一行（規格 §12） */
 export const PRIVACY_NOTE =
-  '你填的資料只提供給主辦的教練，用於這場活動的聯絡與核對付款，活動結束 90 天後會刪除。'
+  '您填的資料只提供給主辦的教練，用於這場活動的聯絡與核對付款，活動結束 90 天後會刪除。'
 /** 轉帳的活動但收款帳號被清掉了（規格 §7） */
 export const BANK_MISSING_MESSAGE = '教練尚未提供收款帳號，請直接聯絡教練'
 /** 額滿可候補時表單上方的說明（示意圖 E5） */
-export const WAITLIST_INFO = '目前額滿。排候補不用付款；有人取消、空出名額時，教練會打電話給你。'
+export const WAITLIST_INFO = '目前額滿。排候補不用付款；有人取消、空出名額時，教練會打電話給您。'
 
 /** 報名連結的隨機字串：32 個十六進位字元（資料庫 gen_random_uuid 去掉連字號） */
 export const TOKEN_RE = /^[0-9a-f]{32}$/

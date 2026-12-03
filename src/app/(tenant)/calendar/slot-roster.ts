@@ -1,5 +1,5 @@
 // 行事曆（page.tsx）與儀表板共用的「時段人數」算法，以及時段視窗要列出的學員名單。
-// 純資料進、純資料出；資料庫查詢在 page.tsx／dashboard-content.tsx。
+// 純資料進、純資料出；資料庫查詢在 load-calendar-slots.ts（行事曆）／dashboard-content.tsx。
 
 /** 一筆預約裡算人數會用到的欄位（bookings.status、bookings.cancel_category） */
 export type SeatBooking = {
@@ -76,7 +76,7 @@ export function emptySlotBookingSummary(): SlotBookingSummary {
 }
 
 /**
- * 把一次查回來的預約依時段整理。rows 的順序就是名單的順序（page.tsx 依建立時間排序）。
+ * 把查回來的預約依時段整理。同一個時段的 rows 順序就是名單的順序（load-calendar-slots.ts 依建立時間排序）。
  * pendingLeaveBookingIds：有審核中請假申請的預約 id。
  */
 export function summarizeSlotBookings(

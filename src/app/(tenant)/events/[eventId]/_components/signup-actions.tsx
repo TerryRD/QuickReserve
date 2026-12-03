@@ -368,7 +368,7 @@ function DialogBody({
           />
           {refund && (
             <p>
-              取消後這筆會列為「{REFUND_STATE_LABEL_TENANT.pending}」。你實際處理完，再按「
+              取消後這筆會列為「{REFUND_STATE_LABEL_TENANT.pending}」。您實際處理完，再按「
               {REFUND_STATE_LABEL_TENANT.refunded}」或「{REFUND_STATE_LABEL_TENANT.not_refunded}
               」登記。
             </p>

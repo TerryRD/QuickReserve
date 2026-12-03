@@ -191,7 +191,7 @@ function Headline({ result, view }: { result: SignupResult; view: ResultView }) 
     case 'waitlist_not_promoted':
       return (
         <NoticeBox tone="info" role="status">
-          {tag}未遞補。這次沒有空出名額，謝謝你的耐心。
+          {tag}未遞補。這次沒有空出名額，謝謝您的耐心。
         </NoticeBox>
       )
     case 'expired':
@@ -241,7 +241,7 @@ function ResultBody({
 
       {view.showHoldDeadline && signup.hold_expires_at && (
         <NoticeBox tone="warn">
-          <b>名額替你保留到 {formatTaipeiDateTime(signup.hold_expires_at)}</b>
+          <b>名額替您保留到 {formatTaipeiDateTime(signup.hold_expires_at)}</b>
           。超過時間沒填末 5 碼，名額會讓給別人。
         </NoticeBox>
       )}
@@ -293,18 +293,18 @@ function ResultBody({
       {view.last5Mode === 'first' && (
         <section>
           <h2 className="font-cjk mb-2 text-sm font-semibold">
-            {view.showBank ? '② ' : ''}轉完之後，填你轉出帳號的末 5 碼
+            {view.showBank ? '② ' : ''}轉完之後，填您轉出帳號的末 5 碼
           </h2>
           <TransferForm tenantSlug={tenantSlug} code={code} token={token} mode="first" />
           <p className="font-cjk mt-2 text-xs text-muted-foreground">
-            末 5 碼是「你自己」帳號的最後 5 個數字，教練用它來確認是你轉的。
+            末 5 碼是「您自己」帳號的最後 5 個數字，教練用它來確認是您轉的。
           </p>
         </section>
       )}
 
       {view.last5Mode === 'edit' && (
         <NoticeBox tone="info">
-          <p>名額已經替你留住，不會再被釋出。教練核對後這一頁會顯示「已收款」。</p>
+          <p>名額已經替您留住，不會再被釋出。教練核對後這一頁會顯示「已收款」。</p>
           <div className="mt-2">
             <TransferForm tenantSlug={tenantSlug} code={code} token={token} mode="edit" />
           </div>
@@ -319,7 +319,7 @@ function ResultBody({
 
       {view.headline === 'waitlisted' && (
         <NoticeBox tone="info">
-          有空位時教練會打電話給你（{formatTwMobile(signup.phone)}）。現在不用付款。
+          有空位時教練會打電話給您（{formatTwMobile(signup.phone)}）。現在不用付款。
           <br />
           接到電話後，請再打開這一頁，會看到付款方式。
         </NoticeBox>

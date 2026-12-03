@@ -174,7 +174,7 @@ describe('畫面用語', () => {
     expect(T.signupStatusLabelPublic('registered', 'free')).toBe('報名成功')
     expect(T.signupStatusLabelPublic('waitlisted', 'transfer', 3)).toBe('候補中，第 3 順位')
     expect(T.signupStatusLabelPublic('waitlisted', 'transfer')).toBe('候補中')
-    expect(T.signupStatusLabelPublic('awaiting_transfer', 'transfer')).toBe('等你轉帳並填末 5 碼')
+    expect(T.signupStatusLabelPublic('awaiting_transfer', 'transfer')).toBe('等您轉帳並填末 5 碼')
     expect(T.signupStatusLabelPublic('transfer_reported', 'transfer')).toBe(
       '已收到末 5 碼，等教練核對',
     )

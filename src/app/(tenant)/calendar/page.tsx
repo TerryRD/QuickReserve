@@ -16,11 +16,11 @@ import { calendarRange } from './calendar-range'
 import {
   emptySlotBookingSummary,
   summarizeSlotBookings,
-  type SlotBookingRow,
   type SlotBookingSummary,
 } from './slot-roster'
 import type { ViewerRole } from './slot-popover-rules'
 import { loadCalendarEvents } from './load-calendar-events'
+import { loadCalendarSlots, loadSlotBookingRows } from './load-calendar-slots'
 import { slotBlockingEventTitle } from './calendar-events'
 import { loadCalendarMembers, resolveMemberSelection } from './calendar-members'
 
@@ -75,46 +75,25 @@ export default async function CalendarPage({
       : `${selectedIds.length} 位成員`
     : null
 
-  const { data: slots, error: slotsError } = await supabase
-    .from('availability_slots')
-    .select(
-      'id, start_at, end_at, status, member_id, service_id, formed_at, services(name, max_capacity, min_attendance, cancel_deadline_hours)',
-    )
-    .in('member_id', effectiveIds)
-    .gte('start_at', fetchStart.toISOString())
-    .lt('start_at', fetchEndExclusive.toISOString())
-    .order('start_at')
-  if (slotsError) {
-    console.error('[calendar] 讀取時段失敗', slotsError)
-    throw new Error('讀取時段失敗')
-  }
+  // 時段與預約都分頁讀到底（資料庫一次最多回 1000 筆，月檢視 42 天很容易超過；見 load-calendar-slots.ts），
+  // 讀取失敗就丟錯，不顯示少了資料的行事曆。
+  const slots = await loadCalendarSlots({
+    supabase,
+    memberIds: effectiveIds,
+    from: fetchStart,
+    to: fetchEndExclusive,
+  })
 
-  // 時段的預約一次查完（所有狀態，含已取消的），人數與名單在 summarizeSlotBookings 算：
+  // 時段的預約全部查完（所有狀態，含已取消的），人數與名單在 summarizeSlotBookings 算：
   // 已佔名額＝ slot_taken_count、有效人數＝ slot_active_count 的算法（見 slot-roster.ts）。
-  const slotIds = (slots ?? []).map((s) => s.id)
+  const slotIds = slots.map((s) => s.id)
   let bookingSummaries = new Map<string, SlotBookingSummary>()
   if (slotIds.length) {
-    const [bookingsRes, pendingLeaveIds] = await Promise.all([
-      supabase
-        .from('bookings')
-        .select('id, slot_id, status, cancel_category, cancel_deadline_at, customers(display_name)')
-        .in('slot_id', slotIds)
-        .order('created_at'),
+    const [rows, pendingLeaveIds] = await Promise.all([
+      loadSlotBookingRows({ supabase, slotIds }),
       // 審核中請假申請的預約 id（只有標記，不含原因與處理說明；讀取失敗就丟錯，不當成沒有請假申請）
       loadPendingLeaveBookingIds(supabase, session.tenantId),
     ])
-    if (bookingsRes.error) {
-      console.error('[calendar] 讀取預約失敗', bookingsRes.error)
-      throw new Error('讀取預約失敗')
-    }
-    const rows: SlotBookingRow[] = (bookingsRes.data ?? []).map((b) => ({
-      id: b.id,
-      slot_id: b.slot_id,
-      status: b.status,
-      cancel_category: b.cancel_category,
-      cancel_deadline_at: b.cancel_deadline_at,
-      customerName: (b.customers as { display_name: string | null } | null)?.display_name ?? null,
-    }))
     bookingSummaries = summarizeSlotBookings(rows, pendingLeaveIds)
   }
   const viewerRole: ViewerRole = session.role === 'tenant_owner' ? 'tenant_owner' : 'tenant_staff'
@@ -184,7 +163,7 @@ export default async function CalendarPage({
     now,
   })
 
-  const slotDisplays = (slots ?? []).map((s) => {
+  const slotDisplays = slots.map((s) => {
     const member = allMembers.find((m) => m.id === s.member_id)
     const summary = bookingSummaries.get(s.id) ?? emptySlotBookingSummary()
     const service = s.services as {

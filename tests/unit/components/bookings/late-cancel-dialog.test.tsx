@@ -27,7 +27,7 @@ describe('學員臨時取消對話框（示意圖 M9）', () => {
     expect(text).toContain('學員已經過了取消期限、臨時說不能來時使用。')
     expect(text).toContain('不退回這 1 堂')
     expect(text).toContain('這個名額不會再開放給別人預約')
-    expect(text).toContain('學員會收到通知，並看到你填的原因')
+    expect(text).toContain('學員會收到通知，並看到您填的原因')
     expect(screen.getByLabelText('原因＊')).toHaveAttribute('maxLength', '500')
     expect(screen.getByText('0 / 500')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument()

@@ -1,10 +1,10 @@
 # QuickReserve 使用手冊
 
-按角色閱讀，逐步操作。所有手冊都用一致的測試帳號讓你照流程跑過一次。
+按角色閱讀，逐步操作。所有手冊都用一致的測試帳號讓您照流程跑過一次。
 
 | 角色 | 在系統中能做什麼 | 手冊 |
 |------|-----------------|------|
-| 🛠️ 平台管理員（你） | 邀請教練、暫停/啟用租戶、drill-in 單租戶資料、全平台統計 | [`01-platform-admin.md`](01-platform-admin.md) |
+| 🛠️ 平台管理員（您） | 邀請教練、暫停/啟用租戶、drill-in 單租戶資料、全平台統計 | [`01-platform-admin.md`](01-platform-admin.md) |
 | 🏓 教練 Owner | 服務、行事曆（多成員視圖）、重複規則管理、預約、學員、助教 | [`02-coach-owner.md`](02-coach-owner.md) |
 | 👨‍🏫 助教 Staff | 自己的時段、規則與預約 | [`03-staff.md`](03-staff.md) |
 | 👤 學員（客戶） | 找教練 → 看 14 天可用時段 → 預約 → 管理我的預約 | [`04-customer.md`](04-customer.md) |
@@ -17,7 +17,7 @@
 
 | 角色 | 帳號 | 用途 |
 |------|------|------|
-| 平台管理員 | `terry@gmail.com` | 你自己（密碼是你之前設的） |
+| 平台管理員 | `terry@gmail.com` | 您自己（密碼是您之前設的） |
 | 王教練（Owner） | `demo-coach-wang@example.com` | 桌球教練 · 已有時段 + 1 個待確認預約（刻意保留給示範「確認」）+ 1 個已確認預約 |
 | 陳教練（Owner） | `demo-coach-chen@example.com` | 高爾夫教練 · 已有時段 + 1 個已確認預約 |
 | 林教練（Owner） | `demo-coach-lin@example.com` | 網球教練 · 有 1 位助教 · 網球團體班時段（2 人已預約、尚未成班） |
@@ -51,7 +51,7 @@
 
 ## 🔄 重新產測試資料
 
-若資料被你弄亂想重來：
+若資料被您弄亂想重來：
 
 ```powershell
 cd C:\VisualDev\QuickReserve
@@ -62,4 +62,4 @@ node scripts/seed-test-data.mjs
 1. **刪掉** 所有 `demo-` 開頭的租戶 + 使用者
 2. 重新建立上述全部測試資料 + 預設預約
 
-> ⚠️ 不會影響你的 `terry@gmail.com` 平台管理員帳號。
+> ⚠️ 不會影響您的 `terry@gmail.com` 平台管理員帳號。
