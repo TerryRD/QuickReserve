@@ -18,6 +18,7 @@ const TENANT_ALL_ON: NotificationSettingsInitial = {
     booking_confirmed: true,
     booking_cancelled: true,
     booking_rescheduled: true,
+    leave_request: true,
     package_request: true,
     weekly_summary: true,
   },
@@ -30,6 +31,7 @@ const CUSTOMER_ALL_ON: NotificationSettingsInitial = {
     booking_confirmed: true,
     booking_cancelled: true,
     booking_rescheduled: true,
+    leave_request: true,
     package_approved: true,
     weekly_summary: true,
   },
@@ -48,31 +50,33 @@ function save() {
 beforeEach(() => execute.mockReset())
 
 describe('NotificationSettingsForm', () => {
-  it('教練端：列出教練會收到的事件，沒有「購買申請結果」「請假申請」', () => {
+  // 請假功能隨第 2 階段上線，兩端都多「請假申請」這一列（包 6，司令決定 D-9）
+  it('教練端：列出教練會收到的事件（含「請假申請」），沒有「購買申請結果」', () => {
     render(<NotificationSettingsForm audience="tenant" initial={TENANT_ALL_ON} />)
     for (const name of [
       '新預約',
       '預約已確認／已成班',
       '預約取消',
       '預約改期',
+      '請假申請',
       '購買申請',
       '每週摘要',
     ]) {
       expect(switchOf(name)).toBeInTheDocument()
     }
     expect(screen.queryByRole('switch', { name: '購買申請結果' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('switch', { name: '請假申請' })).not.toBeInTheDocument()
-    // 事件 6 個＋勿擾時段 1 個
-    expect(screen.getAllByRole('switch')).toHaveLength(7)
+    // 事件 7 個＋勿擾時段 1 個
+    expect(screen.getAllByRole('switch')).toHaveLength(8)
   })
 
-  it('學員端：沒有「新預約」「購買申請」「請假申請」，有「購買申請結果」', () => {
+  it('學員端：沒有「新預約」「購買申請」，有「購買申請結果」「請假申請」', () => {
     render(<NotificationSettingsForm audience="customer" initial={CUSTOMER_ALL_ON} />)
     expect(switchOf('購買申請結果')).toBeInTheDocument()
+    expect(switchOf('請假申請')).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: '新預約' })).not.toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: '購買申請' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('switch', { name: '請假申請' })).not.toBeInTheDocument()
-    expect(screen.getAllByRole('switch')).toHaveLength(6)
+    // 事件 6 個＋勿擾時段 1 個
+    expect(screen.getAllByRole('switch')).toHaveLength(7)
   })
 
   it('文字照示意圖：區塊標題與說明，沒有「站內」那一欄的字樣', () => {

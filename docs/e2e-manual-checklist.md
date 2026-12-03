@@ -27,7 +27,7 @@
 - [ ] 上方 mono kicker `PLATFORM · 平台後台`
 - [ ] 大 display 標題「平台儀表板」
 - [ ] **6 個 KpiCard 網格**(啟用租戶 / 使用者總數 / 預約紀錄總數 / 待確認預約 / 推播訂閱數 / 平台管理員)
-- [ ] 待確認預約 > 0 時整張 card 有 `border-accent`(黃邊)
+- [ ] 待確認預約 > 0 時整張 card 有 `border-accent`(黃邊)(預約流程 v2 第 2 階段起新預約一送出就成立,這裡只剩改版前的舊資料與 seed 刻意保留的 1 筆)
 - [ ] 左邊 sidebar:`QRMark` logo + 「QuickReserve · PLATFORM · 平台後台」mono 標
 - [ ] sidebar 底部 ThemeToggle 三態切換正常
 
@@ -54,9 +54,10 @@
 - [ ] 大 display 早安/午安/晚安 + 教練名 + 黃圓點
 - [ ] hero 內 3 顆按鈕:**黃 pill accent**「開啟今日行事曆」+ outline「建立可用時段」+ ghost「新增 N 堂課」
 - [ ] hero 下方:**4 個 KpiCard**(本週待確認 / 本週時段 / 今日預約 / 本月新學員)
-- [ ] **兩欄 layout**(lg 寬):左 Today timeline + 右 Pending column
+- [ ] **兩欄 layout**(lg 寬):左 Today timeline + 右 Pending column(上:待處理的請假申請;下:待確認預約)
 - [ ] Today timeline:每個 row time 用 `font-display tabular-nums`,**NEXT UP row 黃底**,團班 row 右側 GROUP/N/M badge
-- [ ] Pending column:列 3 筆 + 底下「查看全部待確認 →」link
+- [ ] Pending column 的「**待處理的請假申請**」卡:列最多 3 筆(學員名 + 「請假申請」黃色 badge)+「查看全部請假申請 →」link;沒有時顯示「目前沒有請假申請」;助教只看到自己時段的
+- [ ] Pending column 的「待確認預約」卡:列 3 筆 + 底下「查看全部待確認 →」link(seed 會有王教練的 1 筆示範資料)
 - [ ] 條件式:本週時段 < 5 時下方出現 **muted-bg Quick Action card**
 - [ ] 條件式:tenant.description 空時出現 **dashed EmptyState**
 
@@ -67,6 +68,15 @@
 - [ ] **Slot popover** 點 slot 還能彈出 detail(誰預約了、刪除/編輯按鈕)
 - [ ] **Owner filter chip**:URL 加 `?member=<staff-id>` 過濾,旁邊出現 dismissible chip
 - [ ] 衝突 / 群班 N/M badge 視覺正常
+- [ ] Slot popover(預約流程 v2 第 2 階段):團班顯示已預約人數與成班狀況;學員名單每列有「明細」「代改期」;開課前、沒有人簽到的時段有「關閉時段」(有預約時原因必填,關閉後各退回 1 堂並通知學員)
+
+### `/bookings` 與預約明細(預約流程 v2 第 2 階段)
+- [ ] 篩選 7 顆:全部 / 待確認 / 已確認 / 請假申請 / 已出席 / 未出席 / 已取消
+- [ ] 已確認、未開課的卡片有「取消」「代改期」;有審核中請假申請的卡片有標記與「處理請假」;待確認(只剩舊資料)有「確認」「拒絕」
+- [ ] 清單卡片**沒有**「學員臨時取消」;Owner 在明細頁、過了取消期限到開課前才看得到
+- [ ] 「代改期」→ `/bookings/<id>/reschedule`:只列同服務、未開課、有名額的時段(含其他成員的);原因必填;「確認改期」後 toast「已改期」
+- [ ] 明細頁處理請假:單選「同意改期／同意退回／不同意」+ 處理說明(選不同意時必填)+「送出處理」;學員沒附時段時「同意改期」不能選
+- [ ] 助教看別人時段的預約:沒有任何按鈕
 
 ### `/services`
 - [ ] 上方 **segmented tab pill**(全部 / 一對一 / 團班)— 按 max_capacity 過濾
@@ -118,7 +128,7 @@
 - [ ] SubNav active 在「通知」
 - [ ] 上方 **Web Push 訂閱卡**(PushOptIn)+ 啟用按鈕(瀏覽器同意 push 權限後 endpoint 寫進 push_subscriptions)
 - [ ] **已訂閱裝置列表**:看到 UA-parsed 裝置名 + 「最後使用」+ 移除 button
-- [ ] **推播的事件**:每個事件一個滑動開關(新預約 / 預約已確認／已成班 / 預約取消 / 預約改期 / 購買申請 / 每週摘要);沒有「站內」欄、沒有「購買申請結果」「請假申請」
+- [ ] **推播的事件**:每個事件一個滑動開關(新預約 / 預約已確認／已成班 / 預約取消 / 預約改期 / 請假申請 / 購買申請 / 每週摘要);沒有「站內」欄、沒有「購買申請結果」
 - [ ] **勿擾時段**用開關啟用(打開帶 22:00 到 07:00)+ 兩個 time input,跨午夜可設;說明是「勿擾時段內不推播,通知仍會出現在站內的通知清單」
 - [ ] Owner 才看得到「課前簽到提醒」,位置在勿擾時段之後、儲存列之前;是滑動開關(不是勾選框),切換後立刻存
 - [ ] 「儲存設定」按鈕 → toast「已儲存通知偏好」+「已儲存 HH:MM:SS」;重新整理後開關狀態不變
@@ -169,7 +179,8 @@
 
 ### 公開頁改期模式 `/demo-wang-coach?reschedule=<bookingId>`
 - [ ] 上方出現 **黃色 RescheduleBanner** + Calendar icon + 退出 link
-- [ ] 標題改成「改期模式 · 選擇新時段後原預約自動取消」
+- [ ] 標題改成「改期模式 · 選好新時段送出後，原預約會取消，新預約立即成立」
+- [ ] 原預約已不能自己改期(過了取消期限、團班剛好達開班人數、已送請假申請…)時,一進來就顯示說明並提供回預約明細的連結,不讓學員選時段
 - [ ] 選到新時段時 recap bar 的 CTA 文字變「**改期到此時段**」
 
 ### `/demo-wang-coach/packages`
@@ -182,7 +193,9 @@
 - [ ] **大 display slot card**:`EEEE, MMM dd` mono kicker + 大字時間 + CJK 服務名/時長
 - [ ] 有剩餘堂數時:**radio cards 每張顯示「remaining/total 堂」+ 進度條**(注:目前是 read-only,RPC 自動選最舊的)
 - [ ] 沒有剩餘堂數時:**dashed EmptyState** + Package icon + 「去購買堂數」CTA 跳 `/<slug>/packages`
-- [ ] **Cancellation policy frame**(muted-40 bg + mono kicker)正常顯示 `cancel_deadline_hours`
+- [ ] **Cancellation policy frame**(muted-40 bg + mono kicker)正常顯示 `cancel_deadline_hours`:「開始前 N 小時以上可自己取消或改期，堂數退回；之後要送請假申請，由教練決定。」
+- [ ] 頁首說明「確認資訊後送出，預約立即成立。」;送出按鈕是「**確認預約**」(不是「送出預約申請」);送出後在我的預約顯示「已確認」
+- [ ] 到期日早於上課時間的堂數卡標「到期日早於上課時間，這堂課不能用」,不能選
 
 ### `/login`(P2-4)
 - [ ] **Split layout** — 左 form + 右 SidePanel(灰底 + 大 display 「登入　WELCOME BACK」+ 編號 lines)
@@ -202,10 +215,15 @@
 - [ ] 下方按時間群組,每組 header 用 **`<DateStrip>` primitive**(今日 / 本週 / 之後 / 已過)+ count
 - [ ] 每筆 booking card:date strip + status badge + 服務名 + 時間 + **改期 link**(active booking 才有)
 - [ ] **改期 link 帶 `?service=<id>&reschedule=<bookingId>` 跳教練 `/<slug>`**
+- [ ] 團班卡片:未成班寫「尚未成班（2/3）。M/D（週）HH:mm 前未達 3 人，這堂課會自動取消並退回 1 堂。」;已成班寫「已成班，確定開課。」
+- [ ] 過了取消期限的已確認預約:沒有「改期」「取消預約」,改顯示「已過取消期限，取消或改期需要教練同意。」+「**請假申請**」按鈕
+- [ ] 請假申請對話框:請假原因必填;「想改到哪個時段」(選填,同課程、接下來 14 天有名額);送出後卡片寫「已送出請假申請，等教練回覆。教練在開課前沒處理，就視為不同意。」+「撤回」
+- [ ] 已取消卡片只寫「取消類別・誰決定的」(例:請假・教練同意、教練取消・關閉時段、臨時取消・教練登記)+ 堂數結果(已退回 1 堂／已改發補堂 1 堂／不退回／已改期),不顯示原因
+- [ ] 上方 KPI「待回覆」仍在(第 2 階段新預約不會是待確認,通常是 0)
 
 ### `/account/notifications`(舊路徑 `/settings/notifications` 已被 tenant 用)
 - [ ] 可達(P4 route fix 後)
-- [ ] PushOptIn + 推播的事件(每個事件一個開關:預約已確認／已成班 / 預約取消 / 預約改期 / 購買申請結果 / 每週摘要;沒有「新預約」「購買申請」)+ 勿擾時段開關 + 「儲存設定」;與教練端同一套元件
+- [ ] PushOptIn + 推播的事件(每個事件一個開關:預約已確認／已成班 / 預約取消 / 預約改期 / 請假申請 / 購買申請結果 / 每週摘要;沒有「新預約」「購買申請」)+ 勿擾時段開關 + 「儲存設定」;與教練端同一套元件
 
 ### 頁首鈴鐺 + `/my-notifications`(2026-11 新增)
 - [ ] 學員每一頁的頁首都有鈴鐺;有未讀時顯示未讀則數

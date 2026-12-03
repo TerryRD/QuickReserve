@@ -118,6 +118,8 @@ describe('toNotificationSettingsInitial', () => {
         booking_confirmed: true,
         booking_cancelled: true,
         booking_rescheduled: true,
+        // 請假功能隨第 2 階段上線，兩端都有這一列（包 6，司令決定 D-9）
+        leave_request: true,
         package_approved: true,
         weekly_summary: true,
       },
@@ -144,6 +146,7 @@ describe('toNotificationSettingsInitial', () => {
         booking_confirmed: true,
         booking_cancelled: true,
         booking_rescheduled: true,
+        leave_request: true,
         package_request: true,
         weekly_summary: true,
       },

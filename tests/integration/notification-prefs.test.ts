@@ -53,6 +53,8 @@ describe('推播設定：自己存、自己讀', () => {
       booking_cancelled: false,
       booking_rescheduled: true,
       package_approved: true,
+      // 2026-12-03 包 6：「請假申請」從 NOT_YET_LAUNCHED 拿掉，學員端設定也有這一列
+      leave_request: true,
       weekly_summary: false,
     })
     expect(init.quietStart?.slice(0, 5)).toBe('22:00')
