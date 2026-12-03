@@ -7,6 +7,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { AppError } from '@/lib/errors'
+import { readAllPagesByIdChunks } from '@/lib/supabase/read-all'
 import type { Database } from '@/lib/supabase/types'
 import type {
   EventStatus,
@@ -122,41 +123,35 @@ export type SignupStatRow = {
   refund_state: RefundState | null
 }
 
-/** 資料庫一次最多回 1000 筆 */
-const STAT_PAGE = 1000
-
 /**
  * 這幾場活動（整個教練團隊的活動清單）全部報名的統計欄位，只選統計要用的欄位。
- * 分頁讀到底：資料庫一次最多回 1000 筆，不分頁會少算。任何一頁查詢失敗都丟錯，不回部分或空的結果。
+ * 活動 id 每批 IN_ID_CHUNK 個（「已結束」分頁的活動會一直累積，一次全放進查詢網址會太長），
+ * 每批分頁讀到底（資料庫一次最多回 1000 筆，不分頁會少算）。任何一頁、任何一批失敗都丟錯，不回部分或空的結果。
  * eventIds 是空的直接回空陣列，不查資料庫。
  */
 export async function listSignupStatRows(
   supabase: Client,
   eventIds: readonly string[],
 ): Promise<SignupStatRow[]> {
-  if (eventIds.length === 0) return []
-  const rows: SignupStatRow[] = []
-  for (let from = 0; ; from += STAT_PAGE) {
-    const { data, error } = await supabase
-      .from('event_signups')
-      .select('id, event_id, status, headcount, hold_expires_at, refund_state')
-      .in('event_id', [...eventIds])
-      .order('id', { ascending: true })
-      .range(from, from + STAT_PAGE - 1)
+  const data = await readAllPagesByIdChunks(
+    eventIds,
+    (chunk, from, to) =>
+      supabase
+        .from('event_signups')
+        .select('id, event_id, status, headcount, hold_expires_at, refund_state')
+        .in('event_id', chunk)
+        .order('id', { ascending: true })
+        .range(from, to),
     // 記錄前先去掉個資（沿用搬過來之前的記錄方式）
-    if (error || !data) throw readFailed('listSignupStatRows', error)
-    for (const r of data) {
-      rows.push({
-        event_id: r.event_id,
-        status: r.status as SignupStatus,
-        headcount: r.headcount,
-        hold_expires_at: r.hold_expires_at,
-        refund_state: r.refund_state as RefundState | null,
-      })
-    }
-    if (data.length < STAT_PAGE) break
-  }
-  return rows
+    (error) => readFailed('listSignupStatRows', error),
+  )
+  return data.map((r) => ({
+    event_id: r.event_id,
+    status: r.status as SignupStatus,
+    headcount: r.headcount,
+    hold_expires_at: r.hold_expires_at,
+    refund_state: r.refund_state as RefundState | null,
+  }))
 }
 
 /**
