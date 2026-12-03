@@ -4,6 +4,8 @@ import { requireTenantMember } from '@/lib/auth/get-session'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { loadPendingLeaveBookingIds } from '@/lib/leave-request-server'
 import { Card, CardContent } from '@/components/ui/card'
+import { Pager } from '@/components/ui/pager'
+import { bookingsHref, pageRange, pageSummary, parsePage, totalPages } from './booking-paging'
 import { TenantBookingActionButtons } from './booking-actions'
 import { canActOnBooking, loadTenantMembers, tenantViewer } from './booking-access'
 import { FormationLabel, LeaveRequestBadge } from './booking-badges'
@@ -43,10 +45,10 @@ function isActive(status: string): boolean {
 export default async function TenantBookingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>
+  searchParams: Promise<{ status?: string; page?: string }>
 }) {
   const session = await requireTenantMember()
-  const { status: filter } = await searchParams
+  const { status: filter, page: rawPage } = await searchParams
   const supabase = await createSupabaseServerClient()
 
   // 審核中請假申請的預約 id（卡片標記與「請假申請」篩選都用）。只有標記，不含原因與處理說明：
@@ -54,27 +56,38 @@ export default async function TenantBookingsPage({
   // 讀取失敗就整頁顯示錯誤，不當成沒有請假申請（loadPendingLeaveBookingIds 會丟錯）。
   const pendingLeaveIds = await loadPendingLeaveBookingIds(supabase, session.tenantId)
 
-  const loadBookings = () => {
+  // 一頁 20 筆（booking-paging.ts）：排序是建立時間新的在前，最後用 id 排，分頁之間才不會重複或漏掉；
+  // 同時請資料庫算這個篩選總共幾筆（「共幾筆」與總頁數用）。
+  const loadBookings = async (page: number) => {
+    const { from, to } = pageRange(page)
     let query = supabase
       .from('bookings')
       .select(
         'id, status, customer_notes, customer_id, created_at, cancel_deadline_at, cancel_category, cancel_reason, leave_source, class_disposition, customers(display_name), services(name, duration_minutes, min_attendance, cancel_deadline_hours), availability_slots(id, start_at, end_at, member_id, formed_at)',
+        { count: 'exact' },
       )
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
     if (filter === LEAVE_FILTER) query = query.in('id', [...pendingLeaveIds])
     else if (filter && filter !== 'all') query = query.eq('status', filter)
-    return query
+    const { data, error, count } = await query.range(from, to)
+    // 讀取失敗或算不出總筆數：整頁顯示讀取失敗，不當成沒有預約、不顯示錯的頁數
+    if (error || !data || typeof count !== 'number') {
+      console.error('[bookings] 讀取預約失敗', error)
+      throw new Error('讀取預約失敗')
+    }
+    return { rows: data, total: count }
   }
   // 「請假申請」篩選沒有任何審核中的申請時，不必再查預約
   const skipBookings = filter === LEAVE_FILTER && pendingLeaveIds.size === 0
-  const { data: bookingRows, error } = skipBookings
-    ? { data: [], error: null }
-    : await loadBookings()
-  if (error) {
-    console.error('[bookings] 讀取預約失敗', error)
-    throw new Error('讀取預約失敗')
+  let page = parsePage(rawPage)
+  let { rows: bookings, total } = skipBookings ? { rows: [], total: 0 } : await loadBookings(page)
+  // 網址的頁數超過最後一頁（例如預約被取消後少了一頁，或手動改網址）：改顯示最後一頁，不顯示空白
+  if (!skipBookings && page > totalPages(total)) {
+    page = totalPages(total)
+    ;({ rows: bookings, total } = await loadBookings(page))
   }
-  const bookings = bookingRows ?? []
+  const paging = pageSummary(page, total, bookings.length)
 
   // 團班尚未成班的時段要顯示「尚未成班（有效人數/開班人數）」：一次查完這些時段的有效預約，
   // 算法與資料庫 slot_active_count 相同（待確認＋已確認）；資料庫那邊的算法改了，這裡要跟著改。已成班的只顯示「已成班」，不用查人數。
@@ -135,7 +148,7 @@ export default async function TenantBookingsPage({
         {filters.map((f) => (
           <a
             key={f.key}
-            href={`/bookings${f.key === 'all' ? '' : `?status=${f.key}`}`}
+            href={bookingsHref(f.key, 1)}
             className={`rounded-full border px-3 py-1.5 text-xs transition ${
               activeFilter === f.key
                 ? 'border-primary bg-primary text-primary-foreground font-medium'
@@ -146,6 +159,16 @@ export default async function TenantBookingsPage({
           </a>
         ))}
       </div>
+
+      {paging.total > 0 && (
+        <p className="-mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <span>
+            共 <b className="text-foreground">{paging.total}</b> 筆
+            {paging.totalPages > 1 && `，這一頁是第 ${paging.firstNo}～${paging.lastNo} 筆`}
+          </span>
+          <span className="text-xs">依預約建立時間，新的在前</span>
+        </p>
+      )}
 
       {bookings.length === 0 ? (
         <Card>
@@ -259,6 +282,15 @@ export default async function TenantBookingsPage({
             )
           })}
         </div>
+      )}
+
+      {paging.totalPages > 1 && (
+        <Pager
+          page={paging.page}
+          totalPages={paging.totalPages}
+          prevHref={paging.hasPrev ? bookingsHref(activeFilter, paging.page - 1) : null}
+          nextHref={paging.hasNext ? bookingsHref(activeFilter, paging.page + 1) : null}
+        />
       )}
     </div>
   )

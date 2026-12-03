@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 
-type Result = { data: unknown; error: { message: string } | null }
+type Result = { data: unknown; error: { message: string } | null; count?: number | null }
 type Call = { table: string; method: string; args: unknown[] }
 
 const h = vi.hoisted(() => ({
@@ -109,6 +109,12 @@ function queue(table: string, ...results: Result[]) {
   h.queues[table] = [...(h.queues[table] ?? []), ...results]
 }
 const ok = (data: unknown): Result => ({ data, error: null })
+/** 預約管理清單那一查的結果：多帶資料庫算的總筆數（分頁用）；沒給就等於這一頁的筆數 */
+const list = (rows: unknown[], count: number = rows.length): Result => ({
+  data: rows,
+  error: null,
+  count,
+})
 const fail: Result = { data: null, error: { message: 'boom' } }
 const PENDING_LEAVE_RPC = 'rpc:team_pending_leave_booking_ids'
 /** 審核中請假申請的預約 id（卡片標記與「請假申請」篩選），由資料庫函式 team_pending_leave_booking_ids 提供 */
@@ -176,7 +182,7 @@ describe('預約管理清單（M7）', () => {
 
   it('讀不到成班人數 → 整頁讀取失敗，不當成 0 人', async () => {
     pendingLeaves(ok([]))
-    queue('bookings', ok([listBooking()]), fail)
+    queue('bookings', list([listBooking()]), fail)
     await expect(listPage()).rejects.toThrow('讀取成班人數失敗')
   })
 
@@ -184,7 +190,7 @@ describe('預約管理清單（M7）', () => {
     pendingLeaves(ok([BOOKING_ID]))
     queue(
       'bookings',
-      ok([listBooking()]),
+      list([listBooking()]),
       ok([
         { slot_id: 'slot-1', status: 'confirmed' },
         { slot_id: 'slot-1', status: 'pending' },
@@ -216,7 +222,7 @@ describe('預約管理清單（M7）', () => {
     pendingLeaves(ok([]))
     queue(
       'bookings',
-      ok([
+      list([
         listBooking({
           availability_slots: {
             id: 'slot-1',
@@ -237,7 +243,7 @@ describe('預約管理清單（M7）', () => {
     pendingLeaves(ok([]))
     queue(
       'bookings',
-      ok([
+      list([
         listBooking({
           services: {
             name: '一對一重訓',
@@ -264,7 +270,7 @@ describe('預約管理清單（M7）', () => {
   it('助教看別人時段的預約：沒有任何按鈕，保留「誰的時段」', async () => {
     h.session = STAFF
     pendingLeaves(ok([]))
-    queue('bookings', ok([listBooking()]), ok([{ slot_id: 'slot-1', status: 'confirmed' }]))
+    queue('bookings', list([listBooking()]), ok([{ slot_id: 'slot-1', status: 'confirmed' }]))
     queue('tenant_members', ok(MEMBERS))
     const out = await listPage()
     expect(out).toContain('王教練的時段')
@@ -276,7 +282,7 @@ describe('預約管理清單（M7）', () => {
   it('助教看別人時段、那筆預約有審核中的請假：看得到「請假申請」標記，但沒有「處理請假」等任何按鈕', async () => {
     h.session = STAFF
     pendingLeaves(ok([BOOKING_ID]))
-    queue('bookings', ok([listBooking()]), ok([{ slot_id: 'slot-1', status: 'confirmed' }]))
+    queue('bookings', list([listBooking()]), ok([{ slot_id: 'slot-1', status: 'confirmed' }]))
     queue('tenant_members', ok(MEMBERS))
     const out = await listPage()
     expect(out).toContain('請假申請</span>')
@@ -287,7 +293,7 @@ describe('預約管理清單（M7）', () => {
 
   it('「請假申請」篩選：只查有審核中申請的預約', async () => {
     pendingLeaves(ok([BOOKING_ID]))
-    queue('bookings', ok([]))
+    queue('bookings', list([]))
     const out = await listPage('leave')
     expect(callsOf('bookings')).toContainEqual({
       table: 'bookings',
@@ -303,6 +309,146 @@ describe('預約管理清單（M7）', () => {
     const out = await listPage('leave')
     expect(callsOf('bookings')).toHaveLength(0)
     expect(out).toContain('尚無預約')
+  })
+})
+
+describe('預約管理清單分頁（一頁 20 筆）', () => {
+  /** 一對一（不查成班人數），每筆不同 id */
+  function oneOnOne(i: number) {
+    return listBooking({
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      services: {
+        name: '一對一重訓',
+        duration_minutes: 60,
+        min_attendance: 1,
+        cancel_deadline_hours: 24,
+      },
+    })
+  }
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => oneOnOne(i))
+  const pagedList = (params: Record<string, string>) =>
+    html(TenantBookingsPage({ searchParams: Promise.resolve(params) }))
+  const rangeCalls = () =>
+    callsOf('bookings')
+      .filter((c) => c.method === 'range')
+      .map((c) => c.args)
+
+  it('第 1 頁：讀第 0～19 列、請資料庫算總數、排序穩定；顯示共幾筆與第 1～20 筆，上一頁按不下去', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', list(rows(20), 45))
+    const out = await pagedList({})
+    expect(rangeCalls()).toEqual([[0, 19]])
+    const select = callsOf('bookings').find((c) => c.method === 'select')!
+    expect(select.args[1]).toEqual({ count: 'exact' })
+    expect(
+      callsOf('bookings')
+        .filter((c) => c.method === 'order')
+        .map((c) => c.args),
+    ).toEqual([
+      ['created_at', { ascending: false }],
+      ['id', { ascending: false }],
+    ])
+    expect(out).toContain('共 <b class="text-foreground">45</b> 筆，這一頁是第 1～20 筆')
+    expect(out).toContain('第 <b class="text-foreground">1</b> 頁，共 3 頁')
+    expect(out).toMatch(/<span[^>]*aria-disabled="true"[^>]*>.*?上一頁<\/span>/)
+    expect(out).toContain('href="/bookings?page=2"')
+  })
+
+  it('最後一頁：讀第 40～59 列；第 41～45 筆，下一頁按不下去，上一頁回第 2 頁', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', list(rows(5), 45))
+    const out = await pagedList({ page: '3' })
+    expect(rangeCalls()).toEqual([[40, 59]])
+    expect(out).toContain('這一頁是第 41～45 筆')
+    expect(out).toContain('第 <b class="text-foreground">3</b> 頁，共 3 頁')
+    expect(out).toMatch(/<span[^>]*aria-disabled="true"[^>]*>下一頁.*?<\/span>/)
+    expect(out).toContain('href="/bookings?page=2"')
+  })
+
+  it('剛好 20 筆：只有 1 頁，不顯示換頁列，只顯示共 20 筆', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', list(rows(20), 20))
+    const out = await pagedList({})
+    expect(out).toContain('共 <b class="text-foreground">20</b> 筆')
+    expect(out).not.toContain('這一頁是第')
+    expect(out).not.toContain('aria-label="換頁"')
+  })
+
+  it('21 筆：第 1 頁 20 筆，出現換頁列（共 2 頁），下一頁到第 2 頁', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', list(rows(20), 21))
+    const out = await pagedList({})
+    expect(out).toContain('aria-label="換頁"')
+    expect(out).toContain('第 <b class="text-foreground">1</b> 頁，共 2 頁')
+    expect(out).toContain('href="/bookings?page=2"')
+  })
+
+  it('21 筆的第 2 頁：只有第 21 筆', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', list(rows(1), 21))
+    const out = await pagedList({ page: '2' })
+    expect(rangeCalls()).toEqual([[20, 39]])
+    expect(out).toContain('這一頁是第 21～21 筆')
+    expect(out).toContain('href="/bookings"')
+  })
+
+  it('篩選＋分頁：篩選條件照帶，換頁連結保留篩選；切換篩選的連結一律回第 1 頁', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', list(rows(20), 50))
+    const out = await pagedList({ status: 'cancelled', page: '2' })
+    expect(callsOf('bookings')).toContainEqual({
+      table: 'bookings',
+      method: 'eq',
+      args: ['status', 'cancelled'],
+    })
+    expect(rangeCalls()).toEqual([[20, 39]])
+    expect(out).toContain('href="/bookings?status=cancelled&amp;page=3"')
+    expect(out).toContain('href="/bookings?status=cancelled"')
+    // 篩選列：不帶頁數
+    expect(out).toContain('href="/bookings?status=pending"')
+    expect(out).not.toContain('status=pending&amp;page')
+  })
+
+  it('網址頁數超過最後一頁：改讀並顯示最後一頁，不顯示空白', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', list([], 45), list(rows(5), 45))
+    const out = await pagedList({ page: '9' })
+    expect(rangeCalls()).toEqual([
+      [160, 179],
+      [40, 59],
+    ])
+    expect(out).toContain('第 <b class="text-foreground">3</b> 頁，共 3 頁')
+    expect(out).not.toContain('尚無預約')
+  })
+
+  it('網址頁數不是正整數：當第 1 頁', async () => {
+    for (const page of ['abc', '0', '-2', '1.5', '']) {
+      h.calls = []
+      pendingLeaves(ok([]))
+      queue('bookings', list(rows(3), 3))
+      await pagedList({ page })
+      expect(rangeCalls(), `page=${page}`).toEqual([[0, 19]])
+    }
+  })
+
+  it('沒有預約：顯示尚無預約，沒有筆數、沒有換頁列', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', list([], 0))
+    const out = await pagedList({})
+    expect(out).toContain('尚無預約')
+    expect(out).not.toContain('筆，')
+    expect(out).not.toContain('aria-label="換頁"')
+  })
+
+  it('讀取失敗、或算不出總筆數：整頁讀取失敗，不顯示 0 筆或尚無預約', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', fail)
+    await expect(pagedList({})).rejects.toThrow('讀取預約失敗')
+
+    h.calls = []
+    pendingLeaves(ok([]))
+    queue('bookings', { data: rows(3), error: null, count: null })
+    await expect(pagedList({})).rejects.toThrow('讀取預約失敗')
   })
 })
 
