@@ -74,11 +74,11 @@ describe('LeaveRequestPanel', () => {
     expect(screen.getByText('12/2 22:05')).toBeInTheDocument()
   })
 
-  it('已撤回：結果寫撤回時間，學員端寫「你」、教練端寫「學員」', () => {
+  it('已撤回：結果寫撤回時間，學員端寫「您」、教練端寫「學員」', () => {
     const r = req({ status: 'withdrawn', handledAt: '2026-12-02T13:55:00Z' })
     const { unmount } = render(<LeaveRequestPanel viewer="customer" requests={[r]} />)
     expect(screen.getByText('已撤回')).toBeInTheDocument()
-    expect(screen.getByText('你在 12/2 21:55 撤回了這次申請')).toBeInTheDocument()
+    expect(screen.getByText('您在 12/2 21:55 撤回了這次申請')).toBeInTheDocument()
     expect(screen.queryByText('處理時間')).toBeNull()
     unmount()
 

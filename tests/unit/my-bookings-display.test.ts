@@ -27,10 +27,10 @@ describe('已取消卡片說明', () => {
   const base = { reason: null, actorRole: null, disposition: null }
 
   // 示意圖 M1（2026-12-02 起）：「取消類別・誰決定的」，原因不放卡片（明細頁看得到）
-  it('學員自己取消寫「你取消」，不帶原因', () => {
+  it('學員自己取消寫「您取消」，不帶原因', () => {
     expect(
       cancelSummaryLine({ ...base, category: 'customer', actorRole: 'customer', reason: '工作' }),
-    ).toBe('你取消')
+    ).toBe('您取消')
   })
 
   it('教練取消、教練拒絕、人數不足用用語表，不帶原因', () => {
@@ -99,7 +99,7 @@ describe('已取消卡片說明', () => {
 
   it('改期依操作人區分，學員端不出現 Owner／助教', () => {
     expect(cancelSummaryLine({ ...base, category: 'rescheduled', actorRole: 'customer' })).toBe(
-      '你改期',
+      '您改期',
     )
     expect(cancelSummaryLine({ ...base, category: 'rescheduled', actorRole: 'staff' })).toBe(
       '教練改期',

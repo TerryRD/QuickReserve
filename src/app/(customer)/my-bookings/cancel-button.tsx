@@ -39,7 +39,7 @@ export default function CancelMyBookingButton({
       description="取消後這個時段會開放給其他學員預約，並退回 1 堂。"
       presetReasons={presetReasons}
       reasonLabel="取消原因"
-      footnote="教練會看到你選的原因。"
+      footnote="教練會看到您選的原因。"
       confirmLabel="取消預約"
       isPending={isPending}
       onConfirm={async (reason) => {
