@@ -1955,6 +1955,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      team_pending_leave_booking_ids: { Args: { p_tenant_id: string }; Returns: string[] }
       withdraw_leave_request: {
         Args: { p_request_id: string }
         Returns: {

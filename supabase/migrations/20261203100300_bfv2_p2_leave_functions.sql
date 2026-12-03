@@ -22,6 +22,9 @@
 --   4. expire_leave_requests  系統：開課時仍審核中 → 自動不同意（給排程呼叫）。
 --   5. leave_requests_due_reminder 系統：到「開課前提醒提前量」時還沒處理、而且是更早之前送出的
 --        → 回傳要再提醒教練一次的申請，並寫一筆歷程避免重複提醒（給排程呼叫）。
+--   6. team_pending_leave_booking_ids 回傳這個教練團隊有審核中請假申請的預約 id（2026-12-03 新增），
+--        給助教在預約清單看到別的教練時段的「有請假申請」標記；只回預約 id，不透露原因與處理說明。
+--        只有這個教練團隊的在職成員與平台管理員可以呼叫，其他人 NOT_ALLOWED（既有代碼，活動報名已在用）。
 --
 -- 新增的錯誤代碼：LEAVE_NOT_NEEDED、LEAVE_ALREADY_PENDING、LEAVE_ALREADY_REJECTED、LEAVE_SLOT_INVALID、
 --   LEAVE_NO_SLOT、LEAVE_NOT_FOUND、INVALID_DECISION
@@ -30,6 +33,7 @@
 --    SERVICE_MISMATCH、SLOT_PAST、SLOT_FULL、PURCHASE_EXPIRES_BEFORE_CLASS；活動擋時段上線後另有 SLOT_EVENT_BLOCKED）
 --
 -- 回滾：
+--   drop function if exists public.team_pending_leave_booking_ids(uuid);
 --   drop function if exists public.leave_requests_due_reminder();
 --   drop function if exists public.expire_leave_requests();
 --   drop function if exists public.resolve_leave_request(uuid, text, text);
@@ -44,6 +48,9 @@
 --   （新增內部函式 check_leave_reschedule_target），不能約就當場擋下並回具體原因的代碼（不再一律回 LEAVE_SLOT_INVALID）；
 --   補上原本要等教練同意時才擋的到期日、已訂過該時段、被記過學員臨時取消三項；
 --   另在最後檢查「想改去的時段被活動擋住」（SLOT_EVENT_BLOCKED；slot_blocked_by_event 由另一張 PR 新增，存在時才檢查）。
+-- 修改紀錄：2026-12-03 依 terry 決定，新增第 6 支 team_pending_leave_booking_ids：助教看別的教練時段，
+--   只看得到「有請假申請」的標記（與從預約表讀的學員名字），看不到原因與處理說明；
+--   同時請假表的讀取規則收回成助教只讀自己時段的（見 20261203100000）。
 -- ============================================================================
 
 -- ============================================================================
@@ -577,3 +584,43 @@ $$;
 
 revoke execute on function public.leave_requests_due_reminder() from public, anon, authenticated;
 grant execute on function public.leave_requests_due_reminder() to service_role;
+
+-- ============================================================================
+-- 6. 這個教練團隊有哪些預約有審核中的請假申請（只回預約 id；給預約清單顯示「有請假申請」標記）
+--    2026-12-03 terry 決定：助教看別的教練時段的預約，只看得到「有請假申請」的標記與學員名字，
+--    看不到請假原因與教練的處理說明（那兩樣只有該時段的教練與 Owner 看得到）。
+--    請假表的讀取規則（leave_requests_select）助教只讀得到自己時段的，所以另做這支只回預約 id 的函式；
+--    學員名字照舊從預約表讀（助教讀得到整個教練團隊的預約）。
+--    呼叫者必須是這個教練團隊的在職成員（Owner 或在職助教；已移除、邀請中的不算）或平台管理員，否則 NOT_ALLOWED。
+--    同一筆預約同時只有一筆審核中（leave_requests 的部分唯一索引），所以不用去重。
+-- ============================================================================
+create or replace function public.team_pending_leave_booking_ids(p_tenant_id uuid)
+returns setof uuid
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  -- current_user_tenant_ids：tenant_members 裡 status = 'active' 的租戶（Owner 與助教都算；已移除、邀請中的不算）。
+  -- 用 exists 而不是 in：p_tenant_id 傳空值時 in 會得到空值、不會擋，exists 得到 false 一樣擋下。
+  if not (
+    exists (select 1 from current_user_tenant_ids() t where t = p_tenant_id)
+    or is_platform_admin()
+  ) then
+    raise exception 'NOT_ALLOWED' using errcode = '42501';
+  end if;
+
+  return query
+    select lr.booking_id
+      from public.leave_requests lr
+     where lr.tenant_id = p_tenant_id
+       and lr.status = 'pending';
+end;
+$$;
+
+comment on function public.team_pending_leave_booking_ids(uuid) is
+  '回傳這個教練團隊所有「審核中」請假申請的預約 id，給預約清單顯示「有請假申請」的標記。只回預約 id，不透露請假原因與處理說明。只有這個教練團隊的在職成員（Owner、在職助教）與平台管理員可以呼叫。';
+
+revoke execute on function public.team_pending_leave_booking_ids(uuid) from public, anon;
+grant execute on function public.team_pending_leave_booking_ids(uuid) to authenticated;

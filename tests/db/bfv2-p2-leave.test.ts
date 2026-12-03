@@ -1196,7 +1196,8 @@ await c.rec.run(async () => {
   // 五、讀取範圍（計畫 T15-20）
   // =========================================================================
   {
-    // Owner 時段的一筆審核中申請：助教讀得到，但不能處理（2026-12-02 terry 決定：只能看、不能處理）
+    // Owner 時段的一筆審核中申請：助教讀不到、也不能處理（2026-12-03 terry 決定，收回 12/2 的放寬；
+    // 助教只經由 team_pending_leave_booking_ids 知道這筆預約有審核中的申請，見下面「六」）
     const bRead = await c.book('B', await c.soon('mOwner', 'sv1'), '預約（讀取範圍：Owner 時段）')
     const lRead = await submit('B', bRead, '生病', null, '（Owner 時段，助教讀取用）')
     const all = await q(
@@ -1220,22 +1221,27 @@ await c.rec.run(async () => {
       await see('F'),
       ids(all.filter((x) => x.customer_id === id.F)),
     )
-    // 2026-12-02 改：原本「助教只看到自己時段的申請」，改成在職助教看得到整個教練團隊的申請
+    // 2026-12-03：改回「助教只看到自己時段的申請」（12/2 曾放寬成整個教練團隊，已收回）
     eq(
-      '讀取：在職助教看到整個教練團隊的申請（含別的教練時段的）',
+      '讀取：助教只看到自己時段的申請',
       await see('staff'),
-      ids(inTenant),
+      ids(all.filter((x) => x.member_id === id.mStaff)),
     )
-    eq('讀取：第二位助教也看到整個教練團隊的申請', await see('staff2'), ids(inTenant))
-    c.rec.ok(
-      '讀取：助教讀得到的申請裡，有不是自己時段的（Owner 時段那筆）',
-      (await see('staff')).includes(lRead) && inTenant.some((x) => x.member_id !== id.mStaff),
+    eq(
+      '讀取：第二位助教只看到自己時段的申請',
+      await see('staff2'),
+      ids(all.filter((x) => x.member_id === id.mStaff2)),
+    )
+    eq(
+      '讀取：助教、第二位助教都讀不到 Owner 時段那一筆',
+      [(await see('staff')).includes(lRead), (await see('staff2')).includes(lRead)],
+      [false, false],
     )
     {
       const before = await c.fingerprint()
       await err(
         'resolve_leave_request',
-        '助教讀得到 Owner 時段的申請，但處理（同意退回）被擋',
+        '助教讀不到 Owner 時段的申請，處理（同意退回）也被擋',
         U('staff'),
         FN.resolve,
         [lRead, 'approve_refund', null],
@@ -1268,6 +1274,140 @@ await c.rec.run(async () => {
     c.rec.ok(
       '讀取範圍的資料不是空的（學員A、助教各至少 1 筆）',
       all.some((x) => x.customer_id === id.A) && all.some((x) => x.member_id === id.mStaff),
+    )
+  }
+
+  // =========================================================================
+  // 六、教練團隊的「有請假申請」標記：team_pending_leave_booking_ids（2026-12-03 terry 決定）
+  //    助教看別的教練時段，只看得到「有請假申請」的標記（與從預約表讀的學員名字），
+  //    看不到原因與處理說明——函式只回預約 id。
+  // =========================================================================
+  {
+    const TEAM = 'select * from public.team_pending_leave_booking_ids($1)'
+    const pendingOf = async (tenant: string) =>
+      (
+        await q(
+          `select booking_id from public.leave_requests where tenant_id = $1 and status = 'pending'`,
+          [tenant],
+        )
+      )
+        .map((x) => x.booking_id as string)
+        .sort()
+    /** 結果的唯一一欄（預約 id），排序後比對 */
+    const bids = (rows: Record<string, unknown>[]) =>
+      rows.map((x) => x.team_pending_leave_booking_ids as string).sort()
+    // 助教時段的一筆審核中申請（再加一筆，確定「自己時段的」也在結果裡）
+    const bStaffSlot = await c.book('G', await c.soon('mStaff', 'sv1'), '預約（標記用：助教時段）')
+    const lStaffSlot = await submit('G', bStaffSlot, '生病', null, '（助教時段，標記用）')
+    const expected = await pendingOf(id.tenant!)
+    // Owner 時段的審核中申請（助教讀不到這些申請本身，但要拿得到標記）
+    const ownerPend = (
+      await q(
+        `select lr.booking_id from public.leave_requests lr
+           join public.bookings b on b.id = lr.booking_id
+           join public.availability_slots s on s.id = b.slot_id
+          where lr.tenant_id = $1 and lr.status = 'pending' and s.member_id = $2`,
+        [id.tenant, id.mOwner],
+      )
+    ).map((x) => x.booking_id as string)
+    c.rec.ok(
+      '標記：資料不是空的（Owner 時段至少 1 筆審核中、助教時段 1 筆審核中）',
+      ownerPend.length > 0 && expected.includes(bStaffSlot),
+    )
+
+    const rStaff = await ok('team_pending_leave_booking_ids', '標記：助教呼叫', U('staff'), TEAM, [
+      id.tenant,
+    ])
+    eq('標記：助教拿到這個教練團隊全部審核中申請的預約 id', bids(rStaff), expected)
+    eq(
+      '標記：助教的結果含 Owner 時段的、也含自己時段的',
+      [ownerPend.every((b) => bids(rStaff).includes(b)), bids(rStaff).includes(bStaffSlot)],
+      [true, true],
+    )
+    eq(
+      '標記：回傳只有一欄（預約 id），沒有原因、處理說明、申請 id',
+      [...new Set(rStaff.map((x) => Object.keys(x).join(',')))],
+      ['team_pending_leave_booking_ids'],
+    )
+    for (const [who, label] of [
+      ['owner', 'Owner'],
+      ['staff2', '第二位助教'],
+      ['admin', '平台管理員'],
+    ] as const) {
+      const r = await ok('team_pending_leave_booking_ids', `標記：${label}呼叫`, U(who), TEAM, [
+        id.tenant,
+      ])
+      eq(`標記：${label}拿到的與助教相同（全部審核中申請的預約 id）`, bids(r), expected)
+    }
+    // 已處理的申請不在結果裡（只看「那筆預約沒有另一筆審核中申請」的，撤回後再送的那種排除）
+    const handled = await q(
+      `select lr.status, lr.booking_id from public.leave_requests lr
+        where lr.tenant_id = $1 and lr.status <> 'pending'
+          and not exists (select 1 from public.leave_requests p
+                           where p.booking_id = lr.booking_id and p.status = 'pending')`,
+      [id.tenant],
+    )
+    const handledStatuses = [...new Set(handled.map((x) => x.status as string))].sort()
+    c.rec.ok(
+      '標記：資料裡有已處理的申請（不同意、同意退回、撤回）',
+      ['approved_refund', 'rejected', 'withdrawn'].every((s) => handledStatuses.includes(s)),
+      JSON.stringify(handledStatuses),
+    )
+    eq(
+      '標記：已處理的申請（不同意、同意退回、撤回等）不在結果裡',
+      handled.filter((x) => bids(rStaff).includes(x.booking_id as string)),
+      [],
+    )
+    // 不能呼叫的身分、不能查的租戶
+    for (const [who, label] of [
+      ['removed', '已移除的助教'],
+      ['F', '學員F'],
+      ['owner2', '別的教練團隊的 Owner'],
+    ] as const) {
+      await err(
+        'team_pending_leave_booking_ids',
+        `標記：${label}呼叫 → NOT_ALLOWED`,
+        U(who),
+        TEAM,
+        [id.tenant],
+        'NOT_ALLOWED',
+      )
+    }
+    await err(
+      'team_pending_leave_booking_ids',
+      '標記：助教傳別的教練團隊的 id → NOT_ALLOWED',
+      U('staff'),
+      TEAM,
+      [id.tenant2],
+      'NOT_ALLOWED',
+    )
+    await err(
+      'team_pending_leave_booking_ids',
+      '標記：助教傳空值 → NOT_ALLOWED',
+      U('staff'),
+      TEAM,
+      [null],
+      'NOT_ALLOWED',
+    )
+    const rAnon = await call(c.db, ANON, TEAM, [id.tenant])
+    c.rec.ok(
+      '標記：未登入被擋（沒有執行權限）',
+      !rAnon.ok && rAnon.message.includes('permission denied'),
+      JSON.stringify(rAnon),
+    )
+    // 撤回後就不在結果裡
+    await ok('withdraw_leave_request', '學員G 撤回（標記用）', U('G'), FN.withdraw, [lStaffSlot])
+    const rAfter = await ok(
+      'team_pending_leave_booking_ids',
+      '標記：撤回後助教再呼叫',
+      U('staff'),
+      TEAM,
+      [id.tenant],
+    )
+    eq(
+      '標記：撤回後那筆預約不在結果裡，其他不變',
+      bids(rAfter),
+      expected.filter((b) => b !== bStaffSlot),
     )
   }
 
