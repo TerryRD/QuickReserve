@@ -138,11 +138,10 @@ export type NotificationEventKey = (typeof NOTIFICATION_EVENTS)[number]['key']
 
 /**
  * 已列在清單、但功能還沒上線的事件：設定頁先不顯示這一列。
- * 請假功能上線時把 leave_request 從這裡拿掉。
+ * 目前沒有：請假申請（leave_request）隨預約流程 v2 第 2 階段上線，已從這裡拿掉（包 6，司令決定 D-9），
+ * 學員端與教練端的推播設定頁都會出現「請假申請」這一列。之後有新事件要先藏起來時再加進來。
  */
-const NOT_YET_LAUNCHED: ReadonlySet<NotificationEventKey> = new Set<NotificationEventKey>([
-  'leave_request',
-])
+const NOT_YET_LAUNCHED: ReadonlySet<NotificationEventKey> = new Set<NotificationEventKey>([])
 
 /** 推播設定頁要畫的列：這個身分會收到、可以關、而且已經上線的事件 */
 export function configurableEventsFor(
