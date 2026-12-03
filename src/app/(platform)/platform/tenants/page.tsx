@@ -37,13 +37,18 @@ export default async function TenantsListPage() {
 async function TenantsList() {
   const supabase = createSupabaseAdminClient()
 
-  const { data: tenants } = await supabase
+  const { data: tenants, error: tenantsError } = await supabase
     .from('tenants')
     .select('id, slug, name, status, created_at')
     .order('created_at', { ascending: false })
+  // 讀取失敗就丟錯，不顯示「沒有租戶」
+  if (tenantsError) {
+    console.error('[platform/tenants] 讀取租戶失敗', tenantsError)
+    throw new Error('讀取租戶失敗')
+  }
 
   const tenantIds = (tenants ?? []).map((t) => t.id)
-  const { data: owners } =
+  const { data: owners, error: ownersError } =
     tenantIds.length === 0
       ? {
           data: [] as Array<{
@@ -53,12 +58,18 @@ async function TenantsList() {
             invited_email: string | null
             user_id: string | null
           }>,
+          error: null,
         }
       : await supabase
           .from('tenant_members')
           .select('id, tenant_id, status, invited_email, user_id')
           .in('tenant_id', tenantIds)
           .eq('role', 'owner')
+  // 讀取失敗就丟錯，不把每個租戶都顯示成「沒有負責人」（重發邀請、重設密碼會跟著出錯）
+  if (ownersError) {
+    console.error('[platform/tenants] 讀取負責人失敗', ownersError)
+    throw new Error('讀取負責人失敗')
+  }
 
   const ownerByTenant: Record<
     string,

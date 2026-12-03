@@ -68,6 +68,8 @@ type Setup = {
   bookings: unknown
   log?: () => FakeBuilder
   owners?: unknown[]
+  /** 讀負責人那一查的整個結果（給了就蓋過 owners，用來測查詢失敗） */
+  ownersResult?: unknown
   noShow?: () => FakeBuilder
   /** expire_leave_requests()（請假申請開課時自動不同意） */
   expire?: () => FakeBuilder
@@ -77,12 +79,12 @@ type Setup = {
 
 const noRows = () => fakeBuilder({ data: [], error: null })
 
-function setup({ bookings, log, owners = [], noShow, expire, dueReminder }: Setup) {
+function setup({ bookings, log, owners = [], ownersResult, noShow, expire, dueReminder }: Setup) {
   const admin = fakeAdmin(
     {
       bookings: () => fakeBuilder(bookings),
       notification_log: log ?? (() => fakeBuilder({ data: [], error: null })),
-      tenant_members: () => fakeBuilder({ data: owners, error: null }),
+      tenant_members: () => fakeBuilder(ownersResult ?? { data: owners, error: null }),
     },
     {
       mark_no_show_bookings: noShow ?? (() => fakeBuilder({ data: 0, error: null })),
@@ -281,6 +283,42 @@ describe('簽到提醒排程路由', () => {
 
       expect(res.status).toBe(500)
       expect(notifyCheckinReminder).not.toHaveBeenCalled()
+    })
+
+    it('讀負責人失敗 → 500＋ownersFailed；學員與時段教練照送、標未出席照做，只有負責人那份不送', async () => {
+      const admin = setup({
+        bookings: {
+          data: [booking('b1', 'stu-1', STARTED, 'slot-1'), booking('b2', 'stu-2', UPCOMING)],
+          error: null,
+        },
+        ownersResult: { data: null, error: { message: 'db down' } },
+      })
+
+      const res = await GET(req())
+      const body = await res.json()
+
+      expect(res.status).toBe(500)
+      expect(body).toMatchObject({ ownersFailed: true, reminders: 1, missingStudents: 1 })
+      expect(notifyCheckinReminder).toHaveBeenCalledWith('stu-2', '團體課', UPCOMING, 'b2')
+      expect(notifyCheckinMissingStudent).toHaveBeenCalledWith('stu-1', '團體課', STARTED, 'b1')
+      // 只送時段教練，負責人那份這一輪沒送
+      expect(notifyCheckinMissingCoach).toHaveBeenCalledTimes(1)
+      expect(notifyCheckinMissingCoach.mock.calls[0]![0]).toBe('coach-1')
+      expect(admin.rpc).toHaveBeenCalledWith('mark_no_show_bookings')
+    })
+
+    it('讀負責人成功 → 200、ownersFailed 為 false', async () => {
+      setup({
+        bookings: { data: [booking('b1', 'stu-1', STARTED, 'slot-1')], error: null },
+        owners: [{ tenant_id: 'tenant-1', user_id: 'owner-1' }],
+      })
+
+      const res = await GET(req())
+      const body = await res.json()
+
+      expect(res.status).toBe(200)
+      expect(body).toMatchObject({ ownersFailed: false })
+      expect(notifyCheckinMissingCoach).toHaveBeenCalledTimes(2) // 教練＋負責人
     })
 
     it('標未出席失敗 → 回應標明失敗，不冒充成 0 筆', async () => {
