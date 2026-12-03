@@ -54,6 +54,32 @@ export function cancelSummary(row: {
 }
 
 /**
+ * 這筆已取消預約的「原因」要不要對看的人遮起來（terry 2026-12-03 決定：
+ * 助教看別的教練時段的預約，只看得到請假標記與學員名字，不顯示請假原因與處理說明）。
+ *
+ * 只在「看的人不能操作這筆預約」（助教看別人的時段）時才可能遮；Owner 與助教看自己的時段一律不遮。
+ * 要遮的情況（依資料庫實際寫入的欄位，見 20261203100300 的 resolve_leave_request）：
+ * - 同意退回：cancel_category = 'leave'、leave_source = 'request'，cancel_reason 是學員的請假原因。
+ * - 有 leave_source 的取消（請假來源；日後的教練代登、爭議也會寫這個欄位）。
+ * - 改期（cancel_category = 'rescheduled'）：同意改期時 cancel_reason 也是學員的請假原因，
+ *   但預約本身沒有欄位分得出「這次改期是不是請假造成的」（只有歷程的 via 分得出，助教讀不到別人時段的歷程），
+ *   所以別人時段的改期一律不顯示原因。
+ * 其他類別（例如教練取消、學員取消）維持原樣顯示。
+ * 清單卡片（cancelSummary）與明細頁的取消紀錄都用這個判斷；行事曆日後若要顯示取消原因，也要用這個。
+ */
+export function hidesCancelReason(
+  viewer: TenantBookingViewer,
+  booking: { cancel_category: string | null; leave_source: string | null },
+): boolean {
+  if (viewer.role === 'tenant_owner' || viewer.isOwnSlot) return false
+  return (
+    booking.cancel_category === 'leave' ||
+    booking.cancel_category === 'rescheduled' ||
+    !!booking.leave_source
+  )
+}
+
+/**
  * 教練端預約卡片／明細頁可以出現的動作：
  * confirm 確認、reject 拒絕（待確認）、cancel 取消（已確認）、late_cancel 學員臨時取消、
  * reschedule 代改期、handle_leave 處理請假（連到明細頁）。

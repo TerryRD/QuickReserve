@@ -11,6 +11,7 @@ import {
   STATUS_STYLES,
   cancelSummary,
   countActiveBySlot,
+  hidesCancelReason,
   isFormationService,
   listCardActions,
   statusLabel,
@@ -64,7 +65,7 @@ export default async function TenantBookingsPage({
     let query = supabase
       .from('bookings')
       .select(
-        'id, status, customer_notes, customer_id, created_at, cancel_deadline_at, cancel_category, cancel_reason, class_disposition, customers(display_name), services(name, duration_minutes, min_attendance, cancel_deadline_hours), availability_slots(id, start_at, end_at, member_id, formed_at)',
+        'id, status, customer_notes, customer_id, created_at, cancel_deadline_at, cancel_category, cancel_reason, leave_source, class_disposition, customers(display_name), services(name, duration_minutes, min_attendance, cancel_deadline_hours), availability_slots(id, start_at, end_at, member_id, formed_at)',
       )
       .order('created_at', { ascending: false })
     if (filter === LEAVE_FILTER) query = query.in('id', [...pendingLeaveIds])
@@ -188,7 +189,15 @@ export default async function TenantBookingsPage({
               isActive(b.status) && !!slot && isFormationService(service?.min_attendance)
             const slotOwnerName =
               !canAct && memberNames && slot ? (memberNames.get(slot.member_id) ?? null) : null
-            const summary = b.status === 'cancelled' ? cancelSummary(b) : null
+            // 助教看別人時段、因請假（或改期）取消的預約：不顯示原因，類別與堂數照常（見 hidesCancelReason）
+            const summary =
+              b.status === 'cancelled'
+                ? cancelSummary(
+                    hidesCancelReason(tenantViewer(session, slot?.member_id), b)
+                      ? { ...b, cancel_reason: null }
+                      : b,
+                  )
+                : null
             return (
               <Card key={b.id}>
                 <CardContent className="p-5">
