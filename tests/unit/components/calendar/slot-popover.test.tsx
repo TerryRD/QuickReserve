@@ -305,3 +305,52 @@ describe('沒有傳新欄位（舊的呼叫端）', () => {
     expect(within(dialog).getByText('這是其他成員的時段，您只能檢視。')).toBeInTheDocument()
   })
 })
+
+/** 被活動擋住的時段（擋時段畫面示意圖第 2 項） */
+describe('活動期間的時段', () => {
+  const EMPTY = {
+    id: 'slot-3',
+    status: 'available',
+    serviceName: '小團體課',
+    customerName: null,
+    bookingId: null,
+    memberLabel: '我',
+    isOwn: true,
+    conflictReason: null,
+    bookingCount: 0,
+    maxCapacity: 4,
+    blockedByEventTitle: '新春桌球體驗營',
+  }
+
+  it('沒人預約：狀態寫「不開放預約」（灰色），加灰色說明；按鈕照舊', () => {
+    const dialog = openPopover(
+      baseSlot({ ...EMPTY, roster: [], activeCount: 0, hasBookingHistory: false, formedAt: null }),
+    )
+    const pill = within(dialog).getByText('不開放預約')
+    expect(pill.className).toContain('bg-slate-200')
+    expect(within(dialog).queryByText('可預約')).not.toBeInTheDocument()
+    const note = within(dialog).getByTestId('slot-event-blocked')
+    expect(note.textContent).toBe(
+      '活動「新春桌球體驗營」期間，這個時段不開放預約。活動取消或結束後會自動恢復。',
+    )
+    expect(note.className).toContain('bg-muted/40')
+    expect(within(dialog).getByRole('button', { name: /刪除時段/ })).toBeInTheDocument()
+  })
+
+  it('活動前就有的預約：狀態照舊，加黃色說明；名單與代改期照舊', () => {
+    const dialog = openPopover(baseSlot({ blockedByEventTitle: '新春桌球體驗營' }))
+    expect(within(dialog).getByText('已預約')).toBeInTheDocument()
+    expect(within(dialog).queryByText('不開放預約')).not.toBeInTheDocument()
+    const note = within(dialog).getByTestId('slot-event-blocked')
+    expect(note.textContent).toBe(
+      '⚠ 這個時間有活動「新春桌球體驗營」。已有的預約照常有效，系統不會取消；要不要調整請自己決定。',
+    )
+    expect(note.className).toContain('bg-amber-50')
+    expect(within(rows()[0]!).getByRole('link', { name: '代改期' })).toBeInTheDocument()
+  })
+
+  it('沒被擋：沒有說明', () => {
+    const dialog = openPopover(baseSlot({ blockedByEventTitle: null }))
+    expect(within(dialog).queryByTestId('slot-event-blocked')).not.toBeInTheDocument()
+  })
+})

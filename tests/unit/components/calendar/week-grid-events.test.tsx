@@ -220,3 +220,87 @@ describe.each(ZONES)('週檢視上的活動（執行環境時區 $tz）', ({ tz,
     expect(eventsIn(col, 'event-other')[0]!.style.left).toBe('calc(50% + 1px)')
   })
 })
+
+/** 被活動擋住的時段（示意圖 E9b） */
+describe('週檢視：活動期間的時段', () => {
+  afterEach(() => cleanup())
+
+  const slotButton = (container: HTMLElement, id: string) =>
+    container.querySelector<HTMLElement>(`[data-testid="week-slot"][data-slot-id="${id}"]`)!
+
+  it('沒人預約 → 斜線灰底、寫「不開放預約」，滑上去看得到活動名稱', () => {
+    const slot = { ...SLOTS[0]!, blockedByEventTitle: '新春桌球體驗營' }
+    const { container } = render(
+      <WeekGrid weekStart="2026-11-30" slots={[slot]} showMemberLabel={false} />,
+    )
+    const btn = slotButton(container, 'slot-noon')
+    expect(btn.dataset.blocked).toBe('true')
+    expect(btn.title).toBe('活動期間不開放預約（新春桌球體驗營）')
+    expect(btn.style.background).toContain('repeating-linear-gradient')
+    expect(btn.className).toContain('border-l-neutral-400')
+    expect(btn.className).not.toContain('bg-blue-50')
+    expect(btn.textContent).toContain('不開放預約')
+    expect(btn.textContent).not.toContain('12:00-13:00')
+    expect(btn.textContent).not.toContain('⚠')
+  })
+
+  it('活動前就有的預約 → 顏色照狀態、加 ⚠，時間照寫', () => {
+    const slot = {
+      ...SLOTS[0]!,
+      status: 'booked' as const,
+      bookingCount: 1,
+      blockedByEventTitle: '新春桌球體驗營',
+    }
+    const { container } = render(
+      <WeekGrid weekStart="2026-11-30" slots={[slot]} showMemberLabel={false} />,
+    )
+    const btn = slotButton(container, 'slot-noon')
+    expect(btn.dataset.blocked).toBeUndefined()
+    expect(btn.title).toBe('活動期間不再開放新的預約；已有的預約照常有效（新春桌球體驗營）')
+    expect(btn.className).toContain('bg-emerald-50')
+    expect(btn.className).toContain('ring-amber-400')
+    expect(btn.textContent).toContain('⚠')
+    expect(btn.textContent).toContain('12:00-13:00')
+    expect(btn.textContent).not.toContain('不開放預約')
+  })
+
+  it('「+N」清單：沒人預約的小標改成「不開放預約」；有預約的小標照舊、名稱前加 ⚠', () => {
+    const event = {
+      ...EVENT_SHORT,
+      startAt: '2026-12-02T10:00:00+08:00',
+      endAt: '2026-12-02T11:00:00+08:00',
+    }
+    const slots = CROWDED_SLOTS.map((s) =>
+      s.isOwn ? { ...s, blockedByEventTitle: '新春桌球體驗營' } : s,
+    )
+    render(<WeekGrid weekStart="2026-11-30" slots={slots} events={[event]} showMemberLabel />)
+    fireEvent.click(screen.getByTestId('week-more'))
+    const rowOf = (id: string) =>
+      document.querySelector<HTMLElement>(`[data-testid="week-more-slot"][data-slot-id="${id}"]`)!
+    const empty = rowOf('slot-own')
+    expect(empty.textContent).toContain('不開放預約')
+    expect(empty.textContent).not.toContain('可預約')
+    expect(empty.textContent).not.toContain('⚠')
+    expect(empty.title).toBe('活動期間不開放預約（新春桌球體驗營）')
+    const booked = rowOf('slot-booked')
+    expect(booked.textContent).toContain('已預約')
+    expect(booked.textContent!.match(/⚠/g)).toHaveLength(1)
+    expect(booked.querySelector<HTMLElement>('span[title]')!.title).toBe(
+      '活動期間不再開放新的預約；已有的預約照常有效（新春桌球體驗營）',
+    )
+    // 別的教練的時段不受影響
+    expect(rowOf('slot-other').textContent).toContain('可預約')
+  })
+
+  it('沒被擋 → 跟原本一樣', () => {
+    const { container } = render(
+      <WeekGrid weekStart="2026-11-30" slots={[SLOTS[0]!]} showMemberLabel={false} />,
+    )
+    const btn = slotButton(container, 'slot-noon')
+    expect(btn.dataset.blocked).toBeUndefined()
+    expect(btn.title).toBe('')
+    expect(btn.className).toContain('bg-blue-50')
+    expect(btn.className).not.toContain('ring-amber-400')
+    expect(btn.textContent).toContain('12:00-13:00')
+  })
+})

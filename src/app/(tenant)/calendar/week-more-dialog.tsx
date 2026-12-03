@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { formatTaipeiDateTime, formatTaipeiTime } from '@/lib/taipei-time'
 import SlotPopover from './slot-popover'
-import { SLOT_STATUS_BADGE } from './slot-status-badge'
+import { SLOT_BLOCKED_BADGE, SLOT_STATUS_BADGE, slotEventBlock } from './slot-status-badge'
 import type { SlotDisplay, WeekGridEvent } from './week-grid'
 
 /** 「+N」清單裡的一列：時段或活動 */
@@ -63,13 +63,22 @@ export default function WeekMoreDialog({
 
 function SlotRow({ slot: s }: { slot: SlotDisplay }) {
   const timeLabel = `${formatTaipeiTime(s.startAt)}-${formatTaipeiTime(s.endAt)}`
-  const badge = SLOT_STATUS_BADGE[s.status]
+  // 被活動擋住：沒人預約的小標改成「不開放預約」；有預約的照舊，名稱前加 ⚠（與不可用事件共用一個）
+  const block = slotEventBlock(s)
+  const badge = block?.kind === 'empty' ? SLOT_BLOCKED_BADGE : SLOT_STATUS_BADGE[s.status]
+  const warnTitle = s.conflictReason ?? (block?.kind === 'booked' ? block.hint : null)
   return (
     <SlotPopover slot={s} timeLabel={timeLabel}>
-      <button type="button" className={ROW_CLASS}>
+      <button
+        type="button"
+        className={ROW_CLASS}
+        data-testid="week-more-slot"
+        data-slot-id={s.id}
+        title={block?.hint}
+      >
         <span className="w-24 shrink-0 font-mono text-xs text-muted-foreground">{timeLabel}</span>
         <span className="min-w-0 flex-1 truncate">
-          {s.conflictReason && <span title={s.conflictReason}>⚠ </span>}
+          {warnTitle && <span title={warnTitle}>⚠ </span>}
           {s.serviceName ?? '時段'}・{s.memberLabel}
         </span>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${badge.cls}`}>

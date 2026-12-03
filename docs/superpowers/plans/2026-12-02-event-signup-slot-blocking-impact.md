@@ -1,7 +1,7 @@
 # 活動擋住同時間的時段 — 影響清單
 
 - 日期：2026-12-02；QR-B 起草
-- 狀態：**給 terry 看的影響清單，還沒動任何程式與 SQL。terry 同意前不動。**（全域規則 B2.5；規格 §13.1、§18.3 N8）
+- 狀態：**terry 已同意做法二，已實作**：資料庫與基礎一張（`20261204100000_event_slot_blocking.sql` 等），畫面一張（2026-12-03，`feat/event-slot-blocking-ui`）。以下保留當時的影響清單原文；實際做完的內容以規格 §13.1 與計畫 Task F 為準。（全域規則 B2.5；規格 §13.1、§18.3 N8）
 - 依據：`origin/dev` `07dbfcd` 的程式與 migration；尚未執行的第 2 階段草稿在 `docs/superpowers/plans/sql-drafts/`。
 
 ## 1. 要達成的規則（規格 §13.1，terry 已定）
