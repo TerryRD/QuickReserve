@@ -5,7 +5,10 @@ import {
   allExpiredHint,
   buildPurchaseOptions,
   cancelPolicyText,
+  slotEventBlockState,
 } from '@/app/book/[slotId]/book-text'
+import { EVENT_BLOCKED_NOTICE } from '@/app/book/[slotId]/book-confirm-view'
+import { BOOKING_RPC_ERROR_MESSAGE } from '@/lib/booking-rpc-errors'
 import { RESCHEDULE_BANNER_TITLE } from '@/components/booking/reschedule-banner'
 import { FORBIDDEN_TERMS } from '@/lib/booking-terms'
 
@@ -90,5 +93,33 @@ describe('堂數選單：到期日早於上課時間的不能選（M5）', () =>
       START,
     )
     expect(options[0]!.name).toBe('補堂 1 堂')
+  })
+})
+
+/** 時段被活動擋住（規格 §13.1）：確認頁依 slot_blocked_by_event 的結果決定怎麼處理 */
+describe('slotEventBlockState：被活動擋住時不顯示表單', () => {
+  it('回 true → 被擋；回 false → 照常往下', () => {
+    expect(slotEventBlockState({ data: true, error: null })).toBe('blocked')
+    expect(slotEventBlockState({ data: false, error: null })).toBe('not_blocked')
+  })
+  it('查詢錯誤 → 讀取失敗，不當成沒被擋', () => {
+    expect(slotEventBlockState({ data: null, error: { code: '08006' } })).toBe('load_failed')
+    expect(slotEventBlockState({ data: null, error: {} })).toBe('load_failed')
+  })
+  it('資料庫還沒有這支函式（PGRST202）→ 當成沒被擋（那時也還沒有擋預約的檢查）', () => {
+    expect(slotEventBlockState({ data: null, error: { code: 'PGRST202' } })).toBe('not_blocked')
+  })
+  it('回傳不是 true／false → 讀取失敗', () => {
+    expect(slotEventBlockState({ data: null, error: null })).toBe('load_failed')
+    expect(slotEventBlockState({ data: 'true', error: null })).toBe('load_failed')
+    expect(slotEventBlockState({ data: 1, error: null })).toBe('load_failed')
+  })
+  it('被擋的說明與送出預約被擋時的訊息同一句', () => {
+    expect(EVENT_BLOCKED_NOTICE).toEqual({
+      kicker: '無法預約',
+      title: '這個時間不能預約',
+      hint: '這個時間有活動，不能預約',
+    })
+    expect(EVENT_BLOCKED_NOTICE.hint).toBe(BOOKING_RPC_ERROR_MESSAGE.SLOT_EVENT_BLOCKED)
   })
 })

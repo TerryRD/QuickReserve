@@ -159,6 +159,24 @@ export async function listSignupStatRows(
   return rows
 }
 
+/**
+ * 一場活動已佔幾個名額（資料庫 event_seats_taken_for_member，名額算法只在 event_seats_taken）。
+ * 只給同一個教練團隊的在職成員呼叫。讀不到或回傳不是數字一律丟錯，不可當成 0。
+ * 一次只查一場；多場活動的清單與行事曆照舊用 listSignupStatRows 一次查完。
+ */
+export async function getEventSeatsTakenForMember(
+  supabase: Client,
+  eventId: string,
+): Promise<number> {
+  const { data, error } = await supabase.rpc('event_seats_taken_for_member', {
+    p_event_id: eventId,
+  })
+  if (error || typeof data !== 'number') {
+    throw readFailed('getEventSeatsTakenForMember', error)
+  }
+  return data
+}
+
 /** 行事曆用的活動欄位（只選行事曆要用的） */
 export type CalendarEventRow = {
   id: string
