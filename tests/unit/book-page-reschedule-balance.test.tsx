@@ -116,7 +116,11 @@ function prepare(purchases: unknown[]) {
     bookings: [{ data: [], error: null }],
     customer_purchases: [{ data: purchases, error: null }],
   }
-  h.rpc = { slot_taken_count: { data: 0, error: null } }
+  h.rpc = {
+    slot_taken_count: { data: 0, error: null },
+    // 時段沒有被活動擋住（活動擋時段的檢查在名額之後）
+    slot_blocked_by_event: { data: false, error: null },
+  }
 }
 
 async function renderPage(reschedule?: string) {

@@ -13,7 +13,10 @@ const revalidatePath = vi.fn()
 const revalidateTag = vi.fn()
 const notifySlotClosed = vi.fn()
 const notifyBookingChange = vi.fn()
+const validateInEffectiveRange = vi.fn()
+const listTenantEventsInRange = vi.fn()
 
+vi.mock('server-only', () => ({}))
 vi.mock('@/lib/auth/get-session', () => ({
   requireTenantMember: () => requireTenantMember(),
 }))
@@ -29,7 +32,19 @@ vi.mock('@/lib/notify-booking', () => ({
   notifySlotClosed: (...args: unknown[]) => notifySlotClosed(...args),
   notifyBookingChange: (...args: unknown[]) => notifyBookingChange(...args),
 }))
-vi.mock('@/lib/availability-server', () => ({ validateInEffectiveRange: vi.fn() }))
+vi.mock('@/lib/availability-server', () => ({
+  validateInEffectiveRange: (...args: unknown[]) => validateInEffectiveRange(...args),
+}))
+// 活動功能的開關：每個測試自己設
+const flags = vi.hoisted(() => ({ eventsEnabled: true }))
+vi.mock('@/lib/events/flags', () => ({
+  get EVENTS_ENABLED() {
+    return flags.eventsEnabled
+  },
+}))
+vi.mock('@/lib/events/queries', () => ({
+  listTenantEventsInRange: (...args: unknown[]) => listTenantEventsInRange(...args),
+}))
 
 const SLOT_ID = '11111111-1111-4111-8111-111111111111'
 const TENANT_ID = '33333333-3333-4333-8333-333333333333'
@@ -67,6 +82,11 @@ beforeEach(() => {
   revalidateTag.mockReset()
   notifySlotClosed.mockReset()
   notifyBookingChange.mockReset()
+  validateInEffectiveRange.mockReset()
+  validateInEffectiveRange.mockResolvedValue(true)
+  listTenantEventsInRange.mockReset()
+  listTenantEventsInRange.mockResolvedValue([])
+  flags.eventsEnabled = true
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -226,5 +246,85 @@ describe('deleteSlotAction', () => {
     expect(res?.serverError?.message).toBe('刪除失敗，請稍後再試')
     expect(JSON.stringify(res)).not.toContain('statement timeout')
     expect(console.error).toHaveBeenCalledWith(expect.any(String), dbError)
+  })
+})
+
+describe('createSlotAction：新增後提醒撞到的活動', () => {
+  const SERVICE_ID = '22222222-2222-4222-8222-222222222222'
+  // 台灣 12/20 11:00～12:00
+  const INPUT = {
+    serviceId: SERVICE_ID,
+    startAt: '2099-12-20T03:00:00.000Z',
+    endAt: '2099-12-20T04:00:00.000Z',
+  }
+  const eventRow = (over: Record<string, unknown> = {}) => ({
+    id: 'e1',
+    title: '新春桌球體驗營',
+    start_at: '2099-12-20T02:00:00.000Z',
+    end_at: '2099-12-20T06:00:00.000Z',
+    status: 'open',
+    host_member_ids: ['m1'],
+    capacity: 10,
+    ...over,
+  })
+
+  function insertClient(error: DbError | null = null) {
+    const insert = vi.fn(async () => ({ error }))
+    const from = vi.fn(() => ({ insert }))
+    return { from, insert }
+  }
+
+  it('撞到自己帶的活動 → 回活動名稱；查的是這個教練團隊、這段時間', async () => {
+    const client = insertClient()
+    createSupabaseServerClient.mockResolvedValue(client)
+    listTenantEventsInRange.mockResolvedValue([eventRow()])
+    const { createSlotAction } = await load()
+    const res = await createSlotAction(INPUT)
+    expect(res?.data).toEqual({ ok: true, blockingEventTitle: '新春桌球體驗營' })
+    expect(listTenantEventsInRange).toHaveBeenCalledWith(
+      client,
+      TENANT_ID,
+      INPUT.startAt,
+      INPUT.endAt,
+    )
+    expect(revalidateTag).toHaveBeenCalledWith(`public-slots-${TENANT_ID}`)
+  })
+
+  it('別的教練帶的活動、頭尾相接的活動 → null', async () => {
+    createSupabaseServerClient.mockResolvedValue(insertClient())
+    listTenantEventsInRange.mockResolvedValue([
+      eventRow({ host_member_ids: ['m-other'] }),
+      eventRow({ id: 'e2', start_at: INPUT.endAt, end_at: '2099-12-20T06:00:00.000Z' }),
+    ])
+    const { createSlotAction } = await load()
+    const res = await createSlotAction(INPUT)
+    expect(res?.data).toEqual({ ok: true, blockingEventTitle: null })
+  })
+
+  it('活動功能的開關沒開 → 不查，回 null', async () => {
+    flags.eventsEnabled = false
+    createSupabaseServerClient.mockResolvedValue(insertClient())
+    const { createSlotAction } = await load()
+    const res = await createSlotAction(INPUT)
+    expect(res?.data).toEqual({ ok: true, blockingEventTitle: null })
+    expect(listTenantEventsInRange).not.toHaveBeenCalled()
+  })
+
+  it('查活動失敗 → 時段已新增，動作仍算成功（回 null）並留紀錄', async () => {
+    createSupabaseServerClient.mockResolvedValue(insertClient())
+    listTenantEventsInRange.mockRejectedValue(new Error('connection reset'))
+    const { createSlotAction } = await load()
+    const res = await createSlotAction(INPUT)
+    expect(res?.serverError).toBeUndefined()
+    expect(res?.data).toEqual({ ok: true, blockingEventTitle: null })
+    expect(console.error).toHaveBeenCalled()
+  })
+
+  it('新增失敗 → 不查活動', async () => {
+    createSupabaseServerClient.mockResolvedValue(insertClient({ message: 'boom' }))
+    const { createSlotAction } = await load()
+    const res = await createSlotAction(INPUT)
+    expect(res?.serverError).toBeDefined()
+    expect(listTenantEventsInRange).not.toHaveBeenCalled()
   })
 })

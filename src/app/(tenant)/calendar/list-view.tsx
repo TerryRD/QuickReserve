@@ -2,7 +2,7 @@ import { format } from 'date-fns'
 import { formatTaipeiMonthDayTime, formatTaipeiTime, taipeiDateKey } from '@/lib/taipei-time'
 import SlotPopover from './slot-popover'
 import EventPopover from './event-popover'
-import { SLOT_STATUS_BADGE } from './slot-status-badge'
+import { SLOT_BLOCKED_BADGE, SLOT_STATUS_BADGE, slotEventBlock } from './slot-status-badge'
 import { eventSpansDays, type CalendarEventDisplay } from './calendar-events'
 
 type SlotDisplay = {
@@ -19,6 +19,8 @@ type SlotDisplay = {
   conflictReason: string | null
   bookingCount: number
   maxCapacity: number
+  /** 擋住這個時段的活動名稱；沒被擋是 null 或沒給 */
+  blockedByEventTitle?: string | null
 }
 
 /** 一天裡的一列：時段或活動 */
@@ -113,16 +115,21 @@ export default function CalendarListView({
 
 function SlotRow({ slot: s, showMemberLabel }: { slot: SlotDisplay; showMemberLabel: boolean }) {
   const timeLabel = `${formatTaipeiTime(s.startAt)}-${formatTaipeiTime(s.endAt)}`
-  const badge = SLOT_STATUS_BADGE[s.status]
+  // 被活動擋住：沒人預約的小標改成「不開放預約」；有預約的照舊，名稱前加 ⚠（與不可用事件共用一個）
+  const block = slotEventBlock(s)
+  const badge = block?.kind === 'empty' ? SLOT_BLOCKED_BADGE : SLOT_STATUS_BADGE[s.status]
+  const warnTitle = s.conflictReason ?? (block?.kind === 'booked' ? block.hint : null)
   return (
     <SlotPopover slot={s} timeLabel={timeLabel}>
       <li
+        data-slot-id={s.id}
+        title={block?.hint}
         className={`flex cursor-pointer items-center gap-3 px-4 py-2.5 transition hover:bg-muted/30 ${s.conflictReason ? 'bg-amber-50/40' : ''}`}
       >
         <div className="w-24 font-mono text-xs text-muted-foreground">{timeLabel}</div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1 truncate text-sm font-medium">
-            {s.conflictReason && <span title={s.conflictReason}>⚠</span>}
+            {warnTitle && <span title={warnTitle}>⚠</span>}
             {s.serviceName ?? '時段'}
             {s.maxCapacity > 1 && (
               <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">

@@ -286,13 +286,13 @@ type SlotDisplay = { /* 現有欄位 */ blockedByEventTitle: string | null }
 
 示意圖 E9、E9b。
 
-- [ ] 1. `calendar/page.tsx` 查這段期間的活動與統計，組成 `EventDisplay[]`，經 `calendar-panel.tsx` 傳給三個檢視。查詢失敗時整頁顯示錯誤，不可只是少了活動。
-- [ ] 2. 週檢視：活動方塊（rank 0）、跨午夜切兩段、滿 24 小時放最上面一列。
-- [ ] 3. 活動對話框（新檔，樣式照 `slot-popover.tsx`）：名稱、時間、帶活動的教練、狀態、報名 N／上限、候補與待核對、「看名單」「編輯活動」；沒有「刪除」。「+N」清單裡的活動列點了開這個對話框。
-- [ ] 4. 列表檢視多一列活動；月檢視有活動的那天多一個標記。
-- [ ] 4a. #54 的「+N」清單裡，時段狀態的小標（可預約、待確認、已預約、已取消的文字與顏色）跟 `list-view.tsx` 各有一份。E2 會改 `list-view.tsx`，**順手把這兩份合併成一份共用的**（放在行事曆資料夾），兩邊都改用它；合併前後畫面不可有差異，用現有的 `list-view-time.test.tsx` 與週檢視的測試守住。
-- [ ] 5. 被擋的時段標「活動期間不開放預約」（`blockedByEventTitle`）——**等 F 定案**；F 還沒好之前這一項不做，欄位一律是 null。
-- [ ] 6. （已改歸 B，2026-12-02 司令派工）建立或改活動時間時列出撞到的預約（E9 下半）：由 B 的活動表單做一支唯讀查詢，只提醒不擋，不碰 F 的檔。「什麼算撞到」一律用共用基礎的 `src/lib/events/slot-blocking.ts`（`slotBlockedByEvent`、`timeRangesOverlap`、`CONFLICTING_BOOKING_STATUSES`），F 的資料庫函式照同一條規則寫。
+- [x] 1. `calendar/page.tsx` 查這段期間的活動與統計，組成 `EventDisplay[]`，經 `calendar-panel.tsx` 傳給三個檢視。查詢失敗時整頁顯示錯誤，不可只是少了活動。（實際做法：讀取失敗時時段照常顯示、畫面上方另外提示「活動讀不到」，不當成沒有活動——`load-calendar-events.ts`）
+- [x] 2. 週檢視：活動方塊（rank 0）、跨午夜切兩段、滿 24 小時放最上面一列。
+- [x] 3. 活動對話框（新檔，樣式照 `slot-popover.tsx`）：名稱、時間、帶活動的教練、狀態、報名 N／上限、候補與待核對、「看名單」「編輯活動」；沒有「刪除」。「+N」清單裡的活動列點了開這個對話框。
+- [x] 4. 列表檢視多一列活動；月檢視有活動的那天多一個標記。
+- [x] 4a. #54 的「+N」清單裡，時段狀態的小標（可預約、待確認、已預約、已取消的文字與顏色）跟 `list-view.tsx` 各有一份。E2 會改 `list-view.tsx`，**順手把這兩份合併成一份共用的**（放在行事曆資料夾），兩邊都改用它；合併前後畫面不可有差異，用現有的 `list-view-time.test.tsx` 與週檢視的測試守住。
+- [x] 5. 被擋的時段標「活動期間不開放預約」（`blockedByEventTitle`，`calendar-events.ts` 的 `slotBlockingEventTitle` 用 `slotBlockedByEvent` 算）。2026-12-03 跟 F 的畫面一張一起做：週檢視（斜線灰底＋「不開放預約」；有預約的加 ⚠）、時段視窗的兩種說明、列表與「+N」的「不開放預約」小標與 ⚠（判斷共用 `slot-status-badge.ts` 的 `slotEventBlock`）；月檢視不改。已取消的時段不標。
+- [x] 6. （已改歸 B，2026-12-02 司令派工）建立或改活動時間時列出撞到的預約（E9 下半）：由 B 的活動表單做一支唯讀查詢，只提醒不擋，不碰 F 的檔。「什麼算撞到」一律用共用基礎的 `src/lib/events/slot-blocking.ts`（`slotBlockedByEvent`、`timeRangesOverlap`、`CONFLICTING_BOOKING_STATUSES`），F 的資料庫函式照同一條規則寫。
 
 **測試：** 更新 `list-view-time.test.tsx`、`month-view-time.test.tsx` 加活動案例；週檢視的活動案例（三個時區）；實機測試用 E 那一張定下的 `data-testid`。
 
@@ -300,7 +300,16 @@ type SlotDisplay = { /* 現有欄位 */ blockedByEventTitle: string | null }
 
 ### Task F：擋時段
 
-見 `docs/superpowers/plans/2026-12-02-event-signup-slot-blocking-impact.md`。**terry 同意前不動。**
+見 `docs/superpowers/plans/2026-12-02-event-signup-slot-blocking-impact.md`。terry 同意做法二，分兩張做：
+
+- [x] 1. 資料庫與基礎（`20261204100000_event_slot_blocking.sql`、`20261204100100_event_signup_followups.sql`、`src/lib/events/slot-blocking.ts`、錯誤訊息 `SLOT_EVENT_BLOCKED`、活動寫入後清公開時段快取）。
+- [x] 2. 畫面（`feat/event-slot-blocking-ui`，2026-12-03；示意圖 https://claude.ai/artifact/9EuxZhA7XGTHkBqJ947hu8 terry 已同意）：
+  - 預約確認頁被擋時顯示卡片「這個時間不能預約」，不顯示表單（呼叫 `slot_blocked_by_event`；資料庫還沒有這支函式時當成沒被擋，其他讀取錯誤擋下）。
+  - 行事曆被擋時段的標示（見 Task E2 第 5 項）。
+  - 新增時段撞到自己帶的活動：時段照樣新增，視窗不關、顯示提醒，按「知道了」才關（`createSlotAction` 回傳 `blockingEventTitle`；查活動失敗不影響新增）。重複規則產生的時段不提醒。
+  - 單一場活動的已佔名額（名單頁、編輯頁、儲存活動）改用 `event_seats_taken_for_member`；活動清單與行事曆仍在程式加總。
+- **SQL 執行順序**：`20261204100100` 要在新程式部署之前（新程式會呼叫 `event_seats_taken_for_member`）；`20261204100000` 在部署成功之後（新程式在它執行前把「沒有這支函式」當成沒被擋）。見上線檢查表 Ⓓ、Ⓔ。
+- **已知的小限制**：見規格 §13.1 最後一段（時段跨過顯示範圍最後一天午夜；已預約本人先看到「你已預約」）。
 
 ---
 

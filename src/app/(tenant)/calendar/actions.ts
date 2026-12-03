@@ -12,6 +12,42 @@ import { publicSlotsTag } from '@/lib/cache-tags'
 import { validateInEffectiveRange } from '@/lib/availability-server'
 import { toBookingAppError } from '@/lib/booking-rpc-errors'
 import { notifySlotClosed } from '@/lib/notify-booking'
+import { EVENTS_ENABLED } from '@/lib/events/flags'
+import { listTenantEventsInRange } from '@/lib/events/queries'
+import { slotBlockedByEvent } from '@/lib/events/slot-blocking'
+import { safeErrorForLog } from '@/lib/events/event-rpc-errors'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/lib/supabase/types'
+
+/**
+ * 剛新增的時段會不會被活動擋住（規格 §13.1）：回擋住它的第一場活動名稱，沒有回 null。
+ * 規則用 slotBlockedByEvent（與資料庫同一條）。活動功能的開關沒開時不查。
+ * 這只是新增後的提醒：查詢失敗時時段已經新增成功，不可讓整個動作變成失敗
+ * （使用者會以為沒新增而重按，撞到剛新增的時段）。所以只記錄、回 null——
+ * 漏掉提醒不會讓人約到：行事曆上仍會標出「不開放預約」，資料庫也照樣擋預約。
+ */
+async function findBlockingEventTitle(
+  supabase: SupabaseClient<Database>,
+  slot: { tenantId: string; memberId: string; startAt: string; endAt: string },
+): Promise<string | null> {
+  if (!EVENTS_ENABLED) return null
+  try {
+    const events = await listTenantEventsInRange(supabase, slot.tenantId, slot.startAt, slot.endAt)
+    const now = new Date()
+    const blocking = events.find((e) =>
+      slotBlockedByEvent(
+        { member_id: slot.memberId, start_at: slot.startAt, end_at: slot.endAt },
+        e,
+        now,
+      ),
+    )
+    return blocking?.title ?? null
+  } catch (error) {
+    // listTenantEventsInRange 丟的錯已經記錄過；這裡再記一次是哪個動作（先去掉可能帶到的個資）
+    console.error('[calendar] 新增時段後查活動失敗（時段已新增）', safeErrorForLog(error))
+    return null
+  }
+}
 
 const CreateSlotSchema = z.object({
   serviceId: z.string().uuid(),
@@ -54,7 +90,13 @@ export const createSlotAction = actionClient
     }
     revalidatePath('/calendar')
     revalidateTag(publicSlotsTag(session.tenantId))
-    return { ok: true }
+    const blockingEventTitle = await findBlockingEventTitle(supabase, {
+      tenantId: session.tenantId,
+      memberId: session.memberId,
+      startAt: parsedInput.startAt,
+      endAt: parsedInput.endAt,
+    })
+    return { ok: true, blockingEventTitle }
   })
 
 const DeleteSlotSchema = z.object({ id: z.string().uuid() })

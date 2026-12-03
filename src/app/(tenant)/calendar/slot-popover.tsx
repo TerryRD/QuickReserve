@@ -29,6 +29,7 @@ import {
   type PopoverSlotFacts,
 } from './slot-popover-rules'
 import type { SlotRosterEntry } from './slot-roster'
+import { slotEventBlock } from './slot-status-badge'
 
 const STATUS_LABEL: Record<string, { label: string; class: string }> = {
   available: { label: '可預約', class: 'bg-blue-100 text-blue-900' },
@@ -36,6 +37,9 @@ const STATUS_LABEL: Record<string, { label: string; class: string }> = {
   booked: { label: '已預約', class: 'bg-emerald-100 text-emerald-900' },
   cancelled: { label: '已取消', class: 'bg-slate-200 text-slate-700' },
 }
+
+/** 活動期間不開放預約、而且沒人預約的時段（與「已取消」同一階灰色） */
+const BLOCKED_STATUS_LABEL = { label: '不開放預約', class: 'bg-slate-200 text-slate-700' }
 
 // 名單上每位學員的預約狀態標籤
 const BOOKING_PILL_CLASS: Record<string, string> = {
@@ -70,12 +74,19 @@ export default function SlotPopover({
     conflictReason: string | null
     bookingCount: number
     maxCapacity: number
+    /** 擋住這個時段的活動名稱；沒被擋是 null 或沒給 */
+    blockedByEventTitle?: string | null
   } & Omit<PopoverSlotFacts, 'status' | 'isOwn' | 'maxCapacity'>
   timeLabel: string
   children: React.ReactNode
 }) {
   const [open, setOpen] = useState(false)
-  const status = STATUS_LABEL[slot.status] ?? STATUS_LABEL.available!
+  // 被活動擋住而且沒人預約：狀態改寫「不開放預約」（灰色）；有預約的狀態照舊，下面另有說明
+  const block = slotEventBlock(slot)
+  const status =
+    block?.kind === 'empty'
+      ? BLOCKED_STATUS_LABEL
+      : (STATUS_LABEL[slot.status] ?? STATUS_LABEL.available!)
   const now = new Date()
 
   const { execute: deleteSlot, isPending: deleting } = useAction(deleteSlotAction, {
@@ -229,6 +240,23 @@ export default function SlotPopover({
           {showReadOnlyNotice(slot) && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
               這是其他成員的時段，您只能檢視。
+            </div>
+          )}
+          {block?.kind === 'empty' && (
+            <div
+              data-testid="slot-event-blocked"
+              className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground"
+            >
+              活動「{block.eventTitle}」期間，這個時段不開放預約。活動取消或結束後會自動恢復。
+            </div>
+          )}
+          {block?.kind === 'booked' && (
+            <div
+              data-testid="slot-event-blocked"
+              className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"
+            >
+              ⚠ 這個時間有活動「{block.eventTitle}
+              」。已有的預約照常有效，系統不會取消；要不要調整請自己決定。
             </div>
           )}
           {slot.conflictReason && (

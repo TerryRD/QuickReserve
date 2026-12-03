@@ -11,7 +11,8 @@
 -- 白話說明（設計文件 §3.7、§7.2）：
 --   1. submit_leave_request   學員送出請假申請。
 --        條件：預約已確認、尚未開課，而且「已過取消期限」或「團班已成班、自己取消會讓人數低於開班人數」。
---        原因必填；可附一個想改去的時段（同一個教練團隊、同一個服務、還沒開課、還有名額）。
+--        原因必填；可附一個想改去的時段。附了時段，送出當下就用「教練同意改期時實際會做的同一套檢查」
+--        （check_leave_reschedule_target，見第 0 段）先檢查一次，不能約就擋下並回具體原因的代碼。
 --        同一筆預約同時只能有一筆審核中；被不同意過就不能再送；撤回後可以再送（terry 2026-11-26 決議）。
 --   2. withdraw_leave_request 學員在教練處理前撤回。
 --   3. resolve_leave_request  教練處理（Owner 或該時段的助教）：
@@ -21,21 +22,147 @@
 --   4. expire_leave_requests  系統：開課時仍審核中 → 自動不同意（給排程呼叫）。
 --   5. leave_requests_due_reminder 系統：到「開課前提醒提前量」時還沒處理、而且是更早之前送出的
 --        → 回傳要再提醒教練一次的申請，並寫一筆歷程避免重複提醒（給排程呼叫）。
+--   6. team_pending_leave_booking_ids 回傳這個教練團隊有審核中請假申請的預約 id（2026-12-03 新增），
+--        給助教在預約清單看到別的教練時段的「有請假申請」標記；只回預約 id，不透露原因與處理說明。
+--        只有這個教練團隊的在職成員與平台管理員可以呼叫，其他人 NOT_ALLOWED（既有代碼，活動報名已在用）。
 --
 -- 新增的錯誤代碼：LEAVE_NOT_NEEDED、LEAVE_ALREADY_PENDING、LEAVE_ALREADY_REJECTED、LEAVE_SLOT_INVALID、
 --   LEAVE_NO_SLOT、LEAVE_NOT_FOUND、INVALID_DECISION
+--   （LEAVE_SLOT_INVALID 自 2026-12-02 起不再丟出：附的時段不合格時，改丟 reschedule_booking_core 對同一個條件的代碼，
+--    即 SAME_SLOT、SLOT_NOT_FOUND、ALREADY_BOOKED、LATE_CANCEL_NO_REBOOK、SLOT_UNAVAILABLE、CROSS_TENANT、
+--    SERVICE_MISMATCH、SLOT_PAST、SLOT_FULL、PURCHASE_EXPIRES_BEFORE_CLASS；活動擋時段上線後另有 SLOT_EVENT_BLOCKED）
 --
 -- 回滾：
+--   drop function if exists public.team_pending_leave_booking_ids(uuid);
 --   drop function if exists public.leave_requests_due_reminder();
 --   drop function if exists public.expire_leave_requests();
 --   drop function if exists public.resolve_leave_request(uuid, text, text);
 --   drop function if exists public.withdraw_leave_request(uuid);
 --   drop function if exists public.submit_leave_request(uuid, text, uuid);
+--   drop function if exists public.check_leave_reschedule_target(uuid, uuid);
 --   （resolve_leave_request 用到的 refund_class_and_disposition 在 20261203100200，由那個檔的回滾段落刪）
 --
 -- 修改紀錄：2026-12-02 同意退回改用 refund_class_and_disposition——堂數資料對不上、退不回去時，
 --   堂數處理記「不退回」（不再標成已退回），並寫歷程 booking.refund_failed；檔頭「同一位教練」更正為「同一個教練團隊」。
+-- 修改紀錄：2026-12-02 依 terry 決定，學員送出請假時附的時段，改用與教練同意改期相同的檢查
+--   （新增內部函式 check_leave_reschedule_target），不能約就當場擋下並回具體原因的代碼（不再一律回 LEAVE_SLOT_INVALID）；
+--   補上原本要等教練同意時才擋的到期日、已訂過該時段、被記過學員臨時取消三項；
+--   另在最後檢查「想改去的時段被活動擋住」（SLOT_EVENT_BLOCKED；slot_blocked_by_event 由另一張 PR 新增，存在時才檢查）。
+-- 修改紀錄：2026-12-03 依 terry 決定，新增第 6 支 team_pending_leave_booking_ids：助教看別的教練時段，
+--   只看得到「有請假申請」的標記（與從預約表讀的學員名字），看不到原因與處理說明；
+--   同時請假表的讀取規則收回成助教只讀自己時段的（見 20261203100000）。
 -- ============================================================================
+
+-- ============================================================================
+-- 0. 內部：這筆預約能不能改到新時段（只讀：不加鎖、不改資料；不能就丟錯誤代碼）
+--    給 submit_leave_request 在送出當下先檢查學員附的時段。
+--    【條件、錯誤代碼、先後順序必須與 20261203100200 的 reschedule_booking_core 對新時段的檢查一致，
+--     改那邊要一起改這邊】tests/db/bfv2-p2-leave.test.ts 逐條比對：同一個情境，送出請假被擋的代碼＝教練同意改期被擋的代碼。
+--    只對齊「同意請假改期」那條路（resolve_leave_request 呼叫 core 時 p_customer_rules = false）：
+--    學員自己改期才套用的取消期限、團班門檻、被教練封鎖，這裡不檢查。
+--    原預約的狀態（已確認）與開課時間由呼叫端自己檢查（core 也是先檢查這兩項，代碼相同：INVALID_STATE、SLOT_STARTED）。
+--    教練同意改期時 core 仍會在鎖定後再檢查一次（情況可能已經變了）。
+--    最後另加「被活動擋住」（SLOT_EVENT_BLOCKED）：core 本身不檢查，而是 core 新增預約時由預約表的 trigger 擋；
+--    這裡在 slot_blocked_by_event 存在時才檢查（見函式最後一段）。
+-- ============================================================================
+create or replace function public.check_leave_reschedule_target(
+  p_booking_id uuid,
+  p_new_slot_id uuid
+)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_old record;
+  v_new_slot record;
+  v_prev record;
+  v_max_capacity int;
+  v_p_expires timestamptz;
+  v_event_blocked boolean;
+begin
+  select b.slot_id, b.tenant_id, b.service_id, b.customer_id, b.purchase_id
+    into v_old
+    from public.bookings b
+   where b.id = p_booking_id;
+  if not found then
+    raise exception 'BOOKING_NOT_FOUND' using errcode = 'P0002';
+  end if;
+  -- core：同一個時段
+  if v_old.slot_id = p_new_slot_id then
+    raise exception 'SAME_SLOT' using errcode = 'P0001';
+  end if;
+
+  -- core：新時段不存在
+  select s.id, s.tenant_id, s.service_id, s.status, s.start_at
+    into v_new_slot
+    from public.availability_slots s
+   where s.id = p_new_slot_id;
+  if not found then
+    raise exception 'SLOT_NOT_FOUND' using errcode = 'P0002';
+  end if;
+  -- core：這位學員在新時段已有預約不可重複；被記過「學員臨時取消」不可再訂（放在時段狀態之前，與 core 相同）
+  select b.status
+    into v_prev
+    from public.bookings b
+   where b.slot_id = p_new_slot_id
+     and b.customer_id = v_old.customer_id
+     and (b.status <> 'cancelled' or b.cancel_category = 'late_cancel')
+   order by (b.status <> 'cancelled') desc
+   limit 1;
+  if found then
+    if v_prev.status <> 'cancelled' then
+      raise exception 'ALREADY_BOOKED' using errcode = 'P0001';
+    end if;
+    raise exception 'LATE_CANCEL_NO_REBOOK' using errcode = 'P0001';
+  end if;
+
+  if v_new_slot.status not in ('available', 'pending') then
+    raise exception 'SLOT_UNAVAILABLE' using errcode = 'P0001';
+  end if;
+  if v_new_slot.tenant_id <> v_old.tenant_id then
+    raise exception 'CROSS_TENANT' using errcode = 'P0001';
+  end if;
+  if v_new_slot.service_id <> v_old.service_id then
+    raise exception 'SERVICE_MISMATCH' using errcode = 'P0001';
+  end if;
+  if v_new_slot.start_at <= now() then
+    raise exception 'SLOT_PAST' using errcode = 'P0001';
+  end if;
+
+  select sv.max_capacity into v_max_capacity
+    from public.services sv
+   where sv.id = v_new_slot.service_id;
+  if public.slot_taken_count(p_new_slot_id) >= v_max_capacity then
+    raise exception 'SLOT_FULL' using errcode = 'P0001';
+  end if;
+
+  -- core：新時段的上課時間不可晚於這筆預約用的那筆購買的到期日
+  if v_old.purchase_id is not null then
+    select cp.expires_at into v_p_expires
+      from public.customer_purchases cp
+     where cp.id = v_old.purchase_id;
+    if v_p_expires is not null and v_p_expires < v_new_slot.start_at then
+      raise exception 'PURCHASE_EXPIRES_BEFORE_CLASS' using errcode = 'P0001';
+    end if;
+  end if;
+
+  -- 活動擋住同時間的時段（放在最後：實際上是 core 全部檢查通過、要新增預約時，預約表的 trigger 才丟 SLOT_EVENT_BLOCKED）。
+  -- slot_blocked_by_event 由另一張 PR（活動擋時段）新增；兩個檔的執行順序不保證，這支函式可能還不存在，
+  -- 所以先用 to_regprocedure 確認存在才呼叫，並用動態 SQL（直接寫呼叫的話，函式不存在時這支會執行失敗）。
+  -- 不存在就略過，行為與沒有活動擋時段時相同。
+  if to_regprocedure('public.slot_blocked_by_event(uuid)') is not null then
+    execute 'select public.slot_blocked_by_event($1)' into v_event_blocked using p_new_slot_id;
+    if v_event_blocked then
+      raise exception 'SLOT_EVENT_BLOCKED' using errcode = 'P0001';
+    end if;
+  end if;
+end;
+$$;
+
+revoke execute on function public.check_leave_reschedule_target(uuid, uuid) from public, anon, authenticated;
 
 -- ============================================================================
 -- 1. 學員送出請假申請
@@ -54,7 +181,6 @@ declare
   v_booking public.bookings%rowtype;
   v_slot record;
   v_slot_id uuid;
-  v_req_slot record;
   v_reason text := nullif(regexp_replace(coalesce(p_reason, ''), '^[\s　]+|[\s　]+$', '', 'g'), '');
   v_deadline timestamptz;
   v_past_deadline boolean;
@@ -123,22 +249,10 @@ begin
     raise exception 'LEAVE_ALREADY_REJECTED' using errcode = 'P0001';
   end if;
 
-  -- 想改去的時段（可不附）：同租戶、同服務、不是原時段、還沒開課、還能預約、還有名額
+  -- 想改去的時段（可不附）：送出當下就做「教練同意改期時實際會做的同一套檢查」，
+  -- 不能約就擋下並回具體原因的代碼（2026-12-02 terry 決定；見第 0 段 check_leave_reschedule_target）
   if p_requested_slot_id is not null then
-    select s.id, s.tenant_id, s.service_id, s.status, s.start_at, sv.max_capacity
-      into v_req_slot
-      from public.availability_slots s
-      join public.services sv on sv.id = s.service_id
-     where s.id = p_requested_slot_id;
-    if not found
-       or v_req_slot.id = v_slot_id
-       or v_req_slot.tenant_id <> v_booking.tenant_id
-       or v_req_slot.service_id <> v_booking.service_id
-       or v_req_slot.status not in ('available', 'pending')
-       or v_req_slot.start_at <= now()
-       or public.slot_taken_count(p_requested_slot_id) >= v_req_slot.max_capacity then
-      raise exception 'LEAVE_SLOT_INVALID' using errcode = 'P0001';
-    end if;
+    perform public.check_leave_reschedule_target(p_booking_id, p_requested_slot_id);
   end if;
 
   insert into public.leave_requests (
@@ -470,3 +584,43 @@ $$;
 
 revoke execute on function public.leave_requests_due_reminder() from public, anon, authenticated;
 grant execute on function public.leave_requests_due_reminder() to service_role;
+
+-- ============================================================================
+-- 6. 這個教練團隊有哪些預約有審核中的請假申請（只回預約 id；給預約清單顯示「有請假申請」標記）
+--    2026-12-03 terry 決定：助教看別的教練時段的預約，只看得到「有請假申請」的標記與學員名字，
+--    看不到請假原因與教練的處理說明（那兩樣只有該時段的教練與 Owner 看得到）。
+--    請假表的讀取規則（leave_requests_select）助教只讀得到自己時段的，所以另做這支只回預約 id 的函式；
+--    學員名字照舊從預約表讀（助教讀得到整個教練團隊的預約）。
+--    呼叫者必須是這個教練團隊的在職成員（Owner 或在職助教；已移除、邀請中的不算）或平台管理員，否則 NOT_ALLOWED。
+--    同一筆預約同時只有一筆審核中（leave_requests 的部分唯一索引），所以不用去重。
+-- ============================================================================
+create or replace function public.team_pending_leave_booking_ids(p_tenant_id uuid)
+returns setof uuid
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  -- current_user_tenant_ids：tenant_members 裡 status = 'active' 的租戶（Owner 與助教都算；已移除、邀請中的不算）。
+  -- 用 exists 而不是 in：p_tenant_id 傳空值時 in 會得到空值、不會擋，exists 得到 false 一樣擋下。
+  if not (
+    exists (select 1 from current_user_tenant_ids() t where t = p_tenant_id)
+    or is_platform_admin()
+  ) then
+    raise exception 'NOT_ALLOWED' using errcode = '42501';
+  end if;
+
+  return query
+    select lr.booking_id
+      from public.leave_requests lr
+     where lr.tenant_id = p_tenant_id
+       and lr.status = 'pending';
+end;
+$$;
+
+comment on function public.team_pending_leave_booking_ids(uuid) is
+  '回傳這個教練團隊所有「審核中」請假申請的預約 id，給預約清單顯示「有請假申請」的標記。只回預約 id，不透露請假原因與處理說明。只有這個教練團隊的在職成員（Owner、在職助教）與平台管理員可以呼叫。';
+
+revoke execute on function public.team_pending_leave_booking_ids(uuid) from public, anon;
+grant execute on function public.team_pending_leave_booking_ids(uuid) to authenticated;

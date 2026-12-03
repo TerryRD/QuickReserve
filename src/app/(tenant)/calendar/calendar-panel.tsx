@@ -28,6 +28,8 @@ type SlotDisplay = {
   conflictReason: string | null
   bookingCount: number
   maxCapacity: number
+  /** 擋住這個時段的活動名稱（週檢視讀）；沒被擋是 null */
+  blockedByEventTitle?: string | null
   // 以下只有時段視窗（slot-popover.tsx）讀，三個檢視原樣往下傳；都是選填（時段視窗沒收到時有合理的預設行為）
   viewerRole?: ViewerRole
   roster?: SlotRosterEntry[]

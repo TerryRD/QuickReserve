@@ -28,6 +28,8 @@ const EXEC: Record<string, [boolean, boolean, boolean]> = {
   'submit_leave_request(uuid,text,uuid)': [false, true, true],
   'withdraw_leave_request(uuid)': [false, true, true],
   'resolve_leave_request(uuid,text,text)': [false, true, true],
+  // 2026-12-03 新增：教練團隊有審核中請假申請的預約 id（標記用；函式內只准在職成員與平台管理員）
+  'team_pending_leave_booking_ids(uuid)': [false, true, true],
   // 只給排程（後端身分）
   'auto_cancel_group_slot(uuid)': [false, false, true],
   'auto_cancel_unformed_slots()': [false, false, true],
@@ -45,6 +47,8 @@ const EXEC: Record<string, [boolean, boolean, boolean]> = {
   'void_pending_leave(uuid,text)': [false, false, true],
   'void_pending_substitution(uuid,uuid,text)': [false, false, true],
   'reschedule_booking_core(uuid,uuid,text,text,boolean,text)': [false, false, true],
+  // 2026-12-02 新增：送出請假時檢查附的時段（與 reschedule_booking_core 同一套條件）
+  'check_leave_reschedule_target(uuid,uuid)': [false, false, true],
 }
 
 await c.rec.run(async () => {
@@ -96,6 +100,11 @@ await c.rec.run(async () => {
     ['submit_leave_request', FN.submit, [bSoon, '生病', null]],
     ['withdraw_leave_request', FN.withdraw, [lr]],
     ['resolve_leave_request', FN.resolve, [lr, 'reject', '不行']],
+    [
+      'team_pending_leave_booking_ids',
+      'select * from public.team_pending_leave_booking_ids($1)',
+      [id.tenant],
+    ],
     ['auto_cancel_group_slot', FN.autoGroup, [g]],
     ['auto_cancel_unformed_slots', FN.autoUnformed, []],
     ['expire_leave_requests', FN.expire, []],
@@ -255,6 +264,14 @@ await c.rec.run(async () => {
       'FORBIDDEN',
     )
     eq('service_role 呼叫 8 支需要操作人的函式：整個資料庫不變', await c.fingerprint(), before2)
+    await err(
+      'team_pending_leave_booking_ids',
+      'service_role 呼叫（沒有操作人，不是教練團隊的成員）',
+      SERVICE,
+      'select * from public.team_pending_leave_booking_ids($1)',
+      [id.tenant],
+      'NOT_ALLOWED',
+    )
     eq(
       'slot_formation_info：service_role 呼叫拿到 0 列（不是有關的人）',
       (await ok('slot_formation_info', 'service_role 呼叫', SERVICE, FN.formation, [g])).length,
@@ -279,6 +296,54 @@ await c.rec.run(async () => {
         null,
       ])
     )[0]?.id
+    // 請假申請的讀取（2026-12-03 terry 決定：助教只讀得到自己時段的申請；12/2 的放寬已收回）。
+    // 別的教練時段只經由 team_pending_leave_booking_ids 知道「有審核中的申請」（只回預約 id）。
+    {
+      const sees = async (w: string, lid: string) => {
+        const r = await call(c.db, U(w), `select id from public.leave_requests where id = $1`, [
+          lid,
+        ])
+        return r.ok ? r.rows.length === 1 : `錯誤：${r.message}`
+      }
+      eq(
+        '讀取請假申請：助教讀不到第二位助教時段的申請、讀不到 Owner 時段的申請',
+        [await sees('staff', lrStaff2), await sees('staff', lr)],
+        [false, false],
+      )
+      eq(
+        '讀取請假申請：第二位助教讀得到自己時段的、讀不到 Owner 時段的；Owner 兩筆都讀得到',
+        [
+          await sees('staff2', lrStaff2),
+          await sees('staff2', lr),
+          await sees('owner', lrStaff2),
+          await sees('owner', lr),
+        ],
+        [true, false, true, true],
+      )
+      const marks = (
+        await ok(
+          'team_pending_leave_booking_ids',
+          '助教查教練團隊的請假標記',
+          U('staff'),
+          'select * from public.team_pending_leave_booking_ids($1)',
+          [id.tenant],
+        )
+      ).map((x) => x.team_pending_leave_booking_ids)
+      eq(
+        '請假標記：助教讀不到申請本身，但拿得到第二位助教時段、Owner 時段那兩筆預約的標記',
+        [marks.includes(bStaff2Soon), marks.includes(bSoon)],
+        [true, true],
+      )
+      eq(
+        '讀取請假申請：已移除的助教、別的教練團隊的 Owner、無關的學員F 都讀不到',
+        [
+          await sees('removed', lrStaff2),
+          await sees('owner2', lrStaff2),
+          await sees('F', lrStaff2),
+        ],
+        [false, false, false],
+      )
+    }
     const pendStaff2 = await c.insertBooking('pending', await c.far('mStaff2', 'sv1'), 'F')
     const sStaff2 = await c.far('mStaff2', 'sv1')
     const before3 = await c.fingerprint()

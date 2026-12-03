@@ -6,6 +6,7 @@ vi.mock('server-only', () => ({}))
 
 import { AppError } from '@/lib/errors'
 import {
+  getEventSeatsTakenForMember,
   getPublicEventByCode,
   getPublicEventStats,
   getTenantEvent,
@@ -97,6 +98,37 @@ describe('教練端：查詢失敗會丟錯，不回空的結果', () => {
     silence()
     const client = fakeAdmin({ [table]: () => builder({ data: null, error: DB_ERROR }) })
     await expectReadFailed(call(client))
+  })
+})
+
+describe('getEventSeatsTakenForMember：教練端一場活動的已佔名額', () => {
+  it('用資料庫函式 event_seats_taken_for_member 的數字', async () => {
+    const client = fakeAdmin(
+      {},
+      { event_seats_taken_for_member: () => builder({ data: 7, error: null }) },
+    )
+    await expect(getEventSeatsTakenForMember(client as AnyClient, 'e1')).resolves.toBe(7)
+    expect(client.rpc).toHaveBeenCalledWith('event_seats_taken_for_member', { p_event_id: 'e1' })
+  })
+
+  it('0 人就是 0', async () => {
+    const client = fakeAdmin(
+      {},
+      { event_seats_taken_for_member: () => builder({ data: 0, error: null }) },
+    )
+    await expect(getEventSeatsTakenForMember(client as AnyClient, 'e1')).resolves.toBe(0)
+  })
+
+  it('查詢失敗、回傳不是數字都丟錯，不回 0', async () => {
+    silence()
+    for (const result of [
+      { data: null, error: DB_ERROR },
+      { data: null, error: null },
+      { data: '7', error: null },
+    ]) {
+      const client = fakeAdmin({}, { event_seats_taken_for_member: () => builder(result) })
+      await expectReadFailed(getEventSeatsTakenForMember(client as AnyClient, 'e1'))
+    }
   })
 })
 
