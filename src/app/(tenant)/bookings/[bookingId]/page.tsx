@@ -26,6 +26,7 @@ import {
   asCategory,
   asDisposition,
   detailPageActions,
+  hidesCancelReason,
   statusLabel,
   tenantBookingActions,
 } from '../booking-display'
@@ -91,7 +92,7 @@ export default async function TenantBookingDetailPage({
   const { data: booking, error } = await supabase
     .from('bookings')
     .select(
-      'id, status, customer_id, customer_notes, cancel_deadline_at, cancel_category, cancel_reason, cancel_actor_role, cancelled_by, cancelled_at, class_disposition, rescheduled_from_booking_id, customers(display_name), services(name, duration_minutes, cancel_deadline_hours), availability_slots(start_at, end_at, member_id), customer_purchases(classes_total, classes_used)',
+      'id, status, customer_id, customer_notes, cancel_deadline_at, cancel_category, cancel_reason, leave_source, cancel_actor_role, cancelled_by, cancelled_at, class_disposition, rescheduled_from_booking_id, customers(display_name), services(name, duration_minutes, cancel_deadline_hours), availability_slots(start_at, end_at, member_id), customer_purchases(classes_total, classes_used)',
     )
     .eq('id', bookingId)
     .eq('tenant_id', session.tenantId)
@@ -335,7 +336,12 @@ export default async function TenantBookingDetailPage({
           <CancelRecord
             viewer="tenant"
             category={cancelCategory}
-            reason={booking.cancel_reason}
+            reason={
+              // 助教看別人時段、因請假（或改期）取消的預約：不顯示原因（見 hidesCancelReason）
+              hidesCancelReason(tenantViewer(session, slot?.member_id), booking)
+                ? null
+                : booking.cancel_reason
+            }
             actorRole={cancelActorRole}
             cancelledAt={booking.cancelled_at}
             disposition={asDisposition(booking.class_disposition)}

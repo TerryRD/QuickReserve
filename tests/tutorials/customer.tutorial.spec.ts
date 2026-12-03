@@ -91,15 +91,16 @@ test('學員完整操作教學', async ({ page }: { page: Page }) => {
   }
 
   if (booked) {
-    await narrate(page, '步驟 5-2：填寫並送出', '可填寫備註，確認後送出預約申請')
+    await narrate(page, '步驟 5-2：填寫並送出', '可填寫備註，按「確認預約」後預約立即成立')
     await page
       .getByPlaceholder('例如：第一次上課、想學發球...')
       .fill('教學示範預約')
       .catch(() => {})
     await pace(page)
-    const submit = page.getByRole('button', { name: '送出預約申請' })
+    // 第 2 階段起按鈕叫「確認預約」（src/app/book/[slotId]/book-text.ts 的 BOOK_FORM_TEXT.submit）
+    const submit = page.getByRole('button', { name: '確認預約', exact: true })
     if (await submit.count()) {
-      await highlight(page, 'button:has-text("送出預約申請")')
+      await highlight(page, 'button:has-text("確認預約")')
       await submit.click()
       await pace(page, 2500) // 等送出結果（成功會導向或顯示 toast）
     }
@@ -111,7 +112,7 @@ test('學員完整操作教學', async ({ page }: { page: Page }) => {
 
   // ── 6. 回我的預約看新預約 ──
   await page.goto('/my-bookings')
-  await narrate(page, '步驟 6：確認送出', '剛送出的預約會出現在待回覆')
+  await narrate(page, '步驟 6：查看新預約', '剛送出的預約已直接成立，顯示為已確認')
   await pace(page)
 
   // ── 7. 帳號通知 ──
