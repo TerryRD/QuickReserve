@@ -199,7 +199,7 @@ describe('關閉時段', () => {
     expect(within(confirm).getByText('確定要關閉這個時段嗎？')).toBeInTheDocument()
     // 學員臨時取消那筆不會被 close_slot 取消，所以是 2 筆
     expect(confirm).toHaveTextContent(
-      '這個時段有 2 筆預約。關閉後會全部取消、各退回 1 堂，並通知每位學員，學員會看到你填的原因。',
+      '這個時段有 2 筆預約。關閉後會全部取消、各退回 1 堂，並通知每位學員，學員會看到您填的原因。',
     )
     expect(within(confirm).getByText('原因＊')).toBeInTheDocument()
     expect(within(confirm).getByRole('button', { name: '返回' })).toBeInTheDocument()

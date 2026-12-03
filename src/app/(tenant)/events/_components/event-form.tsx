@@ -108,8 +108,8 @@ const textareaCls =
 
 /** 付款方式的兩個選項（名稱與說明照示意圖 E2） */
 const PAID_METHOD_OPTIONS = [
-  ['transfer', PAYMENT_METHOD_LABEL.transfer, '報名完會看到你的收款帳號，轉帳後回來填帳號末 5 碼'],
-  ['onsite', '活動當天現場付款', '報名就算數，當天你收到錢再按「已收款」'],
+  ['transfer', PAYMENT_METHOD_LABEL.transfer, '報名完會看到您的收款帳號，轉帳後回來填帳號末 5 碼'],
+  ['onsite', '活動當天現場付款', '報名就算數，當天您收到錢再按「已收款」'],
 ] as const
 
 /** 隨內容長高的文字框（預設文字要整段看得到，手機上也不被切掉） */
@@ -417,7 +417,7 @@ export default function EventForm(props: EventFormProps) {
 
       {!hasLine && !rules.readOnly && (
         <div className={amber}>
-          你還沒填 LINE，報名者會找不到你。
+          您還沒填 LINE，報名者會找不到您。
           {isOwner ? (
             <Link href="/settings/profile" className="ml-1 underline underline-offset-2">
               到公開頁設定填寫
@@ -594,7 +594,7 @@ export default function EventForm(props: EventFormProps) {
             <div className="text-sm">
               有新報名時通知我
               <p className={hintCls}>
-                每一筆新報名（含候補）都推播給你。額滿、有人填末 5 碼一定會通知。
+                每一筆新報名（含候補）都推播給您。額滿、有人填末 5 碼一定會通知。
               </p>
             </div>
             <Switch
@@ -636,7 +636,7 @@ export default function EventForm(props: EventFormProps) {
           </div>
           {editable && (
             <p className={hintCls}>
-              一筆報名可以幫朋友一起報，上限由你自己填（最少 {MAX_PER_SIGNUP_MIN}
+              一筆報名可以幫朋友一起報，上限由您自己填（最少 {MAX_PER_SIGNUP_MIN}
               、不能超過名額上限）。設成 1 時，表單就不會出現「人數」。
             </p>
           )}
@@ -647,7 +647,7 @@ export default function EventForm(props: EventFormProps) {
             <div className="text-sm">
               額滿後接受候補
               <p className={hintCls}>
-                額滿後還可以排隊；有人取消時，你打電話給候補的人再轉成正式報名。
+                額滿後還可以排隊；有人取消時，您打電話給候補的人再轉成正式報名。
               </p>
             </div>
             <Switch

@@ -599,10 +599,10 @@ export function QuestionPreview({ q }: { q: EditableQuestion }) {
   let body: React.ReactNode
   switch (q.kind) {
     case 'short_text':
-      body = <div className={box}>你的回答</div>
+      body = <div className={box}>您的回答</div>
       break
     case 'paragraph':
-      body = <div className={cn(box, 'min-h-14')}>你的回答</div>
+      body = <div className={cn(box, 'min-h-14')}>您的回答</div>
       break
     case 'single':
       body = (

@@ -473,7 +473,7 @@ describe('填末 5 碼', () => {
 
   it('過期而且額滿、已收款 → 白話訊息', async () => {
     for (const [code, message] of [
-      ['HOLD_EXPIRED_FULL', '名額已釋出，目前已額滿。如果你已經轉帳，請直接聯絡教練'],
+      ['HOLD_EXPIRED_FULL', '名額已釋出，目前已額滿。如果您已經轉帳，請直接聯絡教練'],
       ['ALREADY_PAID', '教練已經確認收款，不能再修改'],
     ]) {
       useAdmin({ event_signup_report_transfer: { data: null, error: { message: code } } })

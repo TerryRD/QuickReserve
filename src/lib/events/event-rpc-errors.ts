@@ -22,7 +22,7 @@ export const EVENT_RPC_ERROR_MESSAGE = {
   ANSWER_INVALID: '這一題的回答格式不對',
   LAST5_INVALID: '請填 5 個數字',
   SIGNUP_NOT_FOUND: '找不到這筆報名',
-  HOLD_EXPIRED_FULL: '名額已釋出，目前已額滿。如果你已經轉帳，請直接聯絡教練',
+  HOLD_EXPIRED_FULL: '名額已釋出，目前已額滿。如果您已經轉帳，請直接聯絡教練',
   ALREADY_PAID: '教練已經確認收款，不能再修改',
   CANCEL_NEEDS_COACH: '已付款的報名要取消，請聯絡教練',
   // 資料庫在「沒有權限」與「狀態已經變了」兩種情形都回這個代碼
