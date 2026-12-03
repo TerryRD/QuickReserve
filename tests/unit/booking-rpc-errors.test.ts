@@ -6,7 +6,7 @@ import { FORBIDDEN_TERMS } from '@/lib/booking-terms'
 const EXPECTED: [string, string][] = [
   ['REASON_REQUIRED', '請填寫原因'],
   ['REASON_TOO_LONG', '原因請不要超過 500 字'],
-  ['FORBIDDEN', '你沒有權限操作這筆預約'],
+  ['FORBIDDEN', '沒有權限操作這筆預約'],
   ['BOOKING_NOT_FOUND', '找不到這筆預約'],
   ['INVALID_STATE', '這筆預約目前的狀態無法進行這個操作'],
   ['SLOT_STARTED', '課程已經開始，無法取消或改期'],
@@ -35,7 +35,7 @@ const P2_EXPECTED: [string, string][] = [
   ['GROUP_MIN_LOCKED', '這堂課目前剛好達到開班人數，取消或改期需要教練同意。請改送請假申請'],
   ['PENDING_CANNOT_RESCHEDULE', '尚未確認的預約不能改期，請先取消再重新預約'],
   ['PURCHASE_EXPIRES_BEFORE_CLASS', '這堂課的上課時間晚於堂數的到期日，請選到期日之前的時段'],
-  ['ALREADY_BOOKED', '你已經預約過這個時段'],
+  ['ALREADY_BOOKED', '已經預約過這個時段'],
   ['LATE_CANCEL_NO_REBOOK', '這個時段無法再預約'],
   ['NOT_IN_LATE_WINDOW', '只有在取消期限之後、開課之前才能登記學員臨時取消'],
   ['SLOT_ALREADY_CLOSED', '這個時段已經關閉'],

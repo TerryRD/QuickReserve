@@ -189,7 +189,7 @@ describe('活動頁', () => {
     expect(out).toContain('新春桌球體驗營')
     expect(out).toContain('剩 5 個（共 12 個）')
     expect(out).toContain('送出報名')
-    expect(out).toContain('名額替你保留 24 小時')
+    expect(out).toContain('名額替您保留 24 小時')
     expect(out).toContain('LINE：@demo-wang')
     expect(out).not.toContain(ACCOUNT)
     expect(out).not.toContain('account_number')

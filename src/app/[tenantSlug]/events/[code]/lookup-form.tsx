@@ -121,7 +121,7 @@ export default function LookupForm(props: LookupFormProps) {
             id="lookup-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="你的名字"
+            placeholder="您的名字"
             autoComplete="name"
             aria-invalid={Boolean(errors.name)}
             className={inputClass}

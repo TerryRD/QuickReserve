@@ -41,7 +41,7 @@ test.describe.configure({ mode: 'serial' })
 test.beforeAll(async () => {
   test.setTimeout(180_000)
   ctx = await setupBfv2E2e()
-  // 教練有填 LINE，表單上不會出現「你還沒填 LINE」
+  // 教練有填 LINE，表單上不會出現「您還沒填 LINE」
   await admin.from('tenants').update({ contact_line_id: '@e2e-coach' }).eq('id', ctx.tenantId)
 })
 

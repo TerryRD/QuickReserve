@@ -229,7 +229,7 @@ describe('資料庫拒絕', () => {
     ['SLOT_FULL', '這個時段名額已滿'],
     ['SLOT_STARTED', '課程已經開始，無法取消或改期'],
     ['INVALID_STATE', '這筆預約目前的狀態無法進行這個操作'],
-    ['FORBIDDEN', '你沒有權限操作這筆預約'],
+    ['FORBIDDEN', '沒有權限操作這筆預約'],
     ['LEAVE_NOT_FOUND', '找不到這筆請假申請'],
     ['REASON_REQUIRED', '請填寫原因'],
   ])('回 %s → 白話訊息、不含代碼，不通知、不更新畫面', async (code, message) => {

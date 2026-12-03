@@ -277,7 +277,7 @@ describe('EventForm（E2）', () => {
   })
   it('沒填 LINE：提醒但不擋', () => {
     render(<EventForm {...formProps({ hasLine: false })} />)
-    expect(screen.getByText(/你還沒填 LINE，報名者會找不到你。/)).toBeInTheDocument()
+    expect(screen.getByText(/您還沒填 LINE，報名者會找不到您。/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '開放報名' })).not.toBeDisabled()
   })
   it('有人報名後：費用、付款方式、不退費天數鎖住並說明；只有「儲存」與「停止報名」', () => {

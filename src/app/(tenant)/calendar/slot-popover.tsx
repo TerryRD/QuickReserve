@@ -277,7 +277,7 @@ export default function SlotPopover({
                 description={
                   <>
                     這個時段有 <b>{closableCount} 筆預約</b>。關閉後會全部取消、各退回 1
-                    堂，並通知每位學員，學員會看到你填的原因。
+                    堂，並通知每位學員，學員會看到您填的原因。
                   </>
                 }
                 reasonLabel="原因"

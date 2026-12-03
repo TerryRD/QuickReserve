@@ -31,7 +31,7 @@ const CANCEL_COPY = {
   pending: {
     button: '拒絕',
     title: '確定要拒絕此預約嗎？',
-    description: '拒絕後會退回學員 1 堂，這個時段會重新開放。學員會收到通知，並看到你填的原因。',
+    description: '拒絕後會退回學員 1 堂，這個時段會重新開放。學員會收到通知，並看到您填的原因。',
     reasonLabel: '拒絕原因',
     confirmLabel: '拒絕預約',
     success: '已拒絕預約',
@@ -40,7 +40,7 @@ const CANCEL_COPY = {
   confirmed: {
     button: '取消',
     title: '確定要取消此預約嗎？',
-    description: '取消後會退回學員 1 堂，這個時段會重新開放。學員會收到通知，並看到你填的原因。',
+    description: '取消後會退回學員 1 堂，這個時段會重新開放。學員會收到通知，並看到您填的原因。',
     reasonLabel: '取消原因',
     confirmLabel: '取消預約',
     success: '已取消預約',

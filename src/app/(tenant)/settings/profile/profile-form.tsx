@@ -280,7 +280,7 @@ export default function ProfileForm({
         no="03"
         title="聯絡資訊"
         eng="CONTACT"
-        hint="填的欄位會在你的公開預約頁顯示給學員。沒填的會隱藏。Email 用於系統通知、不會公開。"
+        hint="填的欄位會在您的公開預約頁顯示給學員。沒填的會隱藏。Email 用於系統通知、不會公開。"
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">

@@ -221,7 +221,7 @@ export default function SignupForm(props: SignupFormProps) {
             id="signup-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="你的名字"
+            placeholder="您的名字"
             autoComplete="name"
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? 'signup-name-error' : undefined}
@@ -291,7 +291,7 @@ export default function SignupForm(props: SignupFormProps) {
             </select>
           )}
           <p className="font-cjk mt-1.5 text-xs text-muted-foreground">
-            題目只要填你這一份，同行的人不用各填。
+            題目只要填您這一份，同行的人不用各填。
           </p>
           <FieldError id="signup-headcount-error" message={errors.headcount} />
         </div>
@@ -329,7 +329,7 @@ export default function SignupForm(props: SignupFormProps) {
         <div className="font-cjk rounded-xl border border-border bg-muted px-4 py-3 text-sm">
           應付金額：{formatNtd(fee)} × {count} 人 = <b>{formatNtd(fee * count)}</b>。
           {paymentMethod === 'transfer'
-            ? `送出後會看到收款帳號，名額替你保留 ${props.transferHoldHours} 小時。`
+            ? `送出後會看到收款帳號，名額替您保留 ${props.transferHoldHours} 小時。`
             : `${PAYMENT_METHOD_LABEL.onsite}：當天到場再付給教練。`}
         </div>
       )}
@@ -341,8 +341,8 @@ export default function SignupForm(props: SignupFormProps) {
         >
           <b>剛剛額滿了，要改排候補嗎？</b>
           <p className="mt-1 leading-relaxed">
-            {waitlistPrompt.hint ? `${waitlistPrompt.hint}，你報了 ${count} 人。` : ''}
-            排候補不用付款，有空位時教練會打電話給你。你填的內容都還在。
+            {waitlistPrompt.hint ? `${waitlistPrompt.hint}，您報了 ${count} 人。` : ''}
+            排候補不用付款，有空位時教練會打電話給您。您填的內容都還在。
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
@@ -419,7 +419,7 @@ function QuestionField({
           type={q.kind === 'date' ? 'date' : q.kind === 'time' ? 'time' : 'text'}
           inputMode={q.kind === 'number' ? 'numeric' : undefined}
           placeholder={
-            q.kind === 'number' ? '填數字' : q.kind === 'short_text' ? '你的回答' : undefined
+            q.kind === 'number' ? '填數字' : q.kind === 'short_text' ? '您的回答' : undefined
           }
           value={draft.text[q.id] ?? ''}
           onChange={(e) => setText(q.id, e.target.value)}
@@ -434,7 +434,7 @@ function QuestionField({
         <textarea
           id={inputId}
           rows={3}
-          placeholder="你的回答"
+          placeholder="您的回答"
           value={draft.text[q.id] ?? ''}
           onChange={(e) => setText(q.id, e.target.value)}
           aria-invalid={Boolean(error)}

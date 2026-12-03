@@ -7,7 +7,7 @@ import CancelReasonDialog from '@/components/bookings/cancel-reason-dialog'
 export const LATE_CANCEL_CONSEQUENCES: readonly (readonly [string, string, string])[] = [
   ['', '不退回', '這 1 堂'],
   ['這個名額', '不會再開放', '給別人預約'],
-  ['學員會收到通知，並看到你填的原因', '', ''],
+  ['學員會收到通知，並看到您填的原因', '', ''],
 ]
 
 export type LateCancelDialogProps = {

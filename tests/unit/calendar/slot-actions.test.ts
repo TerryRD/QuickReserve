@@ -168,7 +168,7 @@ describe('closeSlotAction', () => {
     ['已開課', 'SLOT_STARTED', '課程已經開始，無法取消或改期'],
     ['已經關閉', 'SLOT_ALREADY_CLOSED', '這個時段已經關閉'],
     ['已有學員簽到', 'SLOT_HAS_ATTENDANCE', '這堂課已有學員簽到，無法關閉時段'],
-    ['助教關別人的時段', 'FORBIDDEN', '你沒有權限操作這筆預約'],
+    ['助教關別人的時段', 'FORBIDDEN', '沒有權限操作這筆預約'],
   ])('資料庫擋下（%s）→ 白話訊息，不通知、不重新整理', async (_label, code, message) => {
     createSupabaseServerClient.mockResolvedValue(
       rpcClient({ data: null, error: { message: code, code: 'P0001' } }),

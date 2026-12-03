@@ -382,7 +382,7 @@ export default async function DashboardContent({
             <EmptyState
               icon={<Sparkles className="size-5" />}
               title="剛開始使用 QuickReserve?"
-              hint={`完成 4 步驟讓你的 /${tenantSlug} 上線。`}
+              hint={`完成 4 步驟讓您的 /${tenantSlug} 上線。`}
               cta={
                 <Link href="/settings/profile">
                   <Button variant="default" size="sm" withArrow="inline">

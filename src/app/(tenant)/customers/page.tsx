@@ -240,7 +240,7 @@ export default async function CustomersPage({
         kicker="CUSTOMERS · 學員管理"
         title="學員"
         eng="CUSTOMERS"
-        hint="所有預約過你服務的學員。點開查看預約紀錄與剩餘堂數。"
+        hint="所有預約過您服務的學員。點開查看預約紀錄與剩餘堂數。"
       />
 
       {/* Search row */}

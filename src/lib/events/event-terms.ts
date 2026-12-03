@@ -77,7 +77,7 @@ export const SIGNUP_STATUS_LABEL_TENANT: Record<SignupStatus, string> = {
 /** 報名狀態，報名者看的（規格 §3.2）。registered、waitlisted 請用 signupStatusLabelPublic */
 export const SIGNUP_STATUS_LABEL_PUBLIC: Record<SignupStatus, string> = {
   waitlisted: '候補中',
-  awaiting_transfer: '等你轉帳並填末 5 碼',
+  awaiting_transfer: '等您轉帳並填末 5 碼',
   transfer_reported: '已收到末 5 碼，等教練核對',
   registered: '報名成功',
   paid: '已收款，報名完成',
