@@ -58,28 +58,33 @@ const SLOT = {
 }
 
 function useClient() {
-  h.client = fakeAdmin({
-    tenant_members: () =>
-      builder({
-        data: [
-          { id: 'm-self', role: 'owner', display_name: null, invited_email: null, user_id: 'u1' },
-          {
-            id: 'm-other',
-            role: 'staff',
-            display_name: '陳教練',
-            invited_email: null,
-            user_id: 'u2',
-          },
-        ],
-        error: null,
-      }),
-    availability_slots: () => builder({ data: [SLOT], error: null }),
-    bookings: () => builder({ data: [], error: null }),
-    // 第 2 階段：行事曆頁多查審核中的請假申請（時段視窗的「請假申請」標記）
-    leave_requests: () => builder({ data: [], error: null }),
-    services: () => builder({ data: [], error: null }),
-    unavailable_events: () => builder({ data: [], error: null }),
-  })
+  h.client = fakeAdmin(
+    {
+      tenant_members: () =>
+        builder({
+          data: [
+            { id: 'm-self', role: 'owner', display_name: null, invited_email: null, user_id: 'u1' },
+            {
+              id: 'm-other',
+              role: 'staff',
+              display_name: '陳教練',
+              invited_email: null,
+              user_id: 'u2',
+            },
+          ],
+          error: null,
+        }),
+      availability_slots: () => builder({ data: [SLOT], error: null }),
+      bookings: () => builder({ data: [], error: null }),
+      services: () => builder({ data: [], error: null }),
+      unavailable_events: () => builder({ data: [], error: null }),
+    },
+    {
+      // 第 2 階段：行事曆頁多查審核中請假申請的預約 id（時段視窗的「請假申請」標記），
+      // 由資料庫函式 team_pending_leave_booking_ids 提供，不直接讀請假申請表
+      team_pending_leave_booking_ids: () => builder({ data: [], error: null }),
+    },
+  )
 }
 
 const EVENT_ROWS = [

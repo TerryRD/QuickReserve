@@ -39,6 +39,8 @@ const client = {
     if (!next) throw new Error(`測試沒有準備資料表 ${table} 的結果`)
     return fakeQuery(next)
   },
+  // 審核中請假申請的預約 id（team_pending_leave_booking_ids）：這組測試都沒有審核中的申請
+  rpc: async () => ({ data: [], error: null }),
 }
 
 vi.mock('@/lib/auth/get-session', () => ({
@@ -199,7 +201,6 @@ function listBooking(memberId: string, cancel: Record<string, unknown>) {
 }
 
 async function listPage(memberId: string, cancel: Record<string, unknown>): Promise<string> {
-  queue('leave_requests', ok([]))
   queue('bookings', ok([listBooking(memberId, cancel)]))
   if ((h.session as { role: string }).role === 'tenant_staff') queue('tenant_members', ok(MEMBERS))
   return html(TenantBookingsPage({ searchParams: Promise.resolve({}) }))

@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { Calendar, ClipboardList, User } from 'lucide-react'
 import { requireTenantMember } from '@/lib/auth/get-session'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { loadPendingLeaveBookingIds } from '@/lib/leave-request-server'
 import { Card, CardContent } from '@/components/ui/card'
 import { TenantBookingActionButtons } from './booking-actions'
 import { canActOnBooking, loadTenantMembers, tenantViewer } from './booking-access'
@@ -48,18 +49,10 @@ export default async function TenantBookingsPage({
   const { status: filter } = await searchParams
   const supabase = await createSupabaseServerClient()
 
-  // 審核中的請假申請（卡片標記與「請假申請」篩選都用）。讀取規則：同一個教練團隊的在職成員都讀得到（助教看別人時段的卡片也有標記，但沒有任何按鈕）。
-  // 讀取失敗就整頁顯示錯誤，不當成沒有請假申請。
-  const { data: pendingLeaves, error: leaveError } = await supabase
-    .from('leave_requests')
-    .select('booking_id')
-    .eq('tenant_id', session.tenantId)
-    .eq('status', 'pending')
-  if (leaveError) {
-    console.error('[bookings] 讀取請假申請失敗', leaveError)
-    throw new Error('讀取請假申請失敗')
-  }
-  const pendingLeaveIds = new Set((pendingLeaves ?? []).map((r) => r.booking_id))
+  // 審核中請假申請的預約 id（卡片標記與「請假申請」篩選都用）。只有標記，不含原因與處理說明：
+  // 助教看別人時段的卡片也有標記，但沒有任何按鈕（terry 2026-12-03）。
+  // 讀取失敗就整頁顯示錯誤，不當成沒有請假申請（loadPendingLeaveBookingIds 會丟錯）。
+  const pendingLeaveIds = await loadPendingLeaveBookingIds(supabase, session.tenantId)
 
   const loadBookings = () => {
     let query = supabase

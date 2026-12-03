@@ -121,7 +121,8 @@ export default async function DashboardContent({
       .eq('tenant_id', tenantId)
       .gte('created_at', monthStart),
     supabase.from('tenants').select('description').eq('id', tenantId).maybeSingle(),
-    // 審核中的請假申請。資料庫的讀取規則讓助教讀得到整個團隊的，但「待處理」只列自己能處理的：助教只查自己的時段
+    // 審核中的請假申請。「待處理」只列自己能處理的：Owner 看整個團隊、助教只查自己的時段
+    // （資料庫的讀取規則本來就只讓助教讀到自己時段的申請，terry 2026-12-03；這裡的條件是明確寫出來，不依賴讀取規則）
     (async () => {
       const session = await requireTenantMember()
       let query = supabase

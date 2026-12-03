@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { requireTenantMember } from '@/lib/auth/get-session'
 import { memberDisplayName } from '@/lib/auth/display-name'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { loadPendingLeaveBookingIds } from '@/lib/leave-request-server'
 import { buttonVariants } from '@/components/ui/button'
 import { SectionHead } from '@/components/ui/section-head'
 import { Badge } from '@/components/ui/badge'
@@ -112,26 +113,18 @@ export default async function CalendarPage({
   const slotIds = (slots ?? []).map((s) => s.id)
   let bookingSummaries = new Map<string, SlotBookingSummary>()
   if (slotIds.length) {
-    const [bookingsRes, leaveRes] = await Promise.all([
+    const [bookingsRes, pendingLeaveIds] = await Promise.all([
       supabase
         .from('bookings')
         .select('id, slot_id, status, cancel_category, cancel_deadline_at, customers(display_name)')
         .in('slot_id', slotIds)
         .order('created_at'),
-      // 審核中的請假申請。讀取規則：同一個教練團隊的在職成員都讀得到（處理只有 Owner 與該時段的助教）
-      supabase
-        .from('leave_requests')
-        .select('booking_id')
-        .eq('tenant_id', session.tenantId)
-        .eq('status', 'pending'),
+      // 審核中請假申請的預約 id（只有標記，不含原因與處理說明；讀取失敗就丟錯，不當成沒有請假申請）
+      loadPendingLeaveBookingIds(supabase, session.tenantId),
     ])
     if (bookingsRes.error) {
       console.error('[calendar] 讀取預約失敗', bookingsRes.error)
       throw new Error('讀取預約失敗')
-    }
-    if (leaveRes.error) {
-      console.error('[calendar] 讀取請假申請失敗', leaveRes.error)
-      throw new Error('讀取請假申請失敗')
     }
     const rows: SlotBookingRow[] = (bookingsRes.data ?? []).map((b) => ({
       id: b.id,
@@ -141,10 +134,7 @@ export default async function CalendarPage({
       cancel_deadline_at: b.cancel_deadline_at,
       customerName: (b.customers as { display_name: string | null } | null)?.display_name ?? null,
     }))
-    bookingSummaries = summarizeSlotBookings(
-      rows,
-      new Set((leaveRes.data ?? []).map((l) => l.booking_id)),
-    )
+    bookingSummaries = summarizeSlotBookings(rows, pendingLeaveIds)
   }
   const viewerRole: ViewerRole = session.role === 'tenant_owner' ? 'tenant_owner' : 'tenant_staff'
 

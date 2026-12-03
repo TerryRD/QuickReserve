@@ -228,23 +228,28 @@ describe('教練端明細頁的請假申請區塊（M8）', () => {
     expect(h.rpcCalls).toHaveLength(0)
   })
 
-  it('助教看別人時段（讀取規則讓他讀得到申請）：只有「請假申請」標記，不顯示申請內容，也沒有處理區', async () => {
+  it('助教看別人時段、有審核中的申請：讀不到申請內容，標記由 team_pending_leave_booking_ids 判斷；只有「請假申請」標記，沒有處理區', async () => {
     h.session = STAFF
     prepare({
       booking: {
         availability_slots: { start_at: FUTURE_START, end_at: FUTURE_END, member_id: 'm-owner' },
       },
-      leaves: ok([leave()]),
+      // 讀取規則：助教只讀得到自己時段的申請，別人時段的對他回空
+      leaves: ok([]),
     })
-    h.rpcResults.push(ok(0))
+    h.rpcResults.push(ok([BOOKING_ID, 'other-booking']))
     const out = await detailPage()
     expect(out).toContain('請假申請')
+    expect(out).not.toContain('公司臨時要加班，趕不過去')
     expect(out).not.toContain('送出處理')
     expect(h.panelProps?.actions).toBeUndefined()
     expect(h.panelProps?.requests).toEqual([])
+    expect(h.rpcCalls).toEqual([
+      { name: 'team_pending_leave_booking_ids', args: { p_tenant_id: TENANT_ID } },
+    ])
   })
 
-  it('助教看別人時段、這筆預約沒有請假申請：區塊不顯示', async () => {
+  it('助教看別人時段、這筆預約沒有請假申請：區塊不顯示，也沒有標記', async () => {
     h.session = STAFF
     prepare({
       booking: {
@@ -252,10 +257,24 @@ describe('教練端明細頁的請假申請區塊（M8）', () => {
       },
       leaves: ok([]),
     })
+    h.rpcResults.push(ok(['other-booking']))
     const out = await detailPage()
     expect(out).not.toContain('學員原因')
     expect(out).not.toContain('送出處理')
+    expect(out).not.toContain('請假申請')
     expect(h.panelProps?.requests).toEqual([])
+  })
+
+  it('助教看別人時段、讀不到審核中的請假申請 → 整頁讀取失敗，不當成沒有申請', async () => {
+    h.session = STAFF
+    prepare({
+      booking: {
+        availability_slots: { start_at: FUTURE_START, end_at: FUTURE_END, member_id: 'm-owner' },
+      },
+      leaves: ok([]),
+    })
+    h.rpcResults.push(fail)
+    await expect(detailPage()).rejects.toThrow('讀取請假申請失敗')
   })
 
   it('已開課、還在審核中：沒有處理區，紀錄還在', async () => {

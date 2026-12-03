@@ -149,7 +149,7 @@ await c.rec.run(async () => {
         channel: 'in_app',
         status: 'sent',
         title: '預約已確認',
-        body: `系統改版調整：你在 ${await taipei(slot, 'MM/DD HH24:MI')} 的「團班」預約已改為已確認。`,
+        body: `系統改版調整：您在 ${await taipei(slot, 'MM/DD HH24:MI')} 的「團班」預約已改為已確認。`,
         url: `/my-bookings/${b}`,
       },
     ])
@@ -223,7 +223,7 @@ await c.rec.run(async () => {
       [
         'booking_cancelled',
         '預約已取消',
-        `系統改版調整：你在 ${day} 的「團班」當時人數不足沒有開課，已退回 1 堂。`,
+        `系統改版調整：您在 ${day} 的「團班」當時人數不足沒有開課，已退回 1 堂。`,
         `/my-bookings/${bD}`,
       ],
     ],
@@ -232,7 +232,7 @@ await c.rec.run(async () => {
     '第二段：學員E 站內通知（已改發補堂）',
     (await notes(bE)).map((x) => x.body),
     [
-      `系統改版調整：你在 ${day} 的「團班」當時人數不足沒有開課，原本的堂數已過期，已改發補堂 1 堂。`,
+      `系統改版調整：您在 ${day} 的「團班」當時人數不足沒有開課，原本的堂數已過期，已改發補堂 1 堂。`,
     ],
   )
   eq('第二段：學員D 審核中的請假申請 → 已失效', (await c.leave(lrD))?.status, 'void')
