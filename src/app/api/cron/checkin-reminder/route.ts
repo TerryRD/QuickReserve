@@ -185,14 +185,21 @@ async function runCheckin(admin: Admin, budget: Budget, now: Date): Promise<Next
   const tenantIds = [...new Set([...missingBySlot.values()].map((rows) => rows[0]!.tenant_id))]
   const ownersByTenant = new Map<string, string[]>()
   if (tenantIds.length > 0) {
-    const { data: ownerRows } = await admin
+    const { data: ownerRows, error: ownersError } = await admin
       .from('tenant_members')
       .select('tenant_id, user_id')
       .eq('role', 'owner')
       .eq('status', 'active')
       .in('tenant_id', tenantIds)
       .abortSignal(budget.signal())
-    for (const row of ownerRows ?? []) {
+    // 讀不到負責人就停在這裡、這一輪一則都不送（不可當成沒有負責人而漏通知）；
+    // 還沒送的提醒下一輪會再送（有查重，不會重複）。
+    if (ownersError || !ownerRows) {
+      if (budget.expired()) return timedOutResponse('scan', now)
+      console.error('[checkin-reminder] 讀取負責人失敗', ownersError)
+      return NextResponse.json({ error: '讀取負責人失敗' }, { status: 500 })
+    }
+    for (const row of ownerRows) {
       if (!row.user_id) continue
       const list = ownersByTenant.get(row.tenant_id) ?? []
       list.push(row.user_id)
