@@ -2,7 +2,6 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { X } from 'lucide-react'
 import { requireTenantMember } from '@/lib/auth/get-session'
-import { memberDisplayName } from '@/lib/auth/display-name'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { loadPendingLeaveBookingIds } from '@/lib/leave-request-server'
 import { buttonVariants } from '@/components/ui/button'
@@ -23,6 +22,7 @@ import {
 import type { ViewerRole } from './slot-popover-rules'
 import { loadCalendarEvents } from './load-calendar-events'
 import { slotBlockingEventTitle } from './calendar-events'
+import { loadCalendarMembers, resolveMemberSelection } from './calendar-members'
 
 type View = 'week' | 'list' | 'month'
 
@@ -54,40 +54,21 @@ export default async function CalendarPage({
 
   const supabase = await createSupabaseServerClient()
 
-  let allMembers: Array<{
-    id: string
-    role: string
-    label: string
-    isSelf: boolean
-  }> = []
-  if (session.role === 'tenant_owner') {
-    const { data } = await supabase
-      .from('tenant_members')
-      .select('id, role, display_name, invited_email, user_id')
-      .eq('tenant_id', session.tenantId)
-      .eq('status', 'active')
-      .order('role', { ascending: false })
-    allMembers = (data ?? []).map((m) => ({
-      id: m.id,
-      role: m.role,
-      label:
-        m.role === 'owner'
-          ? '我'
-          : (memberDisplayName({ displayName: m.display_name, invitedEmail: m.invited_email }) ??
-            'Staff'),
-      isSelf: m.id === session.memberId,
-    }))
-  } else {
-    allMembers = [{ id: session.memberId, role: 'staff', label: '我', isSelf: true }]
-  }
-
-  const isAll = !params.members || params.members === 'all'
-  const selectedIds = isAll
-    ? allMembers.map((m) => m.id)
-    : params.members!.split(',').filter((id) => allMembers.some((m) => m.id === id))
-  const effectiveIds = selectedIds.length > 0 ? selectedIds : [session.memberId]
+  // 「檢視」下拉的成員：Owner 讀成員表；助教另用資料庫函式取得同一教練團隊其他成員的名字（見 calendar-members.ts）。
+  // 助教預設只看自己，要看別人從下拉勾選（別人的時段只能看）；Owner 預設看全部。
+  const allMembers = await loadCalendarMembers(supabase, session)
+  const defaultSelfOnly = session.role !== 'tenant_owner'
+  const {
+    selectedIds,
+    effectiveIds,
+    isFiltered: hasMemberFilter,
+  } = resolveMemberSelection({
+    membersParam: params.members,
+    members: allMembers,
+    selfId: session.memberId,
+    defaultSelfOnly,
+  })
   const viewingSelfOnly = effectiveIds.length === 1 && effectiveIds[0] === session.memberId
-  const hasMemberFilter = !isAll && allMembers.length > 1
   const filterSummary = hasMemberFilter
     ? selectedIds.length === 1
       ? (allMembers.find((m) => m.id === selectedIds[0])?.label ?? '1 位')
@@ -262,7 +243,12 @@ export default async function CalendarPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {allMembers.length > 1 && (
-            <MemberFilter members={allMembers} selectedIds={selectedIds} week={params.week} />
+            <MemberFilter
+              members={allMembers}
+              selectedIds={selectedIds}
+              week={params.week}
+              defaultSelfOnly={defaultSelfOnly}
+            />
           )}
           {hasMemberFilter && filterSummary && (
             <Link
