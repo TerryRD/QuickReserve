@@ -26,20 +26,75 @@ describe('canCustomerChangeBooking', () => {
 describe('已取消卡片說明', () => {
   const base = { reason: null, actorRole: null, disposition: null }
 
-  it('學員自己取消寫「你取消」並帶原因', () => {
+  // 示意圖 M1（2026-12-02 起）：「取消類別・誰決定的」，原因不放卡片（明細頁看得到）
+  it('學員自己取消寫「你取消」，不帶原因', () => {
     expect(
       cancelSummaryLine({ ...base, category: 'customer', actorRole: 'customer', reason: '工作' }),
-    ).toBe('你取消 · 原因：工作')
+    ).toBe('你取消')
   })
 
-  it('教練取消、教練拒絕、人數不足用用語表', () => {
+  it('教練取消、教練拒絕、人數不足用用語表，不帶原因', () => {
     expect(
       cancelSummaryLine({ ...base, category: 'coach_cancelled', reason: '場地臨時整修' }),
-    ).toBe('教練取消 · 原因：場地臨時整修')
+    ).toBe('教練取消')
     expect(cancelSummaryLine({ ...base, category: 'coach_rejected', reason: '有事' })).toBe(
-      '教練拒絕 · 原因：有事',
+      '教練拒絕',
     )
-    expect(cancelSummaryLine({ ...base, category: 'under_min' })).toBe('人數不足')
+    expect(cancelSummaryLine({ ...base, category: 'under_min' })).toBe('人數不足・系統自動取消')
+  })
+
+  it('請假（示意圖 M1）：教練同意的寫「請假・教練同意」，不寫原因', () => {
+    for (const actorRole of ['owner', 'staff'])
+      expect(cancelSummaryLine({ ...base, category: 'leave', actorRole, reason: '發燒' })).toBe(
+        '請假・教練同意',
+      )
+    expect(cancelSummaryLine({ ...base, category: 'leave', actorRole: 'system' })).toBe('請假')
+  })
+
+  it('其他類別沿用「類別・誰決定的」', () => {
+    expect(
+      cancelSummaryLine({ ...base, category: 'late_cancel', actorRole: 'owner', reason: '沒來' }),
+    ).toBe('臨時取消・教練登記')
+    expect(cancelSummaryLine({ ...base, category: 'confirm_expired', actorRole: 'system' })).toBe(
+      '逾期未確認・系統自動取消',
+    )
+  })
+
+  it('關閉時段：歷程看得出是關閉時段才寫「教練取消・關閉時段」', () => {
+    const info = { ...base, category: 'coach_cancelled', actorRole: 'owner', reason: '颱風' }
+    expect(
+      cancelSummaryLine(info, [
+        { event: 'booking.cancelled', detail: { category: 'coach_cancelled', via: 'slot_closed' } },
+      ]),
+    ).toBe('教練取消・關閉時段')
+    expect(
+      cancelSummaryLine(info, [
+        { event: 'booking.cancelled', detail: { category: 'coach_cancelled' } },
+      ]),
+    ).toBe('教練取消')
+    expect(cancelSummaryLine(info, 'error')).toBe('教練取消')
+    expect(cancelSummaryLine(info, [])).toBe('教練取消')
+  })
+
+  it('學員看到的摘要不出現 Owner、助教、負責人、學員，也不含英文代碼', () => {
+    const categories = [
+      'customer',
+      'rescheduled',
+      'coach_rejected',
+      'confirm_expired',
+      'leave',
+      'coach_cancelled',
+      'late_cancel',
+      'under_min',
+    ]
+    const events = [{ event: 'booking.cancelled', detail: { via: 'slot_closed' } }]
+    for (const category of categories)
+      for (const actorRole of ['customer', 'owner', 'staff', 'system']) {
+        const text = cancelSummaryLine({ ...base, category, actorRole }, events) ?? ''
+        for (const word of ['Owner', '助教', '負責人', '學員', ...FORBIDDEN_TERMS, '退還'])
+          expect(text).not.toContain(word)
+        expect(text).not.toMatch(/[a-z]+[._][a-z]+/)
+      }
   })
 
   it('改期依操作人區分，學員端不出現 Owner／助教', () => {
@@ -54,7 +109,7 @@ describe('已取消卡片說明', () => {
     )
   })
 
-  it('原因只有空白時不顯示「原因：」', () => {
+  it('原因只有空白時也不顯示「原因：」', () => {
     expect(cancelSummaryLine({ ...base, category: 'coach_cancelled', reason: '  \n ' })).toBe(
       '教練取消',
     )

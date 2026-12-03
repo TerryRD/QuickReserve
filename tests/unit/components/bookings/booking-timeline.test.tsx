@@ -240,6 +240,39 @@ describe('BookingTimeline：第 2 階段的事件', () => {
     expect(rows.find((r) => r.includes('送出請假申請'))).toContain('你 · 原因：家裡臨時有事')
   })
 
+  it('學員端看自己做的事：句首不寫「學員」，第二行是「你」（示意圖 M2）', () => {
+    const own: TimelineEntry[] = [
+      entry('s1', 'leave_request.submitted', 'customer', {
+        requested_slot_id: 'slot-9',
+        requested_start_at: '2026-12-06T06:00:00Z',
+      }),
+      entry('s22', 'leave_request.withdrawn', 'customer'),
+      entry('s333', 'booking.cancelled', 'customer', {
+        category: 'customer',
+        disposition: 'refunded',
+        refund_result: 'makeup',
+      }),
+    ]
+    const { container, unmount } = render(<BookingTimeline entries={own} viewer="customer" />)
+    expect(container.textContent).not.toContain('學員')
+    const lines = [...container.querySelectorAll('li')].map((li) => [
+      li.querySelector('div > div')?.textContent,
+      li.querySelector('div > div:last-child')?.textContent,
+    ])
+    expect(lines).toEqual([
+      ['取消預約・改發補堂 1 堂', '你'],
+      ['撤回請假申請', '你'],
+      ['送出請假申請（想改到 12/6 14:00）', '你'],
+    ])
+    unmount()
+    // 教練端照舊寫「學員」
+    render(<BookingTimeline entries={own} viewer="tenant" />)
+    const tenantRows = rowTexts()
+    expect(tenantRows[2]).toContain('學員送出請假申請（想改到 12/6 14:00）')
+    expect(tenantRows[1]).toContain('學員撤回請假申請')
+    expect(tenantRows[0]).toContain('學員取消・改發補堂 1 堂')
+  })
+
   it('第 2 階段的取消：臨時取消、請假、關閉時段、改發補堂、沒有可退回的堂數', () => {
     const cancels: TimelineEntry[] = [
       entry('c1', 'booking.cancelled', 'owner', {
@@ -342,7 +375,10 @@ describe('BookingTimeline：第 2 階段的事件', () => {
         ['system', { category: 'under_min' }, '人數不足・堂數沒有退回'],
       ]
       for (const viewer of ['tenant', 'customer'] as const) {
-        for (const [role, detail, want] of cases) {
+        for (const [role, detail, tenantWant] of cases) {
+          // 2026-12-02：學員看自己取消的那筆，句首不寫「學員」（describeActivity）；教練端不變
+          const want =
+            viewer === 'customer' && role === 'customer' ? '取消預約・堂數沒有退回' : tenantWant
           const { unmount } = render(
             <BookingTimeline entries={failed('e3', role, detail).slice(0, 1)} viewer={viewer} />,
           )

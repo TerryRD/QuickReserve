@@ -193,4 +193,35 @@ describe('CancelRecord', () => {
     expect(screen.getByText('你')).toBeInTheDocument()
     expect(screen.queryByText(/王小明/)).toBeNull()
   })
+
+  // 2026-12-02：原堂數過期改發補堂時，「堂數」不可寫成「已退回 1 堂」
+  it('有給 classText（學員端補堂）時「堂數」用它，不寫已退回', () => {
+    const { container } = render(
+      <CancelRecord
+        viewer="customer"
+        category="coach_cancelled"
+        reason="場地整修"
+        actorRole="owner"
+        cancelledAt="2026-12-01T13:14:00Z"
+        disposition="refunded"
+        classText="已改發補堂 1 堂，請在 2027/01/10 前使用"
+      />,
+    )
+    expect(screen.getByText('已改發補堂 1 堂，請在 2027/01/10 前使用')).toBeInTheDocument()
+    expect(container.textContent).not.toContain('已退回')
+  })
+
+  it('沒給 classText（教練端）時照舊依堂數處理寫', () => {
+    render(
+      <CancelRecord
+        viewer="tenant"
+        category="coach_cancelled"
+        reason="場地整修"
+        actorRole="owner"
+        cancelledAt="2026-12-01T13:14:00Z"
+        disposition="refunded"
+      />,
+    )
+    expect(screen.getByText('已退回 1 堂')).toBeInTheDocument()
+  })
 })

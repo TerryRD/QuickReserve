@@ -1,6 +1,7 @@
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { pushToUser } from '@/lib/push'
 import { previewReason, REFUND_FAILED_TEXT } from '@/lib/booking-terms'
+import { memberDisplayName } from '@/lib/auth/display-name'
 import { formatTaipeiDate, formatTaipeiDateTime, taipeiDateKey } from '@/lib/taipei-time'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/types'
@@ -245,6 +246,27 @@ export function buildRescheduledNotice(input: {
     title: '預約已改期',
     body:
       `${input.customerName ?? '學員'} 把 ${service} 從 ${input.oldStartAt} 改到 ${input.newStartAt}。` +
+      reasonSentence(input.reason),
+  }
+}
+
+/**
+ * 教練代改期、改到別的教練的時段：給新時段的教練（教練團隊成員看的，可以寫成員名稱）。純函式。
+ * operatorName：做這次改期的成員名稱；查不到時寫「其他教練」。
+ */
+export function buildRescheduledNewCoachNotice(input: {
+  operatorName: string | null
+  customerName: string | null
+  serviceName: string | null
+  oldStartAt: string
+  newStartAt: string
+  reason: string | null
+}): NoticeCopy {
+  return {
+    title: '有預約改到您的時段',
+    body:
+      `${input.operatorName?.trim() || '其他教練'} 把 ${input.customerName ?? '學員'} 的 ${input.serviceName ?? '課程'} ` +
+      `從 ${input.oldStartAt} 改到您 ${input.newStartAt} 的時段。` +
       reasonSentence(input.reason),
   }
 }
@@ -519,7 +541,7 @@ async function loadAutoCancelRefundFailure(
  * 租戶在職的 Owner。查詢失敗記錄後回 null——呼叫端不發，log 看得出是查詢失敗，
  * 不以空名單冒充「沒有 Owner」。
  */
-async function activeOwnerUserIds(admin: Admin, tenantId: string): Promise<string[] | null> {
+export async function activeOwnerUserIds(admin: Admin, tenantId: string): Promise<string[] | null> {
   const { data, error } = await admin
     .from('tenant_members')
     .select('user_id')
@@ -869,7 +891,7 @@ export async function notifyRescheduled(
     const { data: nb, error: newErr } = await admin
       .from('bookings')
       .select(
-        'id, customer_id, rescheduled_from_booking_id, customers(display_name), services(name), availability_slots(start_at, tenant_members(user_id)), tenants(name)',
+        'id, tenant_id, customer_id, rescheduled_from_booking_id, customers(display_name), services(name), availability_slots(start_at, tenant_members(user_id)), tenants(name)',
       )
       .eq('id', newBookingId)
       .maybeSingle()
@@ -884,7 +906,9 @@ export async function notifyRescheduled(
 
     const { data: ob, error: oldErr } = await admin
       .from('bookings')
-      .select('id, cancel_reason, availability_slots(start_at, tenant_members(user_id))')
+      .select(
+        'id, cancel_reason, cancelled_by, availability_slots(start_at, tenant_members(user_id))',
+      )
       .eq('id', nb.rescheduled_from_booking_id)
       .maybeSingle()
     if (oldErr || !ob) {
@@ -912,6 +936,20 @@ export async function notifyRescheduled(
         payload: { ...notice, url: `/my-bookings/${nb.id}`, tag: `booking-${nb.id}` },
         relatedId: nb.id,
       })
+      await notifyRescheduledNewCoach(admin, {
+        tenantId: nb.tenant_id,
+        newBookingId: nb.id,
+        // 改期時舊預約的 cancelled_by 記的是做這次改期的人（reschedule_booking_core）
+        operatorUserId: ob.cancelled_by ?? null,
+        oldCoachUserId: oldSlot?.tenant_members?.user_id ?? null,
+        newCoachUserId: newSlot?.tenant_members?.user_id ?? null,
+        customerName:
+          (nb.customers as { display_name: string | null } | null)?.display_name ?? null,
+        serviceName: (nb.services as { name: string } | null)?.name ?? null,
+        oldStartAt: noticeTime(oldSlot?.start_at),
+        newStartAt: noticeTime(newSlot?.start_at),
+        reason: ob.cancel_reason,
+      })
       return
     }
 
@@ -929,6 +967,90 @@ export async function notifyRescheduled(
     }
   } catch (err) {
     console.error('[notify-rescheduled]', err)
+  }
+}
+
+/**
+ * 教練團隊成員的身分與名稱（名稱取法見 memberDisplayName）。
+ * 查不到這位成員回 null；查詢失敗回 'error'（呼叫端自己決定要不要發，不可當成查不到）。
+ */
+export async function loadTenantMember(
+  admin: Admin,
+  tenantId: string,
+  userId: string,
+): Promise<{ role: string; name: string | null } | null | 'error'> {
+  try {
+    const { data, error } = await admin
+      .from('tenant_members')
+      .select('role, display_name, invited_email')
+      .eq('tenant_id', tenantId)
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (error) {
+      console.error('[notify-booking] 讀取成員資料失敗', tenantId, userId, error)
+      return 'error'
+    }
+    if (!data) return null
+    return {
+      role: data.role,
+      name: memberDisplayName({ displayName: data.display_name, invitedEmail: data.invited_email }),
+    }
+  } catch (err) {
+    console.error('[notify-booking] 讀取成員資料失敗', tenantId, userId, err)
+    return 'error'
+  }
+}
+
+/**
+ * 教練代改期改到別的教練的時段：通知新時段的教練（terry 2026-12-02 決定新增）。
+ * 不發的情況：新時段沒有綁定帳號的教練、新舊時段是同一位教練、新時段的教練就是做這次改期的人。
+ * 讀不到做改期的人（舊預約沒有 cancelled_by）時，只要新舊時段的教練不同就發。
+ * 失敗只記錄、不往外丟（學員那則已經發了）。紀錄只記 id。
+ */
+async function notifyRescheduledNewCoach(
+  admin: Admin,
+  input: {
+    tenantId: string
+    newBookingId: string
+    operatorUserId: string | null
+    oldCoachUserId: string | null
+    newCoachUserId: string | null
+    customerName: string | null
+    serviceName: string | null
+    oldStartAt: string
+    newStartAt: string
+    reason: string | null
+  },
+): Promise<void> {
+  try {
+    const newCoach = input.newCoachUserId
+    if (!newCoach) return
+    if (newCoach === input.oldCoachUserId) return
+    if (input.operatorUserId && newCoach === input.operatorUserId) return
+
+    const operator = input.operatorUserId
+      ? await loadTenantMember(admin, input.tenantId, input.operatorUserId)
+      : null
+    const notice = buildRescheduledNewCoachNotice({
+      operatorName: operator && operator !== 'error' ? operator.name : null,
+      customerName: input.customerName,
+      serviceName: input.serviceName,
+      oldStartAt: input.oldStartAt,
+      newStartAt: input.newStartAt,
+      reason: input.reason,
+    })
+    await pushToUser(admin, {
+      userId: newCoach,
+      type: 'booking_rescheduled',
+      payload: {
+        ...notice,
+        url: `/bookings/${input.newBookingId}`,
+        tag: `booking-${input.newBookingId}-new-coach`,
+      },
+      relatedId: input.newBookingId,
+    })
+  } catch (err) {
+    console.error('[notify-rescheduled] 通知新時段的教練失敗', input.newBookingId, err)
   }
 }
 

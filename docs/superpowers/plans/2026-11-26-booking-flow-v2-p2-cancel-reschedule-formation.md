@@ -1011,6 +1011,8 @@ export function LeaveRequestPanel(props: {
 | 退回時發了補堂 | 學員 | 在原通知加一句：「原本的堂數已過期，改發補堂 1 堂，請在 {到期日} 前使用」 |
 | 人數不足自動取消 | 不變 | — |
 
+> **註記（2026-12-02）：** 2026-12-02 定案：通知內文對學員的稱呼用「您」，與既有通知一致（表裡寫「你」的地方以此為準）；terry 2026-12-02 決定新增兩則通知：助教處理請假後通知負責人、教練代改期到別的教練的時段時通知新時段的教練。
+
 - [ ] **Step 1:** `notifyGroupAutoConfirm` 改名為 `notifySlotFormed(slotId)`，對象加上教練。
 - [ ] **Step 2:** `buildCancelNotice` 補 `late_cancel`、`leave` 兩個類別；取消紀錄讀不到時不發（現況已如此）。
 - [ ] **Step 3:** 助教做教練取消、關閉時段時通知 Owner（沿用現有 `toOwners`）。

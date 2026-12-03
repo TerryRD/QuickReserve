@@ -7,6 +7,7 @@ import {
 import { toLeaveSubmitResult } from '@/app/(customer)/my-bookings/leave-action-result'
 import {
   toLeaveRequestViews,
+  withRequestedStartTimes,
   type LeaveRequestRow,
 } from '@/app/(customer)/my-bookings/[bookingId]/leave-request-views'
 
@@ -123,25 +124,58 @@ describe('toLeaveRequestViews（明細頁的請假申請區塊）', () => {
 })
 
 describe('請假送出失敗的訊息（改期口吻的代碼換成請假的說法）', () => {
-  it('只覆寫語氣不合的 4 個代碼；其餘原樣（含代碼）', async () => {
+  it('覆寫「想改去的時段」的 10 個代碼；其餘原樣（含代碼）', async () => {
     const { LEAVE_SUBMIT_ERROR_OVERRIDES, toLeaveSubmitError } =
       await import('@/app/(customer)/my-bookings/leave-error-messages')
     const { AppError } = await import('@/lib/errors')
     expect(Object.keys(LEAVE_SUBMIT_ERROR_OVERRIDES).sort()).toEqual(
       [
+        'SAME_SLOT',
+        'SLOT_NOT_FOUND',
+        'SLOT_UNAVAILABLE',
         'CROSS_TENANT',
+        'SERVICE_MISMATCH',
+        'SLOT_PAST',
+        'SLOT_FULL',
+        'ALREADY_BOOKED',
         'LATE_CANCEL_NO_REBOOK',
         'PURCHASE_EXPIRES_BEFORE_CLASS',
-        'SLOT_PAST',
       ].sort(),
     )
     const replaced = toLeaveSubmitError(new AppError('SLOT_PAST', '這個時段已經過了'))
     expect(replaced.code).toBe('SLOT_PAST')
     expect(replaced.message).toContain('不附時段直接送出')
-    const kept = new AppError('SLOT_FULL', '這個時段名額已滿')
+    const kept = new AppError('LEAVE_ALREADY_PENDING', '這筆預約已經有一筆審核中的請假申請')
     expect(toLeaveSubmitError(kept)).toBe(kept)
     const unknown = new AppError('UNKNOWN', '操作失敗，請稍後再試')
     expect(toLeaveSubmitError(unknown).message).toBe('操作失敗，請稍後再試')
+  })
+  it.each([
+    ['SAME_SLOT', '想改去的時段跟原本的是同一個，請改選別的時段，或不附時段直接送出'],
+    ['SLOT_NOT_FOUND', '找不到想改去的時段，請改選別的時段，或不附時段直接送出'],
+    ['SLOT_UNAVAILABLE', '想改去的時段已經額滿或關閉，請改選別的時段，或不附時段直接送出'],
+    ['CROSS_TENANT', '想改去的時段不是這位教練的，請改選別的時段，或不附時段直接送出'],
+    ['SERVICE_MISMATCH', '想改去的時段是不同的課程，請改選別的時段，或不附時段直接送出'],
+    ['SLOT_PAST', '想改去的時段已經開始或過了，請改選別的時段，或不附時段直接送出'],
+    ['SLOT_FULL', '想改去的時段名額已滿，請改選別的時段，或不附時段直接送出'],
+    ['ALREADY_BOOKED', '你已經預約了想改去的時段，請改選別的時段，或不附時段直接送出'],
+    [
+      'LATE_CANCEL_NO_REBOOK',
+      '你在想改去的時段有臨時取消的紀錄，不能再約這個時段，請改選別的時段，或不附時段直接送出',
+    ],
+    [
+      'PURCHASE_EXPIRES_BEFORE_CLASS',
+      '想改去的時段在你的堂數到期日之後，請改選到期日之前的時段，或不附時段直接送出',
+    ],
+  ])('%s → 請假對話框的說法（代碼不變、不含代碼與禁用詞）', async (code, message) => {
+    const { toLeaveSubmitError } = await import('@/app/(customer)/my-bookings/leave-error-messages')
+    const { AppError } = await import('@/lib/errors')
+    const { FORBIDDEN_TERMS } = await import('@/lib/booking-terms')
+    const out = toLeaveSubmitError(new AppError(code, '改期的說法'))
+    expect(out.code).toBe(code)
+    expect(out.message).toBe(message)
+    expect(out.message).not.toMatch(/[A-Z_]{3,}/)
+    for (const term of [...FORBIDDEN_TERMS, '退還']) expect(out.message).not.toContain(term)
   })
   it('10 種「想改去的時段」代碼在 booking-rpc-errors 都有對照', async () => {
     const { BOOKING_RPC_ERROR_MESSAGE } = await import('@/lib/booking-rpc-errors')
@@ -158,5 +192,38 @@ describe('請假送出失敗的訊息（改期口吻的代碼換成請假的說�
       'PURCHASE_EXPIRES_BEFORE_CLASS',
     ])
       expect(Object.hasOwn(BOOKING_RPC_ERROR_MESSAGE, code)).toBe(true)
+  })
+})
+
+describe('withRequestedStartTimes（歷程的「送出請假申請」補上想改去的時間）', () => {
+  const row = (slot: LeaveRequestRow['requested_slot']): LeaveRequestRow => ({
+    id: 'r1',
+    status: 'pending',
+    reason: '有事',
+    requested_slot_id: slot?.id ?? null,
+    handled_at: null,
+    handle_note: null,
+    handled_by_system: false,
+    created_at: '2026-12-02T13:40:00Z',
+    requested_slot: slot,
+  })
+  const slot = { id: 's9', start_at: '2026-12-06T06:00:00Z', end_at: '2026-12-06T07:00:00Z' }
+
+  it('查得到時段 → 補上 requested_start_at；其他事件原樣', () => {
+    const entries = [
+      { event: 'leave_request.submitted', detail: { requested_slot_id: 's9' } },
+      { event: 'booking.created', detail: { requested_slot_id: 's9' } },
+    ]
+    const out = withRequestedStartTimes(entries, [row(slot)])
+    expect(out[0]!.detail).toEqual({ requested_slot_id: 's9', requested_start_at: slot.start_at })
+    expect(out[1]).toBe(entries[1])
+  })
+
+  it('沒附時段、或讀不到那個時段 → 原樣（歷程不帶「想改到」）', () => {
+    const noSlot = { event: 'leave_request.submitted', detail: { requested_slot_id: null } }
+    const other = { event: 'leave_request.submitted', detail: { requested_slot_id: 's-x' } }
+    const out = withRequestedStartTimes([noSlot, other], [row(slot), row(null)])
+    expect(out[0]).toBe(noSlot)
+    expect(out[1]).toBe(other)
   })
 })

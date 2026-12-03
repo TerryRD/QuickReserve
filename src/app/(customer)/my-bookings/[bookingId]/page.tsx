@@ -13,7 +13,11 @@ import {
 } from '@/lib/booking-terms'
 import type { StatusType } from '@/components/ui/badge'
 import { isLegacyCancel } from '../booking-display'
-import { customerCancelOutcome, type CancelOutcomeEvent } from '../cancel-outcome'
+import {
+  cancelRecordClassText,
+  customerCancelOutcome,
+  type CancelOutcomeEvent,
+} from '../cancel-outcome'
 import {
   customerBookingActions,
   customerBookingNotes,
@@ -23,7 +27,12 @@ import {
 import { loadFormation } from '../customer-booking-data'
 import { coachContactRows } from './contact-rows'
 import { BookingDetailView, type RelatedResult } from './booking-detail-view'
-import { toLeaveRequestViews, type LeaveRequestRow, type VoidedEvent } from './leave-request-views'
+import {
+  toLeaveRequestViews,
+  withRequestedStartTimes,
+  type LeaveRequestRow,
+  type VoidedEvent,
+} from './leave-request-views'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const STATUS_TYPES: ReadonlyArray<StatusType> = [
@@ -171,12 +180,17 @@ export default async function MyBookingDetailPage({
         )
         .eq('booking_id', b.id)
         .order('created_at', { ascending: false }),
-      // 堂數結果（退不了）與請假申請失效原因要用的歷程
+      // 堂數結果（退不了、補堂到期日）與請假申請失效原因要用的歷程
       supabase
         .from('activity_log')
         .select('subject_id, event, detail')
         .eq('booking_id', b.id)
-        .in('event', ['booking.cancelled', 'booking.refund_failed', 'leave_request.voided']),
+        .in('event', [
+          'booking.cancelled',
+          'booking.refund_failed',
+          'purchase.makeup_issued',
+          'leave_request.voided',
+        ]),
       isGroupClass(minAttendance) &&
       (b.status === 'pending' || b.status === 'confirmed') &&
       slot &&
@@ -220,6 +234,12 @@ export default async function MyBookingDetailPage({
 
   const category = pick(Object.keys(CANCEL_CATEGORY_LABEL) as CancelCategory[], b.cancel_category)
   const disposition = pick(DISPOSITIONS, b.class_disposition)
+  const cancelOutcome = isCancelled
+    ? customerCancelOutcome(
+        { category: b.cancel_category, disposition: b.class_disposition },
+        cancelEvents,
+      )
+    : null
 
   return (
     <BookingDetailView
@@ -239,7 +259,7 @@ export default async function MyBookingDetailPage({
       rescheduledFrom={rescheduledFrom}
       rescheduledTo={rescheduledTo}
       cancel={
-        isCancelled
+        cancelOutcome
           ? {
               // 沒有取消類別的舊預約一律視為改版前取消（isLegacyCancel）
               category: category && !isLegacyCancel(category) ? category : 'legacy',
@@ -247,15 +267,17 @@ export default async function MyBookingDetailPage({
               actorRole: pick(ACTOR_ROLES, b.cancel_actor_role),
               cancelledAt: b.cancelled_at,
               disposition,
-              outcome: customerCancelOutcome(
-                { category: b.cancel_category, disposition: b.class_disposition },
-                cancelEvents,
-              ),
+              outcome: cancelOutcome,
+              classText: cancelRecordClassText(cancelOutcome, cancelEvents),
             }
           : null
       }
       contactRows={coachContactRows(tenant)}
-      timeline={timeline}
+      timeline={
+        timeline.ok && leaveRows
+          ? { ok: true, entries: withRequestedStartTimes(timeline.entries, leaveRows) }
+          : timeline
+      }
       leaveRequests={leaveRows ? toLeaveRequestViews(leaveRows, voided, newBookingHref) : 'error'}
       view={view}
       notes={customerBookingNotes(ruleInput, view)}

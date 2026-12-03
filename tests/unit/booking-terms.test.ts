@@ -189,12 +189,66 @@ describe('describeActivity', () => {
         'tenant',
       ),
     ).toBe('已達開班人數，系統自動確認')
+    // 2026-12-02：學員看自己做的事，句首不寫「學員」；教練端照舊寫「學員」
     expect(
       describeActivity(
         { event: 'booking.rescheduled_out', actor_role: 'customer', detail: null },
         'customer',
       ),
+    ).toBe('改期（改到新的時段）')
+    expect(
+      describeActivity(
+        { event: 'booking.rescheduled_out', actor_role: 'customer', detail: null },
+        'tenant',
+      ),
     ).toBe('學員改期（改到新的時段）')
+  })
+
+  it('學員視角、操作人是學員自己：句首不寫「學員」（示意圖 M2）', () => {
+    const self = (event: string, detail: Record<string, unknown> | null = {}) =>
+      describeActivity({ event, actor_role: 'customer', detail }, 'customer')
+    expect(self('leave_request.submitted')).toBe('送出請假申請')
+    expect(self('leave_request.withdrawn')).toBe('撤回請假申請')
+    expect(self('booking.created', { slot_id: 's1' })).toBe('建立預約')
+    expect(self('booking.created', { status: 'confirmed' })).toBe('預約，已成立')
+    expect(self('booking.cancelled', { category: 'customer', disposition: 'refunded' })).toBe(
+      '取消預約・退回',
+    )
+    expect(
+      self('booking.cancelled', {
+        category: 'customer',
+        disposition: 'refunded',
+        refund_result: 'makeup',
+      }),
+    ).toBe('取消預約・改發補堂 1 堂')
+    // 學員視角但操作人是教練：照舊
+    expect(
+      describeActivity(
+        { event: 'leave_request.rejected', actor_role: 'staff', detail: {} },
+        'customer',
+      ),
+    ).toBe('教練不同意請假申請')
+    // 教練端看學員做的事：照舊寫「學員」
+    expect(
+      describeActivity(
+        { event: 'booking.cancelled', actor_role: 'customer', detail: { category: 'customer' } },
+        'tenant',
+      ),
+    ).toBe('學員取消')
+  })
+
+  it('送出請假申請：有想改去的時段就帶出來（台灣時間），沒有或不是時間就不帶', () => {
+    const submitted = (detail: Record<string, unknown>, viewer: Viewer = 'customer') =>
+      describeActivity({ event: 'leave_request.submitted', actor_role: 'customer', detail }, viewer)
+    expect(submitted({ requested_start_at: '2026-12-06T06:00:00Z' })).toBe(
+      '送出請假申請（想改到 12/6 14:00）',
+    )
+    expect(submitted({ requested_start_at: '2026-12-06T06:00:00Z' }, 'tenant')).toBe(
+      '學員送出請假申請（想改到 12/6 14:00）',
+    )
+    expect(submitted({ requested_slot_id: 's9' })).toBe('送出請假申請')
+    expect(submitted({ requested_start_at: 'not-a-time' })).toBe('送出請假申請')
+    expect(submitted({ requested_start_at: 123 })).toBe('送出請假申請')
   })
 
   it('輸出不含事件代碼或英文底線代碼', () => {

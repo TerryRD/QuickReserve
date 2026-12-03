@@ -30,27 +30,48 @@ export function isLegacyCancel(category: string | null): boolean {
   return !isKnownCategory(category) || category === 'legacy'
 }
 
+const isCoach = (role: string | null) => role === 'owner' || role === 'staff'
+
 /**
- * 已取消卡片的灰底說明，例：「教練取消 · 原因：場地臨時整修」。
- * 學員自己取消寫「你取消」；改期依操作人寫「你改期」或「教練改期」。改版前的取消沒有紀錄，回傳 null。
+ * 已取消卡片的灰底說明：「取消類別・誰決定的」（示意圖 M1：「請假・教練同意」）。原因不放卡片，完整原因在明細頁看。
+ * 類別名稱本身已說明是誰決定的（你取消、教練取消、教練拒絕），只寫類別。改版前的取消沒有紀錄，回傳 null。
+ * cancelEvents：這筆預約的取消歷程（看得出是不是關閉時段）；沒有或讀取失敗時只寫「教練取消」。
  */
-export function cancelSummaryLine(c: CancelInfo): string | null {
+export function cancelSummaryLine(
+  c: CancelInfo,
+  cancelEvents?: readonly { event: string; detail: Record<string, unknown> | null }[] | 'error',
+): string | null {
   if (!isKnownCategory(c.category) || c.category === 'legacy') return null
-  let who: string
-  if (c.category === 'customer') {
-    who = '你取消'
-  } else if (c.category === 'rescheduled') {
-    who =
-      c.actorRole === 'customer'
+  switch (c.category) {
+    case 'customer':
+      return '你取消'
+    case 'rescheduled':
+      return c.actorRole === 'customer'
         ? '你改期'
-        : c.actorRole === 'owner' || c.actorRole === 'staff'
+        : isCoach(c.actorRole)
           ? '教練改期'
           : CANCEL_CATEGORY_LABEL.rescheduled
-  } else {
-    who = CANCEL_CATEGORY_LABEL[c.category]
+    case 'leave':
+      return isCoach(c.actorRole)
+        ? `${CANCEL_CATEGORY_LABEL.leave}・教練同意`
+        : CANCEL_CATEGORY_LABEL.leave
+    case 'coach_cancelled': {
+      const slotClosed =
+        Array.isArray(cancelEvents) &&
+        cancelEvents.some((e) => e.event === 'booking.cancelled' && e.detail?.via === 'slot_closed')
+      return slotClosed
+        ? `${CANCEL_CATEGORY_LABEL.coach_cancelled}・關閉時段`
+        : CANCEL_CATEGORY_LABEL.coach_cancelled
+    }
+    case 'late_cancel':
+      return '臨時取消・教練登記'
+    case 'under_min':
+      return `${CANCEL_CATEGORY_LABEL.under_min}・系統自動取消`
+    case 'confirm_expired':
+      return `${CANCEL_CATEGORY_LABEL.confirm_expired}・系統自動取消`
+    default:
+      return CANCEL_CATEGORY_LABEL[c.category]
   }
-  const reason = c.reason?.trim()
-  return reason ? `${who} · 原因：${reason}` : who
 }
 
 /** 已取消卡片的堂數結果：已退回 1 堂／不退回／已改期；改版前的取消只寫「已取消」 */
