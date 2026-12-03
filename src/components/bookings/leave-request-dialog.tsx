@@ -151,7 +151,7 @@ export default function LeaveRequestDialog({
           <AlertDialogTitle>請假申請</AlertDialogTitle>
           <AlertDialogDescription>
             {formatTaipeiDateTime(booking.startAt)} {booking.serviceName}。
-            {LEAVE_REASON_TEXT[leaveReason]}教練可以幫你改期，或取消並退回 1 堂。
+            {LEAVE_REASON_TEXT[leaveReason]}教練可以幫您改期，或取消並退回 1 堂。
           </AlertDialogDescription>
         </AlertDialogHeader>
 

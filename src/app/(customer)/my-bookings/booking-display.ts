@@ -34,7 +34,7 @@ const isCoach = (role: string | null) => role === 'owner' || role === 'staff'
 
 /**
  * 已取消卡片的灰底說明：「取消類別・誰決定的」（示意圖 M1：「請假・教練同意」）。原因不放卡片，完整原因在明細頁看。
- * 類別名稱本身已說明是誰決定的（你取消、教練取消、教練拒絕），只寫類別。改版前的取消沒有紀錄，回傳 null。
+ * 類別名稱本身已說明是誰決定的（您取消、教練取消、教練拒絕），只寫類別。改版前的取消沒有紀錄，回傳 null。
  * cancelEvents：這筆預約的取消歷程（看得出是不是關閉時段）；沒有或讀取失敗時只寫「教練取消」。
  */
 export function cancelSummaryLine(
@@ -44,10 +44,10 @@ export function cancelSummaryLine(
   if (!isKnownCategory(c.category) || c.category === 'legacy') return null
   switch (c.category) {
     case 'customer':
-      return '你取消'
+      return '您取消'
     case 'rescheduled':
       return c.actorRole === 'customer'
-        ? '你改期'
+        ? '您改期'
         : isCoach(c.actorRole)
           ? '教練改期'
           : CANCEL_CATEGORY_LABEL.rescheduled

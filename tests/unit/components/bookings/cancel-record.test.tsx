@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { CancelRecord } from '@/components/bookings/cancel-record'
 
 describe('CancelRecord', () => {
-  it('學員端：學員自己取消時取消人寫「你」', () => {
+  it('學員端：學員自己取消時取消人寫「您」', () => {
     render(
       <CancelRecord
         viewer="customer"
@@ -14,7 +14,7 @@ describe('CancelRecord', () => {
         disposition="refunded"
       />,
     )
-    expect(screen.getByText('你')).toBeInTheDocument()
+    expect(screen.getByText('您')).toBeInTheDocument()
     expect(screen.getByText('工作')).toBeInTheDocument()
     expect(screen.getByText('2026/12/01（二）21:14')).toBeInTheDocument()
   })
@@ -61,7 +61,7 @@ describe('CancelRecord', () => {
       />,
     )
     expect(screen.getByText('學員')).toBeInTheDocument()
-    expect(container.textContent).not.toContain('你')
+    expect(container.textContent).not.toContain('您')
     unmount()
 
     render(
@@ -190,7 +190,7 @@ describe('CancelRecord', () => {
         actorName="王小明"
       />,
     )
-    expect(screen.getByText('你')).toBeInTheDocument()
+    expect(screen.getByText('您')).toBeInTheDocument()
     expect(screen.queryByText(/王小明/)).toBeNull()
   })
 

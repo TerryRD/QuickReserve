@@ -223,7 +223,7 @@ describe('LeaveRequestDialog 文字', () => {
     await renderOpen({ leaveReason: 'past_deadline' })
     expect(
       screen.getByText(
-        '12/03（四）19:00 一對一重訓。已過取消期限，要請教練同意。教練可以幫你改期，或取消並退回 1 堂。',
+        '12/03（四）19:00 一對一重訓。已過取消期限，要請教練同意。教練可以幫您改期，或取消並退回 1 堂。',
       ),
     ).toBeInTheDocument()
   })
@@ -232,7 +232,7 @@ describe('LeaveRequestDialog 文字', () => {
     await renderOpen({ leaveReason: 'group_min' })
     expect(
       screen.getByText(
-        '12/03（四）19:00 一對一重訓。這堂課目前剛好達到開班人數，取消或改期需要教練同意。教練可以幫你改期，或取消並退回 1 堂。',
+        '12/03（四）19:00 一對一重訓。這堂課目前剛好達到開班人數，取消或改期需要教練同意。教練可以幫您改期，或取消並退回 1 堂。',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/已過取消期限/)).not.toBeInTheDocument()

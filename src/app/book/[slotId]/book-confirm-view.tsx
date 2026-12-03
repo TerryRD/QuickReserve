@@ -24,7 +24,7 @@ export const LOAD_FAILED_NOTICE = {
 
 export const ALREADY_BOOKED_NOTICE = {
   kicker: '已預約',
-  title: '你已預約這個時段',
+  title: '您已預約這個時段',
   hint: '可以到「我的預約」查看這筆預約。',
 }
 
