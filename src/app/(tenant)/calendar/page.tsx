@@ -21,6 +21,7 @@ import {
 } from './slot-roster'
 import type { ViewerRole } from './slot-popover-rules'
 import { loadCalendarEvents } from './load-calendar-events'
+import { slotBlockingEventTitle } from './calendar-events'
 
 type View = 'week' | 'list' | 'month'
 
@@ -197,6 +198,21 @@ export default async function CalendarPage({
     return `/calendar${s ? `?${s}` : ''}`
   })()
 
+  const now = new Date()
+  // 活動（開放報名、停止報名）與報名統計：只看「檢視成員」篩選到的教練所帶的；
+  // 開關沒開時不查，讀取失敗時時段照常顯示、上方另外提示。
+  // 時段要用它標出被活動擋住的（slotBlockingEventTitle），所以先查；兩處用同一個「現在」
+  const { events: calendarEvents, loadFailed: eventsLoadFailed } = await loadCalendarEvents({
+    supabase,
+    tenantId: session.tenantId,
+    from: fetchStart,
+    to: fetchEndExclusive,
+    memberIds: effectiveIds,
+    selfMemberId: session.memberId,
+    memberLabels: new Map(allMembers.map((m) => [m.id, m.label])),
+    now,
+  })
+
   const slotDisplays = (slots ?? []).map((s) => {
     const member = allMembers.find((m) => m.id === s.member_id)
     const summary = bookingSummaries.get(s.id) ?? emptySlotBookingSummary()
@@ -221,6 +237,15 @@ export default async function CalendarPage({
       customerName: summary.lastCustomerName,
       bookingId: summary.lastBookingId,
       conflictReason: conflict?.reason ?? (conflict ? '不可用事件' : null),
+      // 擋住這個時段的活動名稱（週檢視標「不開放預約」）；已取消的時段不標
+      blockedByEventTitle:
+        s.status === 'cancelled'
+          ? null
+          : slotBlockingEventTitle(
+              { memberId: s.member_id, startAt: s.start_at, endAt: s.end_at },
+              calendarEvents,
+              now,
+            ),
       // 欄位名稱沿用（三個檢視都讀它），內容是已佔名額（含學員臨時取消），與 slot_taken_count 相同
       bookingCount: summary.takenCount,
       maxCapacity: service?.max_capacity ?? 1,
@@ -233,19 +258,6 @@ export default async function CalendarPage({
       hasBookingHistory: summary.hasBookingHistory,
       cancelDeadlineHours: service?.cancel_deadline_hours,
     }
-  })
-
-  // 活動（開放報名、停止報名）與報名統計：只看「檢視成員」篩選到的教練所帶的；
-  // 開關沒開時不查，讀取失敗時時段照常顯示、上方另外提示
-  const { events: calendarEvents, loadFailed: eventsLoadFailed } = await loadCalendarEvents({
-    supabase,
-    tenantId: session.tenantId,
-    from: fetchStart,
-    to: fetchEndExclusive,
-    memberIds: effectiveIds,
-    selfMemberId: session.memberId,
-    memberLabels: new Map(allMembers.map((m) => [m.id, m.label])),
-    now: new Date(),
   })
 
   return (

@@ -33,6 +33,22 @@ export function cancelPolicyText(hours: number): { before: string; strong: strin
   }
 }
 
+/**
+ * 「這個時段有沒有被活動擋住」的查詢結果（資料庫 slot_blocked_by_event）→ 確認頁要怎麼處理。
+ * - 回 true：被擋，顯示不能預約；回 false：沒被擋，照常往下。
+ * - 查詢錯誤、回傳不是 true／false：讀取失敗，擋下（不可當成沒被擋）。
+ * - 唯一例外：資料庫還沒有這支函式（錯誤代碼 PGRST202）。那時資料庫也還沒有擋預約的檢查
+ *   （兩者在同一個 SQL 檔），學員本來就約得到，「沒被擋」是事實，所以照常往下。
+ */
+export function slotEventBlockState(result: {
+  data: unknown
+  error: { code?: string } | null
+}): 'blocked' | 'not_blocked' | 'load_failed' {
+  if (result.error) return result.error.code === 'PGRST202' ? 'not_blocked' : 'load_failed'
+  if (typeof result.data !== 'boolean') return 'load_failed'
+  return result.data ? 'blocked' : 'not_blocked'
+}
+
 type PurchaseRow = {
   id: string
   origin?: string | null

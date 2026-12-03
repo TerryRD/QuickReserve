@@ -162,3 +162,49 @@ describe.each(ZONES)('行事曆清單檢視（執行環境時區 $tz）', ({ tz,
     )
   })
 })
+
+/** 被活動擋住的時段（擋時段畫面示意圖第 3 項） */
+describe('清單檢視：活動期間的時段', () => {
+  afterEach(() => cleanup())
+
+  const row = (container: HTMLElement, id: string) =>
+    container.querySelector<HTMLElement>(`li[data-slot-id="${id}"]`)!
+
+  it('沒人預約 → 小標改成灰色「不開放預約」，沒有 ⚠', () => {
+    const slot = { ...SLOTS[0]!, blockedByEventTitle: '新春桌球體驗營' }
+    const { container } = render(<CalendarListView slots={[slot]} showMemberLabel={false} />)
+    const li = row(container, 'slot-noon')
+    expect(li.textContent).toContain('不開放預約')
+    expect(li.textContent).not.toContain('可預約')
+    expect(li.textContent).not.toContain('⚠')
+    expect(li.title).toBe('活動期間不開放預約（新春桌球體驗營）')
+  })
+
+  it('活動前就有的預約 → 小標照舊，名稱前加 ⚠', () => {
+    const slot = {
+      ...SLOTS[0]!,
+      status: 'booked' as const,
+      bookingCount: 1,
+      blockedByEventTitle: '新春桌球體驗營',
+    }
+    const { container } = render(<CalendarListView slots={[slot]} showMemberLabel={false} />)
+    const li = row(container, 'slot-noon')
+    expect(li.textContent).toContain('已預約')
+    expect(li.textContent).not.toContain('不開放預約')
+    const warn = li.querySelector<HTMLElement>('span[title]')!
+    expect(warn.textContent).toBe('⚠')
+    expect(warn.title).toBe('活動期間不再開放新的預約；已有的預約照常有效（新春桌球體驗營）')
+  })
+
+  it('同時撞到不可用事件 → 只有一個 ⚠', () => {
+    const slot = {
+      ...SLOTS[0]!,
+      status: 'booked' as const,
+      bookingCount: 1,
+      conflictReason: '出國',
+      blockedByEventTitle: '新春桌球體驗營',
+    }
+    const { container } = render(<CalendarListView slots={[slot]} showMemberLabel={false} />)
+    expect(row(container, 'slot-noon').textContent!.match(/⚠/g)).toHaveLength(1)
+  })
+})

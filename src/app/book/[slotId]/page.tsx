@@ -11,11 +11,12 @@ import {
   ALREADY_BOOKED_NOTICE,
   BookConfirmView,
   BookNoBalanceView,
+  EVENT_BLOCKED_NOTICE,
   LOAD_FAILED_NOTICE,
   SlotNotice,
   UNAVAILABLE_NOTICE,
 } from './book-confirm-view'
-import { allExpiredHint, buildPurchaseOptions } from './book-text'
+import { allExpiredHint, buildPurchaseOptions, slotEventBlockState } from './book-text'
 
 type ActivePurchaseRow = CustomerPurchase & {
   origin: string | null
@@ -83,6 +84,18 @@ export default async function BookConfirmPage({
   }
   if (!isSlotBookable({ status: slot.status, taken, maxCapacity })) {
     return <SlotNotice {...UNAVAILABLE_NOTICE} tenantSlug={slotTenantSlug} />
+  }
+
+  // 帶活動的教練在活動期間的時段不開放預約（規格 §13.1）；沒登入的人也直接看到說明，不先導去登入。
+  // 一般預約與改期都一樣。讀不到就擋下，不當成沒被擋（例外見 slotEventBlockState）
+  const eventBlock = slotEventBlockState(
+    await supabase.rpc('slot_blocked_by_event', { p_slot_id: slotId }),
+  )
+  if (eventBlock === 'load_failed') {
+    return <SlotNotice {...LOAD_FAILED_NOTICE} tenantSlug={slotTenantSlug} />
+  }
+  if (eventBlock === 'blocked') {
+    return <SlotNotice {...EVENT_BLOCKED_NOTICE} tenantSlug={slotTenantSlug} />
   }
 
   if (!session) {

@@ -7,6 +7,7 @@ import { SectionHead } from '@/components/ui/section-head'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { PrimaryCtaLink } from '@/components/ui/primary-cta'
+import { BOOKING_RPC_ERROR_MESSAGE } from '@/lib/booking-rpc-errors'
 import BookForm, { type PurchaseOption } from './book-form'
 import { BOOK_FORM_TEXT, cancelPolicyText } from './book-text'
 
@@ -26,6 +27,13 @@ export const ALREADY_BOOKED_NOTICE = {
   kicker: '已預約',
   title: '你已預約這個時段',
   hint: '可以到「我的預約」查看這筆預約。',
+}
+
+/** 時段被帶活動的教練的活動擋住（規格 §13.1）；說明與送出預約被擋時的訊息同一句 */
+export const EVENT_BLOCKED_NOTICE = {
+  kicker: '無法預約',
+  title: '這個時間不能預約',
+  hint: BOOKING_RPC_ERROR_MESSAGE.SLOT_EVENT_BLOCKED,
 }
 
 const NOTICE_LINK_CLASS =

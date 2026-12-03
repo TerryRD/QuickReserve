@@ -12,14 +12,13 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { AppError } from '@/lib/errors'
 import { EVENTS_ENABLED } from '@/lib/events/flags'
 import { EVENT_RPC_ERROR_MESSAGE, toEventAppError } from '@/lib/events/event-rpc-errors'
-import { QUESTION_KINDS, type EventStatus, type SignupStatus } from '@/lib/events/event-terms'
+import { QUESTION_KINDS, type EventStatus } from '@/lib/events/event-terms'
 import {
+  getEventSeatsTakenForMember,
   getTenantEvent,
   getTenantPaymentSettings,
   listEventQuestions,
-  listEventSignups,
 } from '@/lib/events/queries'
-import { signupOccupiesSeat } from '@/lib/events/event-status'
 import { revalidateEventSlotBlocking } from '@/lib/events/revalidate'
 import {
   eventPayloadIssues,
@@ -100,21 +99,8 @@ export const saveEventAction = actionClient
       throw new AppError('NOT_ALLOWED', EVENT_RPC_ERROR_MESSAGE.NOT_ALLOWED)
     }
 
-    let seatsTaken = 0
-    if (existing) {
-      const signups = await listEventSignups(supabase, existing.id)
-      const now = new Date()
-      seatsTaken = signups.reduce(
-        (sum, s) =>
-          signupOccupiesSeat(
-            { status: s.status as SignupStatus, hold_expires_at: s.hold_expires_at },
-            now,
-          )
-            ? sum + s.headcount
-            : sum,
-        0,
-      )
-    }
+    // 已佔名額由資料庫函式算（名額算法只在那裡）；讀不到會丟錯擋下，不當成 0
+    const seatsTaken = existing ? await getEventSeatsTakenForMember(supabase, existing.id) : 0
 
     const issues = eventPayloadIssues(p, {
       now: new Date(),

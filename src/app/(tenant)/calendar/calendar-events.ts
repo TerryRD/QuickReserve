@@ -5,6 +5,7 @@ import { computeEventStats } from '@/app/(tenant)/events/_components/event-list-
 import { formatTaipeiDateTime, formatTaipeiTime, taipeiDateKey } from '@/lib/taipei-time'
 import { addDaysKey } from '@/lib/date-key'
 import { tenantEventStatusLabel } from '@/lib/events/event-status'
+import { slotBlockedByEvent } from '@/lib/events/slot-blocking'
 
 /** 三個檢視與活動對話框用的活動資料 */
 export type CalendarEventDisplay = {
@@ -20,6 +21,8 @@ export type CalendarEventDisplay = {
   statusLabel: string
   /** 帶活動的教練的顯示名稱（跟時段的成員標籤同一個來源） */
   hostLabels: string[]
+  /** 帶活動的教練（成員 id）：判斷哪些時段被這場活動擋住 */
+  hostMemberIds: string[]
   /** 目前登入的人是不是帶活動的教練之一 */
   isOwnHost: boolean
   /** 已佔名額（照人數算，待付款過了保留期限不算） */
@@ -86,6 +89,7 @@ export function toCalendarEvents(input: {
       hostLabels: r.host_member_ids
         .map((id) => input.memberLabels.get(id))
         .filter((label): label is string => !!label),
+      hostMemberIds: r.host_member_ids,
       isOwnHost: r.host_member_ids.includes(input.selfMemberId),
       seatsTaken: s?.seatsTaken ?? 0,
       capacity: r.capacity,
@@ -93,6 +97,29 @@ export function toCalendarEvents(input: {
       toVerifyCount: s?.toVerifyCount ?? 0,
     }
   })
+}
+
+/**
+ * 擋住這個時段的活動名稱（第一場）；沒被擋回 null。
+ * 規則與資料庫同一條（slotBlockedByEvent）：時段的教練是帶活動的教練之一、時間重疊（頭尾相接不算）、
+ * 活動是開放報名或停止報名而且還沒結束。
+ */
+export function slotBlockingEventTitle(
+  slot: { memberId: string; startAt: string; endAt: string },
+  events: readonly Pick<
+    CalendarEventDisplay,
+    'title' | 'status' | 'startAt' | 'endAt' | 'hostMemberIds'
+  >[],
+  now: Date,
+): string | null {
+  const blocking = events.find((e) =>
+    slotBlockedByEvent(
+      { member_id: slot.memberId, start_at: slot.startAt, end_at: slot.endAt },
+      { status: e.status, start_at: e.startAt, end_at: e.endAt, host_member_ids: e.hostMemberIds },
+      now,
+    ),
+  )
+  return blocking?.title ?? null
 }
 
 /** 結束那一刻所在的台灣日期（結束剛好在 00:00 算前一天） */

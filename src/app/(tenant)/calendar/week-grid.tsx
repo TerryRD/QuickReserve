@@ -10,6 +10,7 @@ import {
 } from '@/lib/calendar-week-layout'
 import SlotPopover from './slot-popover'
 import WeekMoreDialog, { type WeekMoreEntry } from './week-more-dialog'
+import { slotEventBlock } from './slot-status-badge'
 
 export type SlotDisplay = {
   id: string
@@ -25,6 +26,8 @@ export type SlotDisplay = {
   conflictReason: string | null
   bookingCount: number
   maxCapacity: number
+  /** 擋住這個時段的活動名稱（活動期間不開放預約）；沒被擋是 null 或沒給 */
+  blockedByEventTitle?: string | null
 }
 
 /** 週檢視上的活動。id、時間、名稱以外的欄位沒給就不顯示 */
@@ -51,6 +54,10 @@ const STATUS_BG: Record<SlotDisplay['status'], string> = {
 }
 
 const EVENT_CLASS = 'border border-amber-800 border-l-[3px] bg-amber-50 text-amber-950'
+
+/** 活動期間不開放預約的空時段（示意圖 E9b 的斜線灰底）：顏色取代狀態色 */
+const BLOCKED_CLASS = 'border-l-neutral-400 text-neutral-600'
+const BLOCKED_BACKGROUND = 'repeating-linear-gradient(135deg, #f5f5f5 0 6px, #e8e8e8 6px 12px)'
 
 /** 一小時的高度（px），跟舊版一格 min-h-12 一樣 */
 export const HOUR_PX = 48
@@ -266,24 +273,33 @@ function SlotBlock({
   compact: boolean
 }) {
   const label = timeRange(s.startAt, s.endAt)
+  // 被活動擋住（示意圖 E9b）：沒人預約的改成斜線灰底、寫「不開放預約」；
+  // 活動前就有的預約照常有效，顏色照狀態，加 ⚠ 提醒不再開放新的預約
+  const block = slotEventBlock(s)
+  const blockedEmpty = block?.kind === 'empty'
+  const warn = !!s.conflictReason || block?.kind === 'booked'
+  const blockedTitle = block?.hint
+  const secondLine = blockedEmpty ? '不開放預約' : label
   return (
     <SlotPopover slot={s} timeLabel={label}>
       <button
         type="button"
         data-testid="week-slot"
         data-slot-id={s.id}
-        style={style}
-        className={`group flex flex-col justify-start overflow-hidden rounded-sm border-l-2 px-1 py-0.5 text-left text-[10px] leading-tight transition hover:z-10 hover:shadow-sm ${STATUS_BG[s.status]} ${!s.isOwn ? 'border-dashed opacity-90' : ''} ${s.conflictReason ? 'ring-1 ring-amber-400' : ''}`}
+        data-blocked={blockedEmpty ? 'true' : undefined}
+        title={blockedTitle}
+        style={blockedEmpty ? { ...style, background: BLOCKED_BACKGROUND } : style}
+        className={`group flex flex-col justify-start overflow-hidden rounded-sm border-l-2 px-1 py-0.5 text-left text-[10px] leading-tight transition hover:z-10 hover:shadow-sm ${blockedEmpty ? BLOCKED_CLASS : STATUS_BG[s.status]} ${!s.isOwn ? 'border-dashed opacity-90' : ''} ${warn ? 'ring-1 ring-amber-400' : ''}`}
       >
         <div className="flex items-center gap-1">
-          {s.conflictReason && <span title={s.conflictReason}>⚠</span>}
+          {warn && <span title={s.conflictReason ?? blockedTitle}>⚠</span>}
           {showMemberLabel && (
             <span className="shrink-0 rounded bg-white/60 px-1 font-semibold">{s.memberLabel}</span>
           )}
           <span className="truncate">{s.serviceName ?? '時段'}</span>
-          {compact && <span className="shrink-0 opacity-70">{label}</span>}
+          {compact && <span className="shrink-0 opacity-70">{secondLine}</span>}
         </div>
-        {!compact && <div className="truncate opacity-70">{label}</div>}
+        {!compact && <div className="truncate opacity-70">{secondLine}</div>}
         {!compact && s.maxCapacity > 1 && (
           <div className="text-[9px] opacity-70">
             {s.bookingCount}/{s.maxCapacity}
