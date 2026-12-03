@@ -14,11 +14,11 @@ export const LEAVE_SUBMIT_ERROR_OVERRIDES: Partial<Record<BookingRpcErrorCode, s
   SLOT_UNAVAILABLE: `想改去的時段已經額滿或關閉，${SUFFIX}`,
   SERVICE_MISMATCH: `想改去的時段是不同的課程，${SUFFIX}`,
   SLOT_FULL: `想改去的時段名額已滿，${SUFFIX}`,
-  ALREADY_BOOKED: `你已經預約了想改去的時段，${SUFFIX}`,
+  ALREADY_BOOKED: `您已經預約了想改去的時段，${SUFFIX}`,
   SLOT_PAST: `想改去的時段已經開始或過了，${SUFFIX}`,
   CROSS_TENANT: `想改去的時段不是這位教練的，${SUFFIX}`,
-  LATE_CANCEL_NO_REBOOK: `你在想改去的時段有臨時取消的紀錄，不能再約這個時段，${SUFFIX}`,
-  PURCHASE_EXPIRES_BEFORE_CLASS: `想改去的時段在你的堂數到期日之後，請改選到期日之前的時段，或不附時段直接送出`,
+  LATE_CANCEL_NO_REBOOK: `您在想改去的時段有臨時取消的紀錄，不能再約這個時段，${SUFFIX}`,
+  PURCHASE_EXPIRES_BEFORE_CLASS: `想改去的時段在您的堂數到期日之後，請改選到期日之前的時段，或不附時段直接送出`,
 }
 
 /** toBookingAppError 轉好的錯誤 → 請假對話框要顯示的錯誤（只換訊息，代碼不變） */

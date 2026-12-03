@@ -108,13 +108,13 @@ export function describeTimelineEvent(
   }
 }
 
-/** 第二行的操作人：學員端只分「你／教練／系統」；教練端有名稱時寫「名稱（身分）」 */
+/** 第二行的操作人：學員端只分「您／教練／系統」；教練端有名稱時寫「名稱（身分）」 */
 export function timelineActorLabel(
   entry: Pick<TimelineEntry, 'actorRole' | 'actorName'>,
   viewer: Viewer,
 ): string {
   if (viewer === 'customer') {
-    return entry.actorRole === 'customer' ? '你' : actorRoleLabel(entry.actorRole, 'customer')
+    return entry.actorRole === 'customer' ? '您' : actorRoleLabel(entry.actorRole, 'customer')
   }
   const role = actorRoleLabel(entry.actorRole, 'tenant')
   if (entry.actorRole === 'system' || !entry.actorName) return role

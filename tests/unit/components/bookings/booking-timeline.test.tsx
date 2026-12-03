@@ -55,7 +55,7 @@ describe('BookingTimeline', () => {
     expect(rows[2]).toContain('陳小明（學員）')
   })
 
-  it('學員端不出現 Owner、助教與操作人名稱，只寫「你／教練／系統」', () => {
+  it('學員端不出現 Owner、助教與操作人名稱，只寫「您／教練／系統」', () => {
     const withOwner: TimelineEntry[] = [
       entries[0]!,
       entries[1]!,
@@ -80,7 +80,7 @@ describe('BookingTimeline', () => {
     expect(rows[0]).toContain('教練 · 原因：')
     expect(rows[1]).toContain('教練')
     expect(rows[2]).toContain('系統')
-    expect(rows[3]).toContain('你')
+    expect(rows[3]).toContain('您')
   })
 
   it('有原因的列顯示「原因：」', () => {
@@ -237,10 +237,10 @@ describe('BookingTimeline：第 2 階段的事件', () => {
     expect(text).toContain('教練同意請假申請（改期）')
     expect(text).toContain('處理說明：名額已經排滿')
     const rows = rowTexts()
-    expect(rows.find((r) => r.includes('送出請假申請'))).toContain('你 · 原因：家裡臨時有事')
+    expect(rows.find((r) => r.includes('送出請假申請'))).toContain('您 · 原因：家裡臨時有事')
   })
 
-  it('學員端看自己做的事：句首不寫「學員」，第二行是「你」（示意圖 M2）', () => {
+  it('學員端看自己做的事：句首不寫「學員」，第二行是「您」（示意圖 M2）', () => {
     const own: TimelineEntry[] = [
       entry('s1', 'leave_request.submitted', 'customer', {
         requested_slot_id: 'slot-9',
@@ -260,9 +260,9 @@ describe('BookingTimeline：第 2 階段的事件', () => {
       li.querySelector('div > div:last-child')?.textContent,
     ])
     expect(lines).toEqual([
-      ['取消預約・改發補堂 1 堂', '你'],
-      ['撤回請假申請', '你'],
-      ['送出請假申請（想改到 12/6 14:00）', '你'],
+      ['取消預約・改發補堂 1 堂', '您'],
+      ['撤回請假申請', '您'],
+      ['送出請假申請（想改到 12/6 14:00）', '您'],
     ])
     unmount()
     // 教練端照舊寫「學員」

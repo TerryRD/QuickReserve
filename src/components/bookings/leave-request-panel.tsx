@@ -111,7 +111,7 @@ function resultContent(
         ? `${detail}。這堂課照常上課`
         : '這堂課照常上課'
     case 'withdrawn': {
-      const who = viewer === 'customer' ? '你' : '學員'
+      const who = viewer === 'customer' ? '您' : '學員'
       return request.handledAt
         ? `${who}在 ${formatTaipeiShortMonthDayTime(request.handledAt)} 撤回了這次申請`
         : `${who}撤回了這次申請`

@@ -381,7 +381,7 @@ describe('預約確認頁（M5）', () => {
         }}
       />,
     )
-    expect(out).toContain('你的堂數在這堂課之前就到期了')
+    expect(out).toContain('您的堂數在這堂課之前就到期了')
     expect(out).toContain('改選其他時段')
     expect(out).toContain('去購買堂數')
     expect(out).not.toContain('確認預約')

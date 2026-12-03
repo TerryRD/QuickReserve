@@ -122,20 +122,22 @@ export default async function BookConfirmPage({
     if (guard) return <RescheduleBlockedNotice {...guard} />
   }
 
-  const activePurchase = await findActivePurchaseForBooking(
-    supabase,
-    session.userId,
-    slot.service_id,
-  )
-
-  // No active purchase → empty state pointing to packages
-  if (!activePurchase) {
-    return (
-      <BookNoBalanceView
-        tenant={tenant ? { name: tenant.name, slug: tenant.slug } : null}
-        serviceName={service?.name ?? null}
-      />
+  // 沒有可用的堂數 → 請學員先購買。只限一般預約：改期沿用原預約的堂數（資料庫的改期函式不會再扣一堂），
+  // 剩餘堂數是 0 也能改期，所以改期模式不做這道檢查（上面已確認原預約可以改期）。
+  if (!rescheduleFrom) {
+    const activePurchase = await findActivePurchaseForBooking(
+      supabase,
+      session.userId,
+      slot.service_id,
     )
+    if (!activePurchase) {
+      return (
+        <BookNoBalanceView
+          tenant={tenant ? { name: tenant.name, slug: tenant.slug } : null}
+          serviceName={service?.name ?? null}
+        />
+      )
+    }
   }
 
   // Fetch all active purchases (with package name) for visual radio list

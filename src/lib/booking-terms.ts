@@ -143,7 +143,7 @@ export function actorRoleLabel(role: ActorRole, viewer: Viewer): string {
 /**
  * 歷程事件 → 一行白話描述。未知事件回傳「其他紀錄」，不得回傳事件代碼。
  * 學員看自己做的事（viewer 是 customer、操作人也是學員）時句首不寫「學員」，
- * 例：「送出請假申請」（第二行的操作人寫「你」，示意圖 M2）；教練端不變。
+ * 例：「送出請假申請」（第二行的操作人寫「您」，示意圖 M2）；教練端不變。
  */
 export function describeActivity(
   row: { event: string; actor_role: ActorRole; detail: Record<string, unknown> | null },

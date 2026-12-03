@@ -17,7 +17,7 @@ export const BOOK_FORM_TEXT = {
   footnote: '送出後預約立即成立。',
   rescheduleFootnote: '原預約會取消，新預約立即成立。',
   expiresBeforeClass: '到期日早於上課時間，這堂課不能用',
-  allExpiredTitle: '你的堂數在這堂課之前就到期了',
+  allExpiredTitle: '您的堂數在這堂課之前就到期了',
 } as const
 
 /** 教練公開頁上方的說明（教練沒有填自我介紹時；計畫任務 21 Step 1b） */
