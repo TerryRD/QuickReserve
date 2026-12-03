@@ -10,6 +10,14 @@
 --      「來源＝補堂」的欄位 origin 第 1 階段已加好，這次只差這個連結（§9.3）。
 --   3. 新表 leave_requests（請假申請，§3.7、§7.2）。
 --      只能經由資料庫函式寫入；讀取：學員看自己的、Owner 看整個租戶、助教看自己時段的、平台管理員唯讀。
+--      助教要在清單顯示別的教練時段的「有請假申請」標記，用 team_pending_leave_booking_ids
+--      （在 20261203100300），只回預約 id，讀不到原因與處理說明。
+--
+-- 修改紀錄：2026-12-02 依 terry 決定，請假申請的讀取規則放寬為「同一個教練團隊的在職助教也讀得到
+--   別的教練時段的申請」（原本助教只讀得到自己時段的）；新增、修改、刪除的權限不變。
+-- 修改紀錄：2026-12-03 依 terry 決定收回 12/2 的放寬：讀取規則改回助教只看自己時段的；
+--   別的教練時段改由新函式 team_pending_leave_booking_ids 只回「有審核中請假申請」的預約 id（標記用），
+--   不透露原因與處理說明（那兩樣只有該時段的教練與 Owner 看得到）。
 --
 -- 執行後驗證：
 --   select column_name from information_schema.columns
@@ -103,7 +111,9 @@ create policy leave_requests_select on public.leave_requests
     or tenant_id in (select current_user_owner_tenant_ids())
     -- 學員：自己的
     or customer_id = (select auth.uid())
-    -- 助教：只看自己時段的預約（沿用第 1 階段的 is_own_slot_booking）
+    -- 助教：只看自己時段的預約（沿用第 1 階段的 is_own_slot_booking）。
+    -- 助教要在清單顯示別的教練時段的「有請假申請」標記，用 team_pending_leave_booking_ids（在 20261203100300），
+    -- 讀不到原因與處理說明（2026-12-03 terry 決定，收回 12/2 的放寬）。
     or (
       tenant_id in (select current_user_tenant_ids())
       and public.is_own_slot_booking(booking_id)
