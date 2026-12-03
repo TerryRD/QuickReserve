@@ -555,14 +555,15 @@ await main.rec.run(async () => {
     eq('請假 同意改期被擋：申請仍審核中', (await leave(req))?.status, 'pending')
     eq('請假 同意改期被擋：原預約仍是已確認', await status(bB), 'confirmed')
 
-    // 現況（已回報）：送請假時附的時段只檢查狀態與名額，不檢查活動；要等教練按同意才擋。
+    // 送請假時附被擋的時段：送出當下就擋（20261203100300 的 check_leave_reschedule_target，#90）
     const bC = await insertBooking('confirmed', await soon('mOwner', 'sv1'), 'C')
-    await ok(
+    await err(
       'submit_leave_request',
-      '請假（現況，已回報）送請假時附被擋的時段，送出不會被擋',
+      '請假 送請假時附被擋的時段，送出當下就擋',
       U('C'),
       FN.submit,
       [bC, '臨時要出差', sL],
+      BLOCKED,
     )
   }
 
