@@ -24,7 +24,7 @@
 --     join public.services sv on sv.id = b.service_id
 --    where b.status = 'pending' and s.start_at > now()
 --    order by s.start_at;
---   -- B. 已過上課時間卻還是待確認的預約（這次不動，列出來給 terry 決定）
+--   -- B. 已過上課時間卻還是待確認的預約（第一段不改成已確認；本檔第二段會以人數不足（系統）取消並退回堂數）
 --   select b.id, b.customer_id, s.start_at
 --     from public.bookings b join public.availability_slots s on s.id = b.slot_id
 --    where b.status = 'pending' and s.start_at <= now();

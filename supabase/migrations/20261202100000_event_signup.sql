@@ -120,7 +120,11 @@
 --     'public.event_signup_find(uuid,text,text,text)', 'execute');                       -- 預期 true
 --
 -- 回滾（還沒有任何活動資料時才可以直接用；有資料時先跟 terry 確認）：
---   若已執行 20261202100100_event_signup_cron.sql，先照那個檔的「還原」把每日工作改回去。
+--   先退掉掛在本檔之上的檔（有執行過才需要），順序：
+--     1. 20261204100000_event_slot_blocking.sql 的「還原」——它的預約表檢查會讀活動表，
+--        活動表先刪掉的話，之後每一筆預約都會失敗（資料庫不會擋這個刪除）。
+--     2. 20261204100100_event_signup_followups.sql 的「還原」。
+--     3. 20261202100100_event_signup_cron.sql 的「還原」，把每日工作改回去。
 --   drop function if exists public.event_daily_cleanup();
 --   drop function if exists public.event_cancel(uuid, text);
 --   drop function if exists public.event_signup_tenant_action(uuid, text, text, boolean);
