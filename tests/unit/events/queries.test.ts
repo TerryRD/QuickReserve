@@ -238,6 +238,37 @@ describe('listSignupStatRows：整個教練團隊各場活動的統計欄位', (
     expect(builders).toHaveLength(1)
   })
 
+  it('活動 id 每批最多 200 個（「已結束」分頁的活動會累積，避免查詢網址太長），每批各自讀到底', async () => {
+    const eventIds = Array.from({ length: 401 }, (_, i) => `e${i}`) // 3 批：200、200、1
+    const { client, builders } = pagedClient([
+      { data: page(0, 1000), error: null }, // 第一批剛好一頁 → 再讀一頁
+      { data: page(1000, 1), error: null },
+      { data: page(2000, 2), error: null },
+      { data: page(3000, 3), error: null },
+    ])
+    const rows = await listSignupStatRows(client as AnyClient, eventIds)
+    expect(rows).toHaveLength(1000 + 1 + 2 + 3)
+    const chunks = builders.map((b) => b.in.mock.calls[0]![1] as string[])
+    expect(chunks.map((c) => c.length)).toEqual([200, 200, 200, 1])
+    expect(new Set(chunks.flat())).toEqual(new Set(eventIds))
+    expect(builders.map((b) => b.range!.mock.calls[0])).toEqual([
+      [0, 999],
+      [1000, 1999],
+      [0, 999],
+      [0, 999],
+    ])
+  })
+
+  it('第一批成功、第二批失敗：丟錯，不回第一批', async () => {
+    silence()
+    const eventIds = Array.from({ length: 201 }, (_, i) => `e${i}`)
+    const { client } = pagedClient([
+      { data: page(0, 3), error: null },
+      { data: null, error: DB_ERROR },
+    ])
+    await expectReadFailed(listSignupStatRows(client as AnyClient, eventIds))
+  })
+
   it('任何一頁查詢失敗都丟錯，不回部分或空的結果', async () => {
     silence()
     const first = pagedClient([{ data: null, error: DB_ERROR }])

@@ -7,6 +7,7 @@ import { fakeAdmin, fakeBuilder, type FakeBuilder } from './helpers/fake-supabas
  *   - 查重一次查完：發過的略過、沒發過的照發；查重查詢失敗時照舊處理、不漏發
  *   - 總時限：超時就停並標明，沒做的留給下一輪
  *   - 同一台主機上一輪還在跑就跳過
+ *   - 掃預約分頁讀到底（資料庫一次最多回 1000 筆）：第 1001 筆也會處理；任何一頁失敗就停、不送提醒
  */
 const {
   createSupabaseAdminClient,
@@ -64,8 +65,21 @@ const logRow = (userId: string, type: string, relatedId: string, scheduledFor: s
   scheduled_for: scheduledFor,
 })
 
+type Builder = FakeBuilder & Record<'order' | 'range', ReturnType<typeof vi.fn>>
+
+/** 掃預約那一查的假查詢：補上分頁用的 order／range */
+function pagedBuilder(result: unknown): Builder {
+  const b = fakeBuilder(result) as Builder
+  b.order = vi.fn(() => b)
+  b.range = vi.fn(() => b)
+  return b
+}
+
 type Setup = {
-  bookings: unknown
+  /** 每次查都回同一個結果 */
+  bookings?: unknown
+  /** 依序回每一頁的結果（用完回空頁）；給了就不用 bookings */
+  bookingPages?: unknown[]
   log?: () => FakeBuilder
   owners?: unknown[]
   /** 讀負責人那一查的整個結果（給了就蓋過 owners，用來測查詢失敗） */
@@ -77,12 +91,26 @@ type Setup = {
   dueReminder?: () => FakeBuilder
 }
 
+const rowsOf = <T>(make: (i: number) => T, from: number, n: number) =>
+  Array.from({ length: n }, (_, i) => make(from + i))
+
 const noRows = () => fakeBuilder({ data: [], error: null })
 
-function setup({ bookings, log, owners = [], ownersResult, noShow, expire, dueReminder }: Setup) {
+function setup({
+  bookings,
+  bookingPages,
+  log,
+  owners = [],
+  ownersResult,
+  noShow,
+  expire,
+  dueReminder,
+}: Setup) {
+  let page = 0
   const admin = fakeAdmin(
     {
-      bookings: () => fakeBuilder(bookings),
+      bookings: () =>
+        pagedBuilder(bookingPages ? (bookingPages[page++] ?? { data: [], error: null }) : bookings),
       notification_log: log ?? (() => fakeBuilder({ data: [], error: null })),
       tenant_members: () => fakeBuilder(ownersResult ?? { data: owners, error: null }),
     },
@@ -285,6 +313,24 @@ describe('簽到提醒排程路由', () => {
       expect(notifyCheckinReminder).not.toHaveBeenCalled()
     })
 
+    it('掃預約第二頁失敗 → 500，不送任何通知、不標未出席（第一頁的也不送）', async () => {
+      const admin = setup({
+        bookingPages: [
+          { data: rowsOf((i) => booking(`b${i}`, `stu-${i}`, UPCOMING), 0, 1000), error: null },
+          { data: null, error: { message: 'db down' } },
+        ],
+      })
+
+      const res = await GET(req())
+
+      expect(res.status).toBe(500)
+      expect(await res.json()).toMatchObject({ error: 'db down' })
+      expect(notifyCheckinReminder).not.toHaveBeenCalled()
+      expect(notifyCheckinMissingStudent).not.toHaveBeenCalled()
+      expect(notifyCheckinMissingCoach).not.toHaveBeenCalled()
+      expect(admin.rpc).not.toHaveBeenCalledWith('mark_no_show_bookings')
+    })
+
     it('讀負責人失敗 → 500＋ownersFailed；學員與時段教練照送、標未出席照做，只有負責人那份不送', async () => {
       const admin = setup({
         bookings: {
@@ -333,6 +379,75 @@ describe('簽到提醒排程路由', () => {
     })
   })
 
+  describe('掃預約分頁讀到底', () => {
+    const bookingsBuilders = (admin: ReturnType<typeof fakeAdmin>) =>
+      admin.from.mock.results
+        .filter((_, i) => admin.from.mock.calls[i]![0] === 'bookings')
+        .map((r) => r.value as Builder)
+
+    it('依 id 排序、從第 0 筆開始讀；條件照舊', async () => {
+      const admin = setup({ bookings: { data: [], error: null } })
+
+      await GET(req())
+
+      const [b] = bookingsBuilders(admin)
+      expect(b!.select.mock.calls[0]![0]).toContain('availability_slots!inner(')
+      expect(b!.eq).toHaveBeenCalledWith('status', 'confirmed')
+      expect(b!.order.mock.calls).toEqual([['id']])
+      expect(b!.range).toHaveBeenCalledWith(0, 999)
+    })
+
+    it('剛好 1000 筆：再讀一頁（0 筆）才停，1000 筆都提醒', async () => {
+      const admin = setup({
+        bookingPages: [
+          { data: rowsOf((i) => booking(`b${i}`, `stu-${i}`, UPCOMING), 0, 1000), error: null },
+          { data: [], error: null },
+        ],
+      })
+
+      const body = await (await GET(req())).json()
+
+      const builders = bookingsBuilders(admin)
+      expect(builders).toHaveLength(2)
+      expect(builders[1]!.range).toHaveBeenCalledWith(1000, 1999)
+      expect(notifyCheckinReminder).toHaveBeenCalledTimes(1000)
+      expect(body).toMatchObject({ scanned: 1000, reminders: 1000 })
+    })
+
+    it('1001 筆：第 1001 筆（第二頁）的預約也有處理', async () => {
+      const admin = setup({
+        bookingPages: [
+          { data: rowsOf((i) => booking(`b${i}`, `stu-${i}`, UPCOMING), 0, 1000), error: null },
+          { data: [booking('b1000', 'stu-1000', UPCOMING)], error: null },
+        ],
+      })
+
+      const res = await GET(req())
+      const body = await res.json()
+
+      expect(res.status).toBe(200)
+      expect(bookingsBuilders(admin)).toHaveLength(2)
+      expect(notifyCheckinReminder).toHaveBeenCalledTimes(1001)
+      expect(notifyCheckinReminder).toHaveBeenCalledWith('stu-1000', '團體課', UPCOMING, 'b1000')
+      expect(body).toMatchObject({ scanned: 1001, reminders: 1001 })
+    })
+
+    it('每一頁都帶了中止訊號', async () => {
+      const admin = setup({
+        bookingPages: [
+          { data: rowsOf((i) => booking(`b${i}`, `stu-${i}`, UPCOMING), 0, 1000), error: null },
+          { data: [], error: null },
+        ],
+      })
+
+      await GET(req())
+
+      for (const b of bookingsBuilders(admin)) {
+        expect(b.abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal))
+      }
+    })
+  })
+
   describe('總時限', () => {
     it('送通知超過總時限 → 503、標明停在送通知、這一輪不標未出席', async () => {
       const admin = setup({ bookings: { data: [booking('b1', 'stu-1', UPCOMING)], error: null } })
@@ -367,7 +482,7 @@ describe('簽到提醒排程路由', () => {
     })
 
     it('每句查詢都帶了中止訊號', async () => {
-      const bookingsBuilder = fakeBuilder({ data: [], error: null })
+      const bookingsBuilder = pagedBuilder({ data: [], error: null })
       const noShowBuilder = fakeBuilder({ data: 0, error: null })
       createSupabaseAdminClient.mockReturnValue(
         fakeAdmin(

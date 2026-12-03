@@ -17,6 +17,7 @@ import { rejectUnauthorizedCron } from '@/lib/cron-auth'
 import { createCronBudget, settleWithin } from '@/lib/cron-budget'
 import { fetchSentCheckinKeys, sentKey } from '@/lib/checkin-reminder-dedup'
 import { notifyLeaveAutoRejected, notifyLeaveReminder } from '@/lib/notify-leave'
+import { readAllPages } from '@/lib/supabase/read-all'
 
 /** 平台強制上限（秒）。必須比排程間隔（60 秒）短，上一輪才一定會在下一輪之前結束。 */
 export const maxDuration = 30
@@ -140,22 +141,33 @@ async function runCheckin(admin: Admin, budget: Budget, now: Date): Promise<Next
   const from = new Date(now.getTime() - 2 * 3600 * 1000).toISOString()
   const to = new Date(now.getTime() + 3 * 3600 * 1000).toISOString() // +3h must cover the max reminder lead (tenants.checkin_reminder_minutes is DB-capped at 180)
 
-  const { data, error } = await admin
-    .from('bookings')
-    .select(
-      'id, slot_id, customer_id, tenant_id, status, checked_in_at, customers(display_name), services(name), tenants(checkin_reminder_minutes), availability_slots!inner(start_at, tenant_members(user_id))',
+  // 資料庫一次最多回 1000 筆，超過時不報錯、只回前 1000 筆，所以分頁讀到底（依 id 排序才穩定）。
+  // 每一頁都帶總時限的中止訊號；任何一頁失敗就停，不拿部分結果去送提醒。
+  let rows: Row[]
+  try {
+    const data = await readAllPages(
+      (pageFrom, pageTo) =>
+        admin
+          .from('bookings')
+          .select(
+            'id, slot_id, customer_id, tenant_id, status, checked_in_at, customers(display_name), services(name), tenants(checkin_reminder_minutes), availability_slots!inner(start_at, tenant_members(user_id))',
+          )
+          .eq('status', 'confirmed')
+          .is('checked_in_at', null)
+          .gte('availability_slots.start_at', from)
+          .lte('availability_slots.start_at', to)
+          .order('id')
+          .range(pageFrom, pageTo)
+          .abortSignal(budget.signal()),
+      (error) => new Error((error as { message?: string } | null)?.message ?? '讀取預約失敗'),
     )
-    .eq('status', 'confirmed')
-    .is('checked_in_at', null)
-    .gte('availability_slots.start_at', from)
-    .lte('availability_slots.start_at', to)
-    .abortSignal(budget.signal())
-  if (error) {
+    rows = data as unknown as Row[]
+  } catch (err) {
     if (budget.expired()) return timedOutResponse('scan', now)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    const message = err instanceof Error ? err.message : String(err)
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 
-  const rows = (data ?? []) as unknown as Row[]
   const byId = new Map(rows.map((r) => [r.id, r]))
 
   const planned = planCheckinReminders(

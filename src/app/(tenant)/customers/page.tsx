@@ -47,11 +47,16 @@ export default async function CustomersPage({
   const status: StatusFilter = rawStatus === 'active' || rawStatus === 'blocked' ? rawStatus : 'all'
 
   // 1) Tenant customers + nested customer profile
-  const { data: customerRows } = await supabase
+  const { data: customerRows, error: customersError } = await supabase
     .from('tenant_customers')
     .select('customer_id, is_blocked, created_at, customers(id, display_name, phone)')
     .eq('tenant_id', session.tenantId)
     .order('created_at', { ascending: false })
+  // 讀取失敗要擋下（整頁顯示讀取失敗），不可顯示成「沒有學員」
+  if (customersError) {
+    console.error('[customers] 讀取學員失敗', customersError)
+    throw new Error('讀取學員失敗')
+  }
 
   // 2) Bookings (single tenant-wide fetch, group in JS)
   const { data: bookings, error: bookingsError } = await supabase
