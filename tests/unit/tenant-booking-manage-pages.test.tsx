@@ -445,6 +445,20 @@ describe('預約管理清單分頁（一頁 20 筆）', () => {
     expect(out).toContain('這一頁是第 41～45 筆')
   })
 
+  it('改讀最後一頁時剛好有人取消、又回範圍超出：顯示第 1 頁，頁碼也是第 1 頁', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', outOfRange, list(rows(20), 45), outOfRange, list(rows(20), 40))
+    const out = await pagedList({ page: '9' })
+    expect(rangeCalls()).toEqual([
+      [160, 179],
+      [0, 19],
+      [40, 59],
+      [0, 19],
+    ])
+    expect(out).toContain('第 <b class="text-foreground">1</b> 頁，共 2 頁')
+    expect(out).toContain('這一頁是第 1～20 筆')
+  })
+
   it('資料庫回範圍超出、其實總共 20 筆以內：顯示第 1 頁', async () => {
     pendingLeaves(ok([]))
     queue('bookings', outOfRange, list(rows(3), 3))

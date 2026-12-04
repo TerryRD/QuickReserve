@@ -97,7 +97,13 @@ export default async function TenantBookingsPage({
   if (!skipBookings && page > totalPages(total)) {
     page = totalPages(total)
     if (page !== loadedPage) {
-      ;({ rows: bookings, total } = (await loadBookings(page)) ?? (await loadFirstPage()))
+      let last = await loadBookings(page)
+      // 讀最後一頁之間剛好有人取消、又超出範圍：改顯示第 1 頁，頁碼也跟著改
+      if (!last) {
+        page = 1
+        last = await loadFirstPage()
+      }
+      ;({ rows: bookings, total } = last)
     }
   }
   const paging = pageSummary(page, total, bookings.length)
