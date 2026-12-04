@@ -41,7 +41,7 @@
     "@tiptap/react": "^3.23.6",
     "@tiptap/starter-kit": "^3.23.6",
     "@types/web-push": "^3.6.4",
-    "@zxcvbn-ts/core": "^3.0.4",
+    "@zxcvbn-ts/core": "^4.3.0",
     "@zxcvbn-ts/language-common": "^3.0.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
