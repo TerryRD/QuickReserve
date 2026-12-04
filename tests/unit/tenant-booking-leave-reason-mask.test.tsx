@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 
-type Result = { data: unknown; error: { message: string } | null }
+type Result = { data: unknown; error: { message: string } | null; count?: number | null }
 
 const h = vi.hoisted(() => ({
   session: null as unknown,
@@ -201,7 +201,7 @@ function listBooking(memberId: string, cancel: Record<string, unknown>) {
 }
 
 async function listPage(memberId: string, cancel: Record<string, unknown>): Promise<string> {
-  queue('bookings', ok([listBooking(memberId, cancel)]))
+  queue('bookings', { data: [listBooking(memberId, cancel)], error: null, count: 1 })
   if ((h.session as { role: string }).role === 'tenant_staff') queue('tenant_members', ok(MEMBERS))
   return html(TenantBookingsPage({ searchParams: Promise.resolve({}) }))
 }
