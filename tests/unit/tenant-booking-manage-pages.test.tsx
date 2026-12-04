@@ -7,7 +7,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 
-type Result = { data: unknown; error: { message: string } | null; count?: number | null }
+type Result = {
+  data: unknown
+  error: { message: string; code?: string } | null
+  count?: number | null
+}
 type Call = { table: string; method: string; args: unknown[] }
 
 const h = vi.hoisted(() => ({
@@ -419,6 +423,51 @@ describe('預約管理清單分頁（一頁 20 筆）', () => {
     ])
     expect(out).toContain('第 <b class="text-foreground">3</b> 頁，共 3 頁')
     expect(out).not.toContain('尚無預約')
+  })
+
+  // 資料庫遇到起始列超過總筆數時，回「範圍超出」錯誤（PGRST103），不是空清單＋總筆數
+  const outOfRange: Result = {
+    data: null,
+    error: { message: 'Requested range not satisfiable', code: 'PGRST103' },
+    count: null,
+  }
+
+  it('網址頁數超過最後一頁、資料庫回範圍超出：先讀第 1 頁拿總筆數，再顯示最後一頁', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', outOfRange, list(rows(20), 45), list(rows(5), 45))
+    const out = await pagedList({ page: '9' })
+    expect(rangeCalls()).toEqual([
+      [160, 179],
+      [0, 19],
+      [40, 59],
+    ])
+    expect(out).toContain('第 <b class="text-foreground">3</b> 頁，共 3 頁')
+    expect(out).toContain('這一頁是第 41～45 筆')
+  })
+
+  it('資料庫回範圍超出、其實總共 20 筆以內：顯示第 1 頁', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', outOfRange, list(rows(3), 3))
+    const out = await pagedList({ page: '2' })
+    expect(rangeCalls()).toEqual([
+      [20, 39],
+      [0, 19],
+    ])
+    expect(out).toContain('共 <b class="text-foreground">3</b> 筆')
+    expect(out).not.toContain('尚無預約')
+  })
+
+  it('資料庫回範圍超出、其實沒有預約：顯示尚無預約', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', outOfRange, list([], 0))
+    const out = await pagedList({ page: '2' })
+    expect(out).toContain('尚無預約')
+  })
+
+  it('第 1 頁就回範圍超出（不該發生）：當讀取失敗，不無限重讀', async () => {
+    pendingLeaves(ok([]))
+    queue('bookings', outOfRange)
+    await expect(pagedList({})).rejects.toThrow('讀取預約失敗')
   })
 
   it('網址頁數不是正整數：當第 1 頁', async () => {

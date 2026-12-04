@@ -71,6 +71,8 @@ export default async function TenantBookingsPage({
     if (filter === LEAVE_FILTER) query = query.in('id', [...pendingLeaveIds])
     else if (filter && filter !== 'all') query = query.eq('status', filter)
     const { data, error, count } = await query.range(from, to)
+    // 起始列超過總筆數時，資料庫回「範圍超出」（PGRST103），不是空清單＋總筆數：回 null 交給下面改讀
+    if (error?.code === 'PGRST103' && page > 1) return null
     // 讀取失敗或算不出總筆數：整頁顯示讀取失敗，不當成沒有預約、不顯示錯的頁數
     if (error || !data || typeof count !== 'number') {
       console.error('[bookings] 讀取預約失敗', error)
@@ -81,11 +83,22 @@ export default async function TenantBookingsPage({
   // 「請假申請」篩選沒有任何審核中的申請時，不必再查預約
   const skipBookings = filter === LEAVE_FILTER && pendingLeaveIds.size === 0
   let page = parsePage(rawPage)
-  let { rows: bookings, total } = skipBookings ? { rows: [], total: 0 } : await loadBookings(page)
+  // 讀第 1 頁不會超出範圍，一定有結果（失敗會丟錯）
+  const loadFirstPage = async () => (await loadBookings(1))!
+  let loaded = skipBookings ? { rows: [], total: 0 } : await loadBookings(page)
+  let loadedPage = page
+  // 超出範圍：先讀第 1 頁拿到總筆數
+  if (!loaded) {
+    loadedPage = 1
+    loaded = await loadFirstPage()
+  }
+  let { rows: bookings, total } = loaded
   // 網址的頁數超過最後一頁（例如預約被取消後少了一頁，或手動改網址）：改顯示最後一頁，不顯示空白
   if (!skipBookings && page > totalPages(total)) {
     page = totalPages(total)
-    ;({ rows: bookings, total } = await loadBookings(page))
+    if (page !== loadedPage) {
+      ;({ rows: bookings, total } = (await loadBookings(page)) ?? (await loadFirstPage()))
+    }
   }
   const paging = pageSummary(page, total, bookings.length)
 
