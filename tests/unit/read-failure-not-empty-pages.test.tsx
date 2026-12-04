@@ -35,10 +35,11 @@ const DB_ERROR = { message: 'boom', code: 'XX000' }
 const ok = (data: unknown) => ({ data, error: null })
 const failed = { data: null, error: DB_ERROR }
 
-/** 假查詢多一個 order（fake-supabase 沒有） */
+/** 假查詢多 order、range（fake-supabase 沒有） */
 function query(result: unknown): FakeBuilder {
-  const b = fakeBuilder(result) as FakeBuilder & { order: ReturnType<typeof vi.fn> }
+  const b = fakeBuilder(result) as FakeBuilder & Record<'order' | 'range', ReturnType<typeof vi.fn>>
   b.order = vi.fn(() => b)
+  b.range = vi.fn(() => b)
   return b
 }
 
@@ -51,21 +52,27 @@ beforeEach(() => {
 describe('學員頁：讀預約失敗', () => {
   function setup(bookings: unknown) {
     createSupabaseServerClient.mockResolvedValue(
-      fakeAdmin({
-        tenant_customers: () =>
-          query(
-            ok([
-              {
-                customer_id: 'c1',
-                is_blocked: false,
-                created_at: '2026-11-01T00:00:00Z',
-                customers: { id: 'c1', display_name: '張小安', phone: '0912000000' },
-              },
-            ]),
-          ),
-        bookings: () => query(bookings),
-        customer_purchases: () => query(ok([])),
-      }),
+      fakeAdmin(
+        {
+          tenant_customers: () =>
+            query(
+              ok([
+                {
+                  customer_id: 'c1',
+                  is_blocked: false,
+                  created_at: '2026-11-01T00:00:00Z',
+                  customers: { id: 'c1', display_name: '張小安', phone: '0912000000' },
+                },
+              ]),
+            ),
+          customer_purchases: () => query(ok([])),
+        },
+        // 預約數與近期預約由資料庫函式加總（20261205100200_booking_aggregates.sql）
+        {
+          tenant_customer_booking_stats: () => query(bookings),
+          tenant_customer_recent_bookings: () => query(ok([])),
+        },
+      ),
     )
   }
   const load = async () =>

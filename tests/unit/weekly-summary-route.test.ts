@@ -1,9 +1,12 @@
 // @vitest-environment node
 // 每週預覽排程路由（src/app/api/cron/weekly-summary/route.ts）：
-//   - 預約那一查必須用 inner join（availability_slots!inner）：時間條件才會過濾預約本身
-//   - 資料庫一次最多回 1000 筆：兩查都分頁讀到底，第 1001 筆的人也要算到、也要收到推播
-//   - 任何一查（第一頁或第二頁）失敗：整支回失敗，一則推播都不送
-//   - 「下週 N 個預約／時段」的計算照舊（同一人多筆加總）
+//   - 下週人數由資料庫函式加總（20261205100200_booking_aggregates.sql）：
+//     weekly_summary_customer_counts（學員下週預約數）、weekly_summary_member_counts（在職教練下週時段數）
+//   - 週界由路由算好傳進函式：台灣時間下週一 00:00（同一個值也是推播的去重值）
+//   - 函式回一人一列，人數仍可能超過 1000：分頁讀到底，第 1001 位也要收到推播
+//   - 任何一頁失敗（含資料庫還沒有函式）：整支回失敗，一則推播都不送
+//   - 同時是學員與教練的人只收學員那則
+// 「下週以外的預約不算」「已取消不算」「只算在職成員」在資料庫測試（tests/db/booking-aggregates.test.ts）驗證。
 // 不連任何資料庫：連線換成假的。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeAdmin, fakeBuilder, type FakeBuilder } from './helpers/fake-supabase'
@@ -22,42 +25,42 @@ vi.mock('@/lib/push', () => ({ pushToUser }))
 import { GET } from '@/app/api/cron/weekly-summary/route'
 
 type Builder = FakeBuilder & Record<'order' | 'range', ReturnType<typeof vi.fn>>
+type Fn = 'weekly_summary_customer_counts' | 'weekly_summary_member_counts'
 
-// 2026-12-06（週日）20:00 台北時間 → 下週＝12/7（一）00:00～12/14 00:00 台北時間
+// 2026-12-06（週日）20:00 台北時間 → 下週＝12/7（一）00:00 台北時間
 const NOW = new Date('2026-12-06T12:00:00Z')
 const WEEK_START = '2026-12-06T16:00:00.000Z'
-const WEEK_END = '2026-12-13T16:00:00.000Z'
 const DB_ERROR = { message: 'boom' }
 
-const bookingRow = (customerId: string) => ({
-  customer_id: customerId,
-  availability_slots: { start_at: '2026-12-08T02:00:00+00:00' },
-})
-const slotRow = (userId: string | null) => ({ tenant_members: userId ? { user_id: userId } : null })
+const cust = (userId: string, n = 1) => ({ user_id: userId, booking_count: n })
+const coach = (userId: string, n = 1) => ({ user_id: userId, slot_count: n })
 const page = <T>(rows: T[]) => ({ data: rows, error: null })
 const rowsOf = <T>(make: (i: number) => T, from: number, n: number) =>
   Array.from({ length: n }, (_, i) => make(from + i))
 
-/** 每個資料表依序回 pages 的下一頁（用完回空頁）；記下每一次的 builder */
-function setup(pages: { bookings?: unknown[]; availability_slots?: unknown[] }) {
-  const builders: Record<'bookings' | 'availability_slots', Builder[]> = {
-    bookings: [],
-    availability_slots: [],
+/** 每支函式依序回 pages 的下一頁（用完回空頁）；記下每一次的 builder */
+function setup(pages: Partial<Record<Fn, unknown[]>>) {
+  const builders: Record<Fn, Builder[]> = {
+    weekly_summary_customer_counts: [],
+    weekly_summary_member_counts: [],
   }
-  const make = (table: 'bookings' | 'availability_slots') => {
+  const make = (fn: Fn) => {
     let n = 0
     return () => {
-      const b = fakeBuilder(pages[table]?.[n++] ?? page([])) as Builder
+      const b = fakeBuilder(pages[fn]?.[n++] ?? page([])) as Builder
       b.order = vi.fn(() => b)
       b.range = vi.fn(() => b)
-      builders[table].push(b)
+      builders[fn].push(b)
       return b
     }
   }
-  const admin = fakeAdmin({
-    bookings: make('bookings'),
-    availability_slots: make('availability_slots'),
-  })
+  const admin = fakeAdmin(
+    {},
+    {
+      weekly_summary_customer_counts: make('weekly_summary_customer_counts'),
+      weekly_summary_member_counts: make('weekly_summary_member_counts'),
+    },
+  )
   createSupabaseAdminClient.mockReturnValue(admin)
   return { admin, builders }
 }
@@ -93,122 +96,126 @@ describe('每週預覽排程路由', () => {
     vi.restoreAllMocks()
   })
 
-  describe('預約那一查用 inner join', () => {
-    // 假連線無法模擬 PostgREST 的篩選（不會真的依 availability_slots.start_at 過濾），
-    // 所以用「select 必須帶 availability_slots!inner(」鎖住這個修正：
-    // 沒有 !inner 時，時間條件只過濾嵌入的時段欄位、不過濾預約，會把學員所有預約都算成下週。
-    it('select 帶 availability_slots!inner，時間條件下在嵌入的時段開始時間上', async () => {
-      const { builders } = setup({ bookings: [page([bookingRow('stu-1')])] })
+  describe('呼叫資料庫函式', () => {
+    it('兩支函式都帶下週一 00:00（台灣時間）、依 user_id 排序、從第 0 筆開始分頁；不再直接讀預約與時段表', async () => {
+      const { admin, builders } = setup({})
 
       const res = await GET(req())
 
       expect(res.status).toBe(200)
-      const b = builders.bookings[0]!
-      expect(b.select).toHaveBeenCalledTimes(1)
-      expect(b.select.mock.calls[0]![0]).toContain('availability_slots!inner(')
-      expect(b.in).toHaveBeenCalledWith('status', ['pending', 'confirmed'])
-      expect(b.gte).toHaveBeenCalledWith('availability_slots.start_at', WEEK_START)
-      expect(b.lt).toHaveBeenCalledWith('availability_slots.start_at', WEEK_END)
-    })
-
-    it('兩查都依 id 排序、從第 0 筆開始分頁', async () => {
-      const { builders } = setup({})
-
-      await GET(req())
-
-      for (const table of ['bookings', 'availability_slots'] as const) {
-        const b = builders[table][0]!
-        expect(b.order.mock.calls).toEqual([['id']])
+      expect(admin.rpc).toHaveBeenCalledWith('weekly_summary_customer_counts', {
+        p_week_start: WEEK_START,
+      })
+      expect(admin.rpc).toHaveBeenCalledWith('weekly_summary_member_counts', {
+        p_week_start: WEEK_START,
+      })
+      expect(admin.from).not.toHaveBeenCalled()
+      for (const fn of [
+        'weekly_summary_customer_counts',
+        'weekly_summary_member_counts',
+      ] as const) {
+        const b = builders[fn][0]!
+        expect(b.order.mock.calls).toEqual([['user_id']])
         expect(b.range).toHaveBeenCalledWith(0, 999)
       }
+    })
+
+    it.each([
+      ['台灣週日 20:00（排程時間）→ 隔天週一', '2026-12-06T12:00:00Z', '2026-12-06T16:00:00.000Z'],
+      [
+        '台灣週一 00:30 → 7 天後的週一（不是今天）',
+        '2026-12-06T16:30:00Z',
+        '2026-12-13T16:00:00.000Z',
+      ],
+      ['台灣週六 23:59 → 隔兩天的週一', '2026-12-05T15:59:00Z', '2026-12-06T16:00:00.000Z'],
+      [
+        'UTC 已是週日、台灣已是週一 07:00 → 7 天後的週一',
+        '2026-12-06T23:00:00Z',
+        '2026-12-13T16:00:00.000Z',
+      ],
+    ])('週界：%s', async (_name, now, weekStart) => {
+      vi.setSystemTime(new Date(now))
+      const { admin } = setup({})
+
+      const body = await (await GET(req())).json()
+
+      expect(admin.rpc).toHaveBeenCalledWith('weekly_summary_customer_counts', {
+        p_week_start: weekStart,
+      })
+      expect(body.weekStart).toBe(weekStart)
     })
   })
 
   describe('分頁讀到底', () => {
-    it('預約剛好 1000 筆：再讀一頁（0 筆）才停，1000 位學員都收到推播', async () => {
+    it('學員剛好 1000 位：再讀一頁（0 筆）才停，1000 位都收到推播', async () => {
       const { builders } = setup({
-        bookings: [page(rowsOf((i) => bookingRow(`stu-${i}`), 0, 1000)), page([])],
+        weekly_summary_customer_counts: [page(rowsOf((i) => cust(`stu-${i}`), 0, 1000)), page([])],
       })
 
       const body = await (await GET(req())).json()
 
-      expect(builders.bookings).toHaveLength(2)
-      expect(builders.bookings[1]!.range).toHaveBeenCalledWith(1000, 1999)
+      expect(builders.weekly_summary_customer_counts).toHaveLength(2)
+      expect(builders.weekly_summary_customer_counts[1]!.range).toHaveBeenCalledWith(1000, 1999)
       expect(pushToUser).toHaveBeenCalledTimes(1000)
       expect(body.sent).toBe(1000)
     })
 
-    it('預約 1001 筆：第 1001 筆（第二頁）的學員也有算到、也有收到推播', async () => {
-      const { builders } = setup({
-        bookings: [
-          page(rowsOf((i) => bookingRow(`stu-${i}`), 0, 1000)),
-          page([bookingRow('stu-1000')]),
+    it('學員 1001 位：第 1001 位（第二頁）也收到推播', async () => {
+      setup({
+        weekly_summary_customer_counts: [
+          page(rowsOf((i) => cust(`stu-${i}`), 0, 1000)),
+          page([cust('stu-1000', 4)]),
         ],
       })
 
       const body = await (await GET(req())).json()
 
-      expect(builders.bookings).toHaveLength(2)
       expect(pushToUser).toHaveBeenCalledTimes(1001)
-      expect(pushedBodies()['stu-1000']).toBe('下週您有 1 個預約')
+      expect(pushedBodies()['stu-1000']).toBe('下週您有 4 個預約')
       expect(body.sent).toBe(1001)
     })
 
-    it('同一位學員的預約跨頁：兩頁加總成一則推播', async () => {
-      setup({
-        bookings: [
-          page([...rowsOf((i) => bookingRow(`stu-${i}`), 0, 999), bookingRow('stu-x')]),
-          page([bookingRow('stu-x'), bookingRow('stu-x')]),
-        ],
-      })
-
-      await GET(req())
-
-      expect(pushedBodies()['stu-x']).toBe('下週您有 3 個預約')
-    })
-
-    it('時段 1001 個：第 1001 個時段的教練也有算到、也有收到推播', async () => {
+    it('教練 1001 位：第 1001 位（第二頁）也收到推播', async () => {
       const { builders } = setup({
-        availability_slots: [
-          page(rowsOf((i) => slotRow(`coach-${i}`), 0, 1000)),
-          page([slotRow('coach-1000')]),
+        weekly_summary_member_counts: [
+          page(rowsOf((i) => coach(`coach-${i}`), 0, 1000)),
+          page([coach('coach-1000', 7)]),
         ],
       })
 
       await GET(req())
 
-      expect(builders.availability_slots).toHaveLength(2)
-      expect(builders.availability_slots[1]!.range).toHaveBeenCalledWith(1000, 1999)
+      expect(builders.weekly_summary_member_counts).toHaveLength(2)
       expect(pushToUser).toHaveBeenCalledTimes(1001)
-      expect(pushedBodies()['coach-1000']).toBe('下週您有 1 個時段')
+      expect(pushedBodies()['coach-1000']).toBe('下週您有 7 個時段')
     })
   })
 
   describe('讀取失敗：整支回失敗、不送推播', () => {
     it.each([
-      ['預約第一頁失敗', { bookings: [{ data: null, error: DB_ERROR }] }],
+      ['學員函式第一頁失敗', { weekly_summary_customer_counts: [{ data: null, error: DB_ERROR }] }],
       [
-        '預約第二頁失敗',
+        '學員函式第二頁失敗',
         {
-          bookings: [
-            page(rowsOf((i) => bookingRow(`stu-${i}`), 0, 1000)),
+          weekly_summary_customer_counts: [
+            page(rowsOf((i) => cust(`stu-${i}`), 0, 1000)),
             { data: null, error: DB_ERROR },
           ],
         },
       ],
       [
-        '時段第一頁失敗',
+        '教練函式第一頁失敗',
         {
-          bookings: [page([bookingRow('stu-1')])],
-          availability_slots: [{ data: null, error: DB_ERROR }],
+          weekly_summary_customer_counts: [page([cust('stu-1')])],
+          weekly_summary_member_counts: [{ data: null, error: DB_ERROR }],
         },
       ],
       [
-        '時段第二頁失敗',
+        '教練函式第二頁失敗',
         {
-          bookings: [page([bookingRow('stu-1')])],
-          availability_slots: [
-            page(rowsOf((i) => slotRow(`coach-${i}`), 0, 1000)),
+          weekly_summary_customer_counts: [page([cust('stu-1')])],
+          weekly_summary_member_counts: [
+            page(rowsOf((i) => coach(`coach-${i}`), 0, 1000)),
             { data: null, error: DB_ERROR },
           ],
         },
@@ -222,17 +229,28 @@ describe('每週預覽排程路由', () => {
       expect(await res.json()).toEqual({ error: 'boom' })
       expect(pushToUser).not.toHaveBeenCalled()
     })
+
+    it('資料庫還沒有這支函式（PGRST202）→ 500，不當成沒人要通知', async () => {
+      setup({
+        weekly_summary_customer_counts: [
+          { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } },
+        ],
+      })
+
+      const res = await GET(req())
+
+      expect(res.status).toBe(500)
+      expect(pushToUser).not.toHaveBeenCalled()
+    })
   })
 
-  describe('下週 N 的計算照舊', () => {
-    it('同一位學員多筆加總；同時是教練的人只收學員那則；教練的時段數加總', async () => {
+  describe('推播內容', () => {
+    it('數字照函式回傳；同時是教練的人只收學員那則；去重值是週界', async () => {
       setup({
-        bookings: [
-          page([bookingRow('stu-1'), bookingRow('stu-2'), bookingRow('stu-1'), bookingRow('both')]),
+        weekly_summary_customer_counts: [
+          page([cust('stu-1', 2), cust('stu-2', 1), cust('both', 1)]),
         ],
-        availability_slots: [
-          page([slotRow('coach-1'), slotRow('coach-1'), slotRow(null), slotRow('both')]),
-        ],
+        weekly_summary_member_counts: [page([coach('coach-1', 2), coach('both', 5)])],
       })
 
       const body = await (await GET(req())).json()
@@ -250,6 +268,14 @@ describe('每週預覽排程路由', () => {
           type: 'weekly_summary',
           scheduledFor: WEEK_START,
           payload: expect.objectContaining({ url: '/my-bookings' }),
+        }),
+      )
+      expect(pushToUser).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          userId: 'coach-1',
+          scheduledFor: WEEK_START,
+          payload: expect.objectContaining({ url: '/calendar' }),
         }),
       )
       expect(body).toEqual({ sent: 4, weekStart: WEEK_START })
