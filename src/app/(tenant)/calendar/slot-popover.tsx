@@ -23,6 +23,7 @@ import {
   canDeleteSlot,
   closableBookingCount,
   closeSlotNeedsReason,
+  conflictShowsReason,
   formationLabel,
   rosterRowActions,
   showReadOnlyNotice,
@@ -259,12 +260,23 @@ export default function SlotPopover({
               」。已有的預約照常有效，系統不會取消；要不要調整請自己決定。
             </div>
           )}
-          {slot.conflictReason && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-              ⚠ 此時段與「不可用事件」衝突（{slot.conflictReason}
-              ）。學員端不會看到新預約落進此時段，但既有預約仍會保留 — 請自行決定是否取消。
-            </div>
-          )}
+          {slot.conflictReason &&
+            (conflictShowsReason(slot) ? (
+              <div
+                data-testid="slot-unavailable-conflict"
+                className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"
+              >
+                ⚠ 此時段與「不可用事件」衝突（{slot.conflictReason}
+                ）。學員端不會看到新預約落進此時段，但既有預約仍會保留 — 請自行決定是否取消。
+              </div>
+            ) : (
+              <div
+                data-testid="slot-unavailable-conflict"
+                className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"
+              >
+                ⚠ 此時段與不可用時間衝突。
+              </div>
+            ))}
         </div>
 
         <DialogFooter>

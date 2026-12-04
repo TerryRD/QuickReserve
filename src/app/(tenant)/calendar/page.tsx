@@ -23,6 +23,7 @@ import { loadCalendarEvents } from './load-calendar-events'
 import { loadCalendarSlots, loadSlotBookingRows } from './load-calendar-slots'
 import { slotBlockingEventTitle } from './calendar-events'
 import { loadCalendarMembers, resolveMemberSelection } from './calendar-members'
+import { loadCalendarUnavailable } from './load-calendar-unavailable'
 
 type View = 'week' | 'list' | 'month'
 
@@ -104,20 +105,15 @@ export default async function CalendarPage({
     .eq('is_active', true)
     .order('name')
 
-  // Fetch unavailable events for the active range (per effective member set)
-  const { data: rawEvents } = await supabase
-    .from('unavailable_events')
-    .select('id, member_id, start_at, end_at, reason')
-    .in('member_id', effectiveIds)
-    .gte('end_at', fetchStart.toISOString())
-    .lt('start_at', fetchEndExclusive.toISOString())
-  const unavailableEvents = (rawEvents ?? []).map((e) => ({
-    id: e.id,
-    memberId: e.member_id,
-    startAt: e.start_at,
-    endAt: e.end_at,
-    reason: e.reason,
-  }))
+  // 檢視成員這段期間的不可用時段（撞到的時段標 ⚠）。助教看別的教練的只有時間、沒有原因；
+  // 讀取失敗就丟錯（見 load-calendar-unavailable.ts）
+  const unavailableEvents = await loadCalendarUnavailable({
+    supabase,
+    session,
+    memberIds: effectiveIds,
+    from: fetchStart,
+    to: fetchEndExclusive,
+  })
 
   // Week navigation (week view only). For month view we still preserve query
   // params; the user navigates by week even when month-viewing.
@@ -186,7 +182,12 @@ export default async function CalendarPage({
       isOwn: s.member_id === session.memberId,
       customerName: summary.lastCustomerName,
       bookingId: summary.lastBookingId,
-      conflictReason: conflict?.reason ?? (conflict ? '不可用事件' : null),
+      // 撞到不可用時段：有值就標 ⚠。助教看別的教練的不帶原因（時段視窗另有文字，見 conflictShowsReason）
+      conflictReason: conflict
+        ? conflict.reasonHidden
+          ? '不可用時間'
+          : (conflict.reason ?? '不可用事件')
+        : null,
       // 擋住這個時段的活動名稱（週檢視標「不開放預約」）；已取消的時段不標
       blockedByEventTitle:
         s.status === 'cancelled'

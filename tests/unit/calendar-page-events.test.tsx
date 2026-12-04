@@ -228,7 +228,12 @@ describe('行事曆頁：開關打開', () => {
 describe('行事曆頁：助教看同一教練團隊其他教練的時段（只能看）', () => {
   const OTHER_SLOT = { ...SLOT, id: 'slot-other', member_id: 'm-other' }
 
-  async function asStaff(searchParams: Record<string, string>) {
+  const OVERLAP = { start_at: '2026-12-02T04:30:00.000Z', end_at: '2026-12-02T06:00:00.000Z' }
+
+  async function asStaff(
+    searchParams: Record<string, string>,
+    unavailable: { own?: unknown[]; team?: unknown[] } = {},
+  ) {
     const { requireTenantMember } = await import('@/lib/auth/get-session')
     vi.mocked(requireTenantMember).mockResolvedValueOnce({
       role: 'tenant_staff',
@@ -245,10 +250,11 @@ describe('行事曆頁：助教看同一教練團隊其他教練的時段（只�
         },
         bookings: () => builder({ data: [], error: null }),
         services: () => builder({ data: [], error: null }),
-        unavailable_events: () => builder({ data: [], error: null }),
+        unavailable_events: () => builder({ data: unavailable.own ?? [], error: null }),
       },
       {
         team_pending_leave_booking_ids: () => builder({ data: [], error: null }),
+        team_unavailable_times: () => builder({ data: unavailable.team ?? [], error: null }),
         tenant_team_member_names: () =>
           builder({
             data: [
@@ -275,5 +281,31 @@ describe('行事曆頁：助教看同一教練團隊其他教練的時段（只�
     const other = props.slots.find((s) => s.id === 'slot-other')!
     expect(other).toMatchObject({ isOwn: false, memberLabel: '陳教練', viewerRole: 'tenant_staff' })
     expect(props.showMemberLabel).toBe(true)
+  })
+
+  it('撞到不可用時段：自己的時段帶原因；別的教練的時段只標「不可用時間」，不帶原因（看板第 8 題）', async () => {
+    const { props } = await asStaff(
+      { week: '2026-12-02', members: 'all' },
+      {
+        own: [{ id: 'e1', member_id: 'm-self', reason: '看醫生', ...OVERLAP }],
+        team: [{ id: 'e2', member_id: 'm-other', ...OVERLAP }],
+      },
+    )
+    expect((h.client as ReturnType<typeof fakeAdmin>).rpc).toHaveBeenCalledWith(
+      'team_unavailable_times',
+      {
+        p_tenant_id: 'tenant-1',
+        p_member_ids: ['m-other'],
+        p_from: expect.any(String),
+        p_to: expect.any(String),
+      },
+    )
+    expect(props.slots.find((s) => s.id === 'slot-1')!.conflictReason).toBe('看醫生')
+    expect(props.slots.find((s) => s.id === 'slot-other')!.conflictReason).toBe('不可用時間')
+  })
+
+  it('別的教練沒有撞到：沒有 ⚠', async () => {
+    const { props } = await asStaff({ week: '2026-12-02', members: 'all' })
+    expect(props.slots.find((s) => s.id === 'slot-other')!.conflictReason).toBeNull()
   })
 })
