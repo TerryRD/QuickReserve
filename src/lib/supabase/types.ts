@@ -1957,6 +1957,15 @@ export type Database = {
         }
       }
       team_pending_leave_booking_ids: { Args: { p_tenant_id: string }; Returns: string[] }
+      team_unavailable_times: {
+        Args: { p_from: string; p_member_ids: string[]; p_tenant_id: string; p_to: string }
+        Returns: {
+          end_at: string
+          id: string
+          member_id: string
+          start_at: string
+        }[]
+      }
       tenant_team_member_names: {
         Args: { p_tenant_id: string }
         Returns: {

@@ -1,6 +1,7 @@
 // 「我的預約」清單的查詢（畫面在 my-bookings-view.tsx，只吃 props）。
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { canCheckIn } from '@/lib/checkin-window'
+import { cancelReasonWithLeave } from '@/lib/leave-request'
 import { getCustomerCancelReasons } from '@/lib/platform-settings'
 import {
   canCustomerChangeBooking,
@@ -19,6 +20,7 @@ import {
 import {
   loadCancelEventsByBooking,
   loadFormation,
+  loadApprovedLeaveReasonsByBooking,
   loadLeaveRequestsByBooking,
 } from './customer-booking-data'
 import { MyBookingsLoadFailed, MyBookingsView, type MyBookingCardData } from './my-bookings-view'
@@ -108,7 +110,16 @@ export default async function MyBookingsContent({ userId }: { userId: string }) 
     canCustomerChangeBooking(b.status, b.availability_slots?.start_at, now),
   )
   const groupUpcoming = upcoming.filter((b) => isGroupClass(b.services?.min_attendance ?? null))
-  const [leaveByBooking, formations, cancelEvents] = await Promise.all([
+  // 請假造成、預約本身沒寫原因的已取消預約：原因從被同意的請假申請讀（見 cancelReasonWithLeave）
+  const leaveCancelledIds = bookings
+    .filter(
+      (b) =>
+        b.status === 'cancelled' &&
+        !b.cancel_reason &&
+        (b.cancel_category === 'leave' || b.cancel_category === 'rescheduled'),
+    )
+    .map((b) => b.id)
+  const [leaveByBooking, formations, cancelEvents, leaveReasons] = await Promise.all([
     loadLeaveRequestsByBooking(
       supabase,
       upcoming.map((b) => b.id),
@@ -119,6 +130,7 @@ export default async function MyBookingsContent({ userId }: { userId: string }) 
     bookings.some(needsCancelEvents)
       ? loadCancelEventsByBooking(supabase, userId)
       : Promise.resolve(new Map()),
+    loadApprovedLeaveReasonsByBooking(supabase, leaveCancelledIds),
   ])
 
   const cards: MyBookingCardData[] = bookings.map((b) => {
@@ -136,7 +148,11 @@ export default async function MyBookingsContent({ userId }: { userId: string }) 
     const actionView = customerBookingActions(now, ruleInput)
     const cancelInfo: CancelInfo = {
       category: b.cancel_category,
-      reason: b.cancel_reason,
+      // 讀請假原因失敗時不顯示原因（錯誤已記錄）；卡片其他內容照常
+      reason: cancelReasonWithLeave(
+        b,
+        leaveReasons === 'error' ? [] : (leaveReasons.get(b.id) ?? []),
+      ),
       actorRole: b.cancel_actor_role,
       disposition: b.class_disposition,
     }

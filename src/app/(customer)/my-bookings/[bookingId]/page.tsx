@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getBookingTimeline, type TimelineEntry } from '@/lib/activity-log'
 import { getCustomerCancelReasons } from '@/lib/platform-settings'
 import { AppError } from '@/lib/errors'
+import { cancelReasonWithLeave } from '@/lib/leave-request'
 import {
   CANCEL_CATEGORY_LABEL,
   type ActorRole,
@@ -263,7 +264,8 @@ export default async function MyBookingDetailPage({
           ? {
               // 沒有取消類別的舊預約一律視為改版前取消（isLegacyCancel）
               category: category && !isLegacyCancel(category) ? category : 'legacy',
-              reason: b.cancel_reason,
+              // 請假造成的取消，原因從自己被同意的請假申請讀（資料庫不再複製到預約）
+              reason: cancelReasonWithLeave(b, leaveRows ?? []),
               actorRole: pick(ACTOR_ROLES, b.cancel_actor_role),
               cancelledAt: b.cancelled_at,
               disposition,

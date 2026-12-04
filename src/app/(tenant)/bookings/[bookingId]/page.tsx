@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { requireTenantMember } from '@/lib/auth/get-session'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { cancelReasonWithLeave } from '@/lib/leave-request'
 import { loadPendingLeaveBookingIds } from '@/lib/leave-request-server'
 import { getBookingTimeline, type TimelineEntry } from '@/lib/activity-log'
 import { AppError } from '@/lib/errors'
@@ -337,10 +338,11 @@ export default async function TenantBookingDetailPage({
             viewer="tenant"
             category={cancelCategory}
             reason={
-              // 助教看別人時段、因請假（或改期）取消的預約：不顯示原因（見 hidesCancelReason）
+              // 助教看別人時段、因請假（或改期）取消的預約：不顯示原因（見 hidesCancelReason）。
+              // 請假造成的取消，原因從被同意的請假申請讀（資料庫不再複製到預約，見 cancelReasonWithLeave）
               hidesCancelReason(tenantViewer(session, slot?.member_id), booking)
                 ? null
-                : booking.cancel_reason
+                : cancelReasonWithLeave(booking, leaveRows)
             }
             actorRole={cancelActorRole}
             cancelledAt={booking.cancelled_at}

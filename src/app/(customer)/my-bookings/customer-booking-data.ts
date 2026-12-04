@@ -64,6 +64,34 @@ export async function loadLeaveRequestsByBooking(
   return byBooking
 }
 
+/**
+ * 請假造成的已取消預約，被同意的那筆請假申請的原因（依預約分組）。
+ * 2026-12-03 起資料庫不再把請假原因複製到預約的取消原因，卡片上的原因改從這裡取（見 cancelReasonWithLeave）。
+ * 讀取失敗回 'error'。
+ */
+export async function loadApprovedLeaveReasonsByBooking(
+  supabase: Client,
+  bookingIds: readonly string[],
+): Promise<Map<string, { status: string; reason: string | null }[]> | 'error'> {
+  const byBooking = new Map<string, { status: string; reason: string | null }[]>()
+  if (bookingIds.length === 0) return byBooking
+  const { data, error } = await supabase
+    .from('leave_requests')
+    .select('booking_id, status, reason')
+    .in('booking_id', [...bookingIds])
+    .in('status', ['approved_refund', 'approved_reschedule'])
+  if (error || !data) {
+    console.error('[my-bookings] 讀取請假原因失敗', error)
+    return 'error'
+  }
+  for (const r of data) {
+    const list = byBooking.get(r.booking_id) ?? []
+    list.push({ status: r.status, reason: r.reason })
+    byBooking.set(r.booking_id, list)
+  }
+  return byBooking
+}
+
 /** 這位學員所有預約的取消相關歷程（判斷「退不了」用），依預約分組 */
 export async function loadCancelEventsByBooking(
   supabase: Client,
