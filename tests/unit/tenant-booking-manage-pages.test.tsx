@@ -508,6 +508,26 @@ describe('代改期畫面（M10）', () => {
         args: ['status.neq.cancelled,cancel_category.eq.late_cancel'],
       },
     ])
+    // 名額只查候選時段；兩個查詢都分頁讀到底（排序穩定、帶範圍）
+    expect(callsOf('bookings')).toContainEqual({
+      table: 'bookings',
+      method: 'in',
+      args: ['slot_id', ['slot-a', 'slot-full']],
+    })
+    expect(slotCalls.filter((c) => c.method === 'order').map((c) => c.args)).toEqual([
+      ['start_at'],
+      ['id'],
+    ])
+    expect(slotCalls).toContainEqual({
+      table: 'availability_slots',
+      method: 'range',
+      args: [0, 999],
+    })
+    expect(callsOf('bookings')).toContainEqual({
+      table: 'bookings',
+      method: 'range',
+      args: [0, 999],
+    })
   })
 
   it('沒有可改的時段：顯示空狀態，不顯示表單', async () => {
@@ -530,7 +550,18 @@ describe('代改期畫面（M10）', () => {
   it('讀不到名額 → 整頁讀取失敗，不當成都有名額', async () => {
     queue('bookings', ok(rescheduleBooking()), fail)
     queue('tenant_members', ok(MEMBERS))
-    queue('availability_slots', ok([]))
+    // 有候選時段才會查名額
+    queue(
+      'availability_slots',
+      ok([
+        {
+          id: 'slot-a',
+          start_at: '2099-12-06T02:00:00.000Z',
+          end_at: '2099-12-06T03:00:00.000Z',
+          member_id: 'm-staff',
+        },
+      ]),
+    )
     await expect(reschedulePage()).rejects.toThrow('讀取可改期時段失敗')
   })
 })

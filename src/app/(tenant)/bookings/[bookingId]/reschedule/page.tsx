@@ -9,6 +9,7 @@ import { formatTaipeiDateTime, formatTaipeiTime } from '@/lib/taipei-time'
 import { loadTenantMembers, tenantViewer } from '../../booking-access'
 import { buildRescheduleDays, rescheduleBlockedReason } from './reschedule-options'
 import RescheduleForm from './reschedule-form'
+import { loadRescheduleCandidateSlots, loadRescheduleTakenRows } from './load-reschedule-candidates'
 
 function Row({
   label,
@@ -115,42 +116,31 @@ export default async function TenantRescheduleBookingPage({
     )
   }
 
-  const nowIso = now.toISOString()
-  // 候選時段：教練自己的權限讀得到整個租戶的時段。同一個服務、還沒開課、可預約狀態、不是原時段；
-  // 堂數有到期日時，上課時間不可晚於到期日（資料庫的 PURCHASE_EXPIRES_BEFORE_CLASS）。
-  let slotQuery = supabase
-    .from('availability_slots')
-    .select('id, start_at, end_at, member_id')
-    .eq('tenant_id', session.tenantId)
-    .eq('service_id', booking.service_id)
-    .in('status', ['available', 'pending'])
-    .gt('start_at', nowIso)
-    .neq('id', slot.id)
-    .order('start_at', { ascending: true })
-  if (purchase?.expires_at) slotQuery = slotQuery.lte('start_at', purchase.expires_at)
-
-  // 已佔名額：一次查這個服務所有未開課時段的佔位預約（算法與資料庫 slot_taken_count 相同；資料庫那邊的算法改了，這裡要跟著改），
-  // 不必每個時段各呼叫一次。同時用來排除這位學員已經預約過、或被記過學員臨時取消的時段。
-  const takenQuery = supabase
-    .from('bookings')
-    .select('slot_id, customer_id, availability_slots!inner(start_at)')
-    .eq('tenant_id', session.tenantId)
-    .eq('service_id', booking.service_id)
-    .gt('availability_slots.start_at', nowIso)
-    .or('status.neq.cancelled,cancel_category.eq.late_cancel')
-
-  const [members, slotsResult, takenResult] = await Promise.all([
-    loadTenantMembers(supabase, session.tenantId),
-    slotQuery,
-    takenQuery,
-  ])
-  if (slotsResult.error || takenResult.error) {
-    console.error('[bookings] 讀取可改期時段失敗', slotsResult.error ?? takenResult.error)
-    throw new Error('讀取可改期時段失敗')
+  // 候選時段與它們的已佔名額都分頁讀到底（見 load-reschedule-candidates.ts）；任何一頁失敗都丟錯，整頁讀取失敗。
+  // 名額一次查完所有候選時段，不必每個時段各呼叫一次。
+  const loadCandidates = async () => {
+    const candidates = await loadRescheduleCandidateSlots({
+      supabase,
+      tenantId: session.tenantId,
+      serviceId: booking.service_id,
+      originalSlotId: slot.id,
+      nowIso: now.toISOString(),
+      purchaseExpiresAt: purchase?.expires_at ?? null,
+    })
+    const takenRows = await loadRescheduleTakenRows({
+      supabase,
+      tenantId: session.tenantId,
+      slotIds: candidates.map((c) => c.id),
+    })
+    return { candidates, takenRows }
   }
+  const [members, { candidates, takenRows }] = await Promise.all([
+    loadTenantMembers(supabase, session.tenantId),
+    loadCandidates(),
+  ])
 
   const memberNames = new Map(members.map((m) => [m.id, m.name]))
-  const days = buildRescheduleDays(slotsResult.data ?? [], takenResult.data ?? [], {
+  const days = buildRescheduleDays(candidates, takenRows, {
     customerId: booking.customer_id,
     maxCapacity: service.max_capacity,
     memberNames,

@@ -11,11 +11,13 @@ type QueryResult = { data: unknown; error: unknown }
 const h = vi.hoisted(() => ({
   purchases: { data: [], error: null } as QueryResult,
   purchaseSelect: '' as string,
+  /** 有值時學員清單那一查回這個結果（測讀取失敗用） */
+  customers: null as QueryResult | null,
 }))
 
 function chain(result: QueryResult) {
   const b: Record<string, unknown> = {}
-  for (const m of ['eq', 'order']) b[m] = () => b
+  for (const m of ['eq', 'order', 'range']) b[m] = () => b
   b.then = (ok: (v: unknown) => unknown, ng: (e: unknown) => unknown) =>
     Promise.resolve(result).then(ok, ng)
   return b
@@ -26,6 +28,7 @@ vi.mock('@/lib/supabase/server', () => ({
     from: (table: string) => ({
       select: (cols: string) => {
         if (table === 'tenant_customers') {
+          if (h.customers) return chain(h.customers)
           return chain({
             data: [
               {
@@ -38,7 +41,6 @@ vi.mock('@/lib/supabase/server', () => ({
             error: null,
           })
         }
-        if (table === 'bookings') return chain({ data: [], error: null })
         if (table === 'customer_purchases') {
           h.purchaseSelect = cols
           return chain(h.purchases)
@@ -46,6 +48,12 @@ vi.mock('@/lib/supabase/server', () => ({
         throw new Error(`測試沒有準備資料表 ${table}`)
       },
     }),
+    // 預約數與近期預約改由資料庫函式加總（本測試不看預約，回 0 筆）
+    rpc: (name: string) => {
+      if (name === 'tenant_customer_booking_stats' || name === 'tenant_customer_recent_bookings')
+        return chain({ data: [], error: null })
+      throw new Error(`測試沒有準備函式 ${name}`)
+    },
   }),
 }))
 vi.mock('@/lib/auth/get-session', () => ({
@@ -68,6 +76,7 @@ async function openDrawer() {
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  h.customers = null
   h.purchases = {
     data: [
       {
@@ -146,6 +155,13 @@ describe('學員資料的剩餘堂數：補堂', () => {
     h.purchases = { data: null, error: { message: 'column does not exist' } }
     await expect(CustomersPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(
       '讀取堂數失敗',
+    )
+  })
+
+  it('讀取學員清單失敗：不當成沒有學員，整頁顯示讀取失敗', async () => {
+    h.customers = { data: null, error: { message: 'boom' } }
+    await expect(CustomersPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(
+      '讀取學員失敗',
     )
   })
 })

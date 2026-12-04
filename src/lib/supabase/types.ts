@@ -1966,6 +1966,26 @@ export type Database = {
           start_at: string
         }[]
       }
+      tenant_customer_booking_stats: {
+        Args: { p_tenant_id: string }
+        Returns: {
+          customer_id: string
+          last_seen_at: string
+          total_bookings: number
+        }[]
+      }
+      tenant_customer_recent_bookings: {
+        Args: { p_customer_id?: string; p_limit: number; p_tenant_id: string }
+        Returns: {
+          booking_id: string
+          created_at: string
+          customer_id: string
+          rn: number
+          service_name: string | null
+          start_at: string | null
+          status: string
+        }[]
+      }
       tenant_team_member_names: {
         Args: { p_tenant_id: string }
         Returns: {
@@ -1974,6 +1994,14 @@ export type Database = {
           role: string
           user_id: string | null
         }[]
+      }
+      weekly_summary_customer_counts: {
+        Args: { p_week_start: string }
+        Returns: { booking_count: number; user_id: string }[]
+      }
+      weekly_summary_member_counts: {
+        Args: { p_week_start: string }
+        Returns: { slot_count: number; user_id: string }[]
       }
       withdraw_leave_request: {
         Args: { p_request_id: string }
