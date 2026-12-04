@@ -15,10 +15,13 @@ export default function MemberFilter({
   members,
   selectedIds,
   week,
+  defaultSelfOnly = false,
 }: {
   members: Member[]
   selectedIds: string[]
   week?: string
+  /** 沒帶 members 參數時只看自己（助教）；false 時沒帶參數＝全部（Owner） */
+  defaultSelfOnly?: boolean
 }) {
   const router = useRouter()
   const params = useSearchParams()
@@ -27,11 +30,19 @@ export default function MemberFilter({
   const isAll = selectedIds.length === members.length
   const selected = new Set(selectedIds)
 
-  function update(newSelected: string[]) {
+  /** 網址的 members 參數：跟預設一樣時回空字串（不帶參數） */
+  function membersParam(newSelected: string[]): string {
     const all = newSelected.length === members.length
+    if (!defaultSelfOnly) return all ? '' : newSelected.join(',')
+    const selfId = members.find((m) => m.isSelf)?.id
+    if (newSelected.length === 1 && newSelected[0] === selfId) return ''
+    return all ? 'all' : newSelected.join(',')
+  }
+
+  function update(newSelected: string[]) {
     const usp = new URLSearchParams(params.toString())
-    if (all) usp.delete('members')
-    else usp.set('members', newSelected.join(','))
+    usp.set('members', membersParam(newSelected))
+    if (!usp.get('members')) usp.delete('members')
     if (week) usp.set('week', week)
     router.push(`/calendar?${usp.toString()}`)
   }
