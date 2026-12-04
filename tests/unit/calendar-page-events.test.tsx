@@ -224,3 +224,56 @@ describe('行事曆頁：開關打開', () => {
     expect(JSON.stringify(spy.mock.calls)).not.toContain('0912345678')
   })
 })
+
+describe('行事曆頁：助教看同一教練團隊其他教練的時段（只能看）', () => {
+  const OTHER_SLOT = { ...SLOT, id: 'slot-other', member_id: 'm-other' }
+
+  async function asStaff(searchParams: Record<string, string>) {
+    const { requireTenantMember } = await import('@/lib/auth/get-session')
+    vi.mocked(requireTenantMember).mockResolvedValueOnce({
+      role: 'tenant_staff',
+      tenantId: 'tenant-1',
+      memberId: 'm-self',
+    } as Awaited<ReturnType<typeof requireTenantMember>>)
+    const slotBuilders: Array<ReturnType<typeof builder>> = []
+    h.client = fakeAdmin(
+      {
+        availability_slots: () => {
+          const b = builder({ data: [SLOT, OTHER_SLOT], error: null })
+          slotBuilders.push(b)
+          return b
+        },
+        bookings: () => builder({ data: [], error: null }),
+        services: () => builder({ data: [], error: null }),
+        unavailable_events: () => builder({ data: [], error: null }),
+      },
+      {
+        team_pending_leave_booking_ids: () => builder({ data: [], error: null }),
+        tenant_team_member_names: () =>
+          builder({
+            data: [
+              { id: 'm-other', user_id: 'u2', role: 'owner', display_name: '陳教練' },
+              { id: 'm-self', user_id: 'u1', role: 'staff', display_name: '王助教' },
+            ],
+            error: null,
+          }),
+      },
+    )
+    h.enabled = false
+    const tree = await CalendarPage({ searchParams: Promise.resolve(searchParams) })
+    return { props: findPanelProps(tree)!, slotBuilders, tree }
+  }
+
+  it('打開行事曆：預設只查自己的時段（行為不變）', async () => {
+    const { slotBuilders } = await asStaff({ week: '2026-12-02' })
+    expect(slotBuilders[0]!.in).toHaveBeenCalledWith('member_id', ['m-self'])
+  })
+
+  it('從「檢視」選全部：查得到其他教練的時段，別人的時段標成不是自己的（時段視窗只能看）', async () => {
+    const { props, slotBuilders } = await asStaff({ week: '2026-12-02', members: 'all' })
+    expect(slotBuilders[0]!.in).toHaveBeenCalledWith('member_id', ['m-other', 'm-self'])
+    const other = props.slots.find((s) => s.id === 'slot-other')!
+    expect(other).toMatchObject({ isOwn: false, memberLabel: '陳教練', viewerRole: 'tenant_staff' })
+    expect(props.showMemberLabel).toBe(true)
+  })
+})

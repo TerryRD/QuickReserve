@@ -35,6 +35,8 @@ export function asDisposition(value: string | null): ClassDisposition | null {
 /**
  * 已取消卡片的一行摘要，例：「教練取消 · 已退回 1 堂 · 原因：場地臨時整修」。
  * 改版前的舊資料（legacy）只寫類別；沒有類別時回傳 null。
+ * 請假造成的取消（同意退回、同意改期）cancel_reason 是空的，卡片不顯示原因，要看原因點進明細
+ * （明細頁用 cancelReasonWithLeave 從請假申請取；2026-12-03 terry 同意的設計第 1 題做法 A）。
  */
 export function cancelSummary(row: {
   cancel_category: string | null
@@ -59,11 +61,12 @@ export function cancelSummary(row: {
  *
  * 只在「看的人不能操作這筆預約」（助教看別人的時段）時才可能遮；Owner 與助教看自己的時段一律不遮。
  * 要遮的情況（依資料庫實際寫入的欄位，見 20261203100300 的 resolve_leave_request）：
- * - 同意退回：cancel_category = 'leave'、leave_source = 'request'，cancel_reason 是學員的請假原因。
+ * - 同意退回：cancel_category = 'leave'、leave_source = 'request'。2026-12-03 起資料庫不再把學員的請假原因
+ *   寫進 cancel_reason（只留在 leave_requests.reason）；這裡仍遮，當第二道防線（也擋改版前寫進去的資料）。
  * - 有 leave_source 的取消（請假來源；日後的教練代登、爭議也會寫這個欄位）。
- * - 改期（cancel_category = 'rescheduled'）：同意改期時 cancel_reason 也是學員的請假原因，
- *   但預約本身沒有欄位分得出「這次改期是不是請假造成的」（只有歷程的 via 分得出，助教讀不到別人時段的歷程），
- *   所以別人時段的改期一律不顯示原因。
+ * - 改期（cancel_category = 'rescheduled'）：同意改期同樣不再把請假原因寫進 cancel_reason；
+ *   教練代改期的 cancel_reason 是教練填的原因。預約本身沒有欄位分得出「這次改期是不是請假造成的」
+ *   （只有歷程的 via 分得出，助教讀不到別人時段的歷程），所以別人時段的改期一律不顯示原因。
  * 其他類別（例如教練取消、學員取消）維持原樣顯示。
  * 清單卡片（cancelSummary）與明細頁的取消紀錄都用這個判斷；行事曆日後若要顯示取消原因，也要用這個。
  */

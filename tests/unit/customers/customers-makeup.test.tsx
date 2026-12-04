@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
 
 function chain(result: QueryResult) {
   const b: Record<string, unknown> = {}
-  for (const m of ['eq', 'order']) b[m] = () => b
+  for (const m of ['eq', 'order', 'range']) b[m] = () => b
   b.then = (ok: (v: unknown) => unknown, ng: (e: unknown) => unknown) =>
     Promise.resolve(result).then(ok, ng)
   return b
@@ -41,7 +41,6 @@ vi.mock('@/lib/supabase/server', () => ({
             error: null,
           })
         }
-        if (table === 'bookings') return chain({ data: [], error: null })
         if (table === 'customer_purchases') {
           h.purchaseSelect = cols
           return chain(h.purchases)
@@ -49,6 +48,12 @@ vi.mock('@/lib/supabase/server', () => ({
         throw new Error(`測試沒有準備資料表 ${table}`)
       },
     }),
+    // 預約數與近期預約改由資料庫函式加總（本測試不看預約，回 0 筆）
+    rpc: (name: string) => {
+      if (name === 'tenant_customer_booking_stats' || name === 'tenant_customer_recent_bookings')
+        return chain({ data: [], error: null })
+      throw new Error(`測試沒有準備函式 ${name}`)
+    },
   }),
 }))
 vi.mock('@/lib/auth/get-session', () => ({

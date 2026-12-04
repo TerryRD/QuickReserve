@@ -51,6 +51,13 @@
 -- 修改紀錄：2026-12-03 依 terry 決定，新增第 6 支 team_pending_leave_booking_ids：助教看別的教練時段，
 --   只看得到「有請假申請」的標記（與從預約表讀的學員名字），看不到原因與處理說明；
 --   同時請假表的讀取規則收回成助教只讀自己時段的（見 20261203100000）。
+-- 修改紀錄：2026-12-03 依 terry 決定（看板第 1 題做法 A、第 5 題）：請假原因只留在請假申請 leave_requests.reason，
+--   resolve_leave_request 不再把它複製到預約與預約歷程——
+--   同意退回：預約的取消原因 cancel_reason 與歷程 booking.cancelled 的原因都寫空白；
+--   同意改期：呼叫 reschedule_booking_core 時原因傳空白，舊預約的取消原因、改出／改入兩筆歷程的原因都是空白。
+--   類別（leave／rescheduled）、leave_source、堂數處理、歷程裡的 leave_request_id／via 都不變。
+--   為什麼：預約表與「改入」那筆歷程，別的教練時段的助教讀得到（改期到另一位助教的時段時，那位助教也讀得到），
+--   請假申請表只給 Owner、學員本人與原時段的助教。畫面上的請假原因改從請假申請讀。
 -- ============================================================================
 
 -- ============================================================================
@@ -423,8 +430,9 @@ begin
 
   if p_decision = 'approve_reschedule' then
     -- 只能同意學員附的時段；名額、到期日、時段是否還在，都在這裡重新檢查（不過就整筆退回原狀）
+    -- 原因傳空白：學員的請假原因只留在請假申請（2026-12-03 terry 決定，見檔頭修改紀錄）
     v_new_booking := public.reschedule_booking_core(
-      v_booking.id, v_request.requested_slot_id, v_actor_role, v_request.reason,
+      v_booking.id, v_request.requested_slot_id, v_actor_role, null,
       false,            -- 不套用學員自己改期的限制
       'leave_request'
     );
@@ -441,7 +449,7 @@ begin
            cancelled_at = now(),
            cancelled_by = auth.uid(),
            cancel_category = 'leave',
-           cancel_reason = v_request.reason,
+           cancel_reason = null,   -- 請假原因只留在請假申請（2026-12-03 terry 決定）
            cancel_actor_role = v_actor_role,
            class_disposition = v_disposition,
            leave_source = 'request'
@@ -453,7 +461,7 @@ begin
 
     perform public.log_activity(
       v_booking.tenant_id, 'booking', v_booking.id, v_booking.id, v_booking.customer_id,
-      'booking.cancelled', auth.uid(), v_actor_role, v_request.reason,
+      'booking.cancelled', auth.uid(), v_actor_role, null,
       jsonb_build_object(
         'category', 'leave',
         'leave_source', 'request',
