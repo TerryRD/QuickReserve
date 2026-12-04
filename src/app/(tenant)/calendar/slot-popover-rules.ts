@@ -31,6 +31,14 @@ export function showReadOnlyNotice(slot: PopoverSlotFacts): boolean {
   return !slot.isOwn && !viewerCanOperate(slot)
 }
 
+/**
+ * 撞到不可用時段的 ⚠ 說明要不要帶原因：助教看別的教練的時段不帶（資料庫只給助教別人的時間、不給原因；
+ * terry 看板第 8 題）。Owner、看自己的時段、沒帶 viewerRole 的呼叫端照舊帶原因。
+ */
+export function conflictShowsReason(slot: PopoverSlotFacts): boolean {
+  return slot.isOwn || slot.viewerRole !== 'tenant_staff'
+}
+
 function beforeStart(slot: PopoverSlotFacts, now: Date): boolean {
   if (!slot.startAt) return false
   return now.getTime() < new Date(slot.startAt).getTime()
