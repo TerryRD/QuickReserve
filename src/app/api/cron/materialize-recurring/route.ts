@@ -41,6 +41,8 @@ export async function GET(request: Request) {
   let totalSkipped = 0
   let totalConsidered = 0
   let totalOutOfAvailability = 0
+  /** 讀既有時段失敗、整條跳過的規則數 */
+  let totalReadFailed = 0
   const affectedTenants = new Set<string>()
 
   for (const rule of rules) {
@@ -61,16 +63,29 @@ export async function GET(request: Request) {
     totalConsidered += occurrences.length
     if (occurrences.length === 0) continue
 
-    // Existing slots from THIS rule in the window
-    const { data: existing } = await admin
+    // 這條規則在窗口內已有的時段（不分狀態：教練關閉的時段也算已存在，不可重建成可預約）。
+    // 用時間值比對：資料庫回「+00:00」結尾、computeOccurrences 產生「.000Z」結尾，字串永遠對不到。
+    // 讀取失敗就跳過這條規則：不知道哪些已存在時不能照常新增（會把關閉的時段重建回來）。
+    const { data: existing, error: existingErr } = await admin
       .from('availability_slots')
       .select('start_at')
       .eq('recurring_rule_id', rule.id)
       .gte('start_at', windowStart.toISOString())
       .lte('start_at', windowEnd.toISOString())
-    const existingSet = new Set((existing ?? []).map((e) => e.start_at))
+    if (existingErr) {
+      console.error(
+        '[cron/materialize-recurring] 讀取既有時段失敗，跳過這條規則',
+        existingErr.message,
+        {
+          ruleId: rule.id,
+        },
+      )
+      totalReadFailed++
+      continue
+    }
+    const existingTimes = new Set((existing ?? []).map((e) => Date.parse(e.start_at)))
 
-    const toTry = occurrences.filter((o) => !existingSet.has(o.startAt))
+    const toTry = occurrences.filter((o) => !existingTimes.has(Date.parse(o.startAt)))
     if (toTry.length === 0) continue
 
     // S3: filter out occurrences outside the member's active template / inside events
@@ -134,6 +149,7 @@ export async function GET(request: Request) {
     created: totalCreated,
     skipped: totalSkipped,
     out_of_availability: totalOutOfAvailability,
+    read_failed: totalReadFailed,
     timestamp: now.toISOString(),
   })
 }
