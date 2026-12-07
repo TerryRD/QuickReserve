@@ -42,6 +42,7 @@ import SignupResultPage, {
   metadata as resultMetadata,
 } from '@/app/[tenantSlug]/events/[code]/s/[token]/page'
 import PublicEventsSection from '@/app/[tenantSlug]/events/_components/public-events-section'
+import { cancelSelfDialogText } from '@/app/[tenantSlug]/events/_lib/copy'
 
 const TENANT = {
   id: 'tenant-1',
@@ -291,6 +292,82 @@ describe('結果頁', () => {
     expect(out).toContain('候補中，第 2 順位')
     expect(out).not.toContain(ACCOUNT)
     expect(out).not.toContain('轉帳到這個帳號')
+  })
+})
+
+// E1：逾期釋出的轉帳報名，結果頁先查名額；額滿或查不到時不顯示收款帳號
+describe('結果頁：逾期釋出先查名額', () => {
+  const bank = {
+    bank_name: '台灣銀行',
+    bank_code: '004',
+    account_number: ACCOUNT,
+    account_name: '王小明',
+  }
+  const expiredGet = { data: signupJson({ status: 'expired', headcount: 2 }, bank), error: null }
+
+  it('還有名額（12 人上限、已佔 7、這筆 2 人）：顯示帳號與末 5 碼欄位', async () => {
+    useAdmin({ get: expiredGet, seats: { data: 7, error: null } })
+    const out = await html(SignupResultPage(resultParams()))
+    expect(out).toContain('目前還有名額：轉帳後填末 5 碼，就能恢復報名。')
+    expect(out).toContain(ACCOUNT)
+    expect(out).toContain('轉出帳號的末 5 碼')
+  })
+
+  it('剛好額滿（已佔 11、這筆 2 人）：顯示「名額已滿」，網頁原始碼沒有帳號、沒有末 5 碼欄位', async () => {
+    useAdmin({ get: expiredGet, seats: { data: 11, error: null } })
+    const out = await html(SignupResultPage(resultParams()))
+    expect(out).toContain('名額已滿')
+    expect(out).toContain('請不要再轉帳。如果您已經轉帳，請聯絡教練處理退費。')
+    expect(out).not.toContain(ACCOUNT)
+    expect(out).not.toContain('轉帳到這個帳號')
+    expect(out).not.toContain('轉出帳號的末 5 碼')
+  })
+
+  it('名額讀取失敗：不顯示帳號，請他稍後重新整理（不可當成還有名額）', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    useAdmin({ get: expiredGet, seats: { data: null, error: { message: 'timeout' } } })
+    const out = await html(SignupResultPage(resultParams()))
+    expect(out).toContain('目前無法確認是否還有名額')
+    expect(out).not.toContain(ACCOUNT)
+    expect(out).not.toContain('轉出帳號的末 5 碼')
+  })
+
+  it('待付款期限內：不查名額，照常顯示帳號', async () => {
+    const admin = useAdmin({ get: { data: signupJson({}, bank), error: null } })
+    const out = await html(SignupResultPage(resultParams()))
+    expect(out).toContain(ACCOUNT)
+    expect(admin.rpc).not.toHaveBeenCalledWith('event_seats_taken', expect.anything())
+  })
+})
+
+// E2：待付款的人自己取消前，先問「已經轉帳了嗎？」
+describe('自己取消的確認視窗', () => {
+  it('待付款：先問已經轉帳了嗎，已轉帳請先填末 5 碼再聯絡教練', () => {
+    const t = cancelSelfDialogText('awaiting_transfer')
+    expect(t.title).toBe('已經轉帳了嗎？')
+    expect(t.description).toContain('如果您已經轉帳，請先不要取消')
+    expect(t.description).toContain('填您轉出帳號的末 5 碼，再聯絡教練處理退費')
+    expect(t.confirmLabel).toBe('還沒轉帳，取消報名')
+    expect(t.cancelLabel).toBe('已經轉帳，先不取消')
+  })
+
+  it('候補、現場付款與免費：維持原本的文字', () => {
+    expect(cancelSelfDialogText('waitlisted')).toMatchObject({
+      title: '確定要取消候補嗎？',
+      confirmLabel: '取消候補',
+    })
+    expect(cancelSelfDialogText('other')).toMatchObject({
+      title: '確定要取消報名嗎？',
+      description: '取消後名額會讓給別人，不能復原。',
+    })
+  })
+
+  it('結果頁把「待付款」傳給取消鈕', () => {
+    const src = readFileSync(
+      path.resolve(__dirname, '../../../src/app/[tenantSlug]/events/[code]/s/[token]/page.tsx'),
+      'utf-8',
+    )
+    expect(src).toContain("awaitingTransfer={view.status === 'awaiting_transfer'}")
   })
 })
 

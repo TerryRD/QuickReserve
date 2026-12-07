@@ -1,6 +1,10 @@
 // 報名結果頁（E6）各版本：要不要顯示收款帳號、末 5 碼欄位、取消鈕。
 import { describe, expect, it } from 'vitest'
-import { resultView } from '@/app/[tenantSlug]/events/_lib/result-view'
+import {
+  expiredSeatState,
+  needsExpiredSeatCheck,
+  resultView,
+} from '@/app/[tenantSlug]/events/_lib/result-view'
 import { parseSignupResult, type SignupResult } from '@/app/[tenantSlug]/events/_lib/signup-result'
 
 const NOW = new Date('2026-12-10T00:00:00Z')
@@ -74,8 +78,8 @@ describe('resultView', () => {
     })
   })
 
-  it('保留期限剛好等於現在 → 逾期釋出：仍可補填末 5 碼，沒有取消鈕', () => {
-    const v = resultView(make({ hold_expires_at: NOW.toISOString() }), NOW)
+  it('保留期限剛好等於現在 → 逾期釋出：還有名額時仍可補填末 5 碼，沒有取消鈕', () => {
+    const v = resultView(make({ hold_expires_at: NOW.toISOString() }), NOW, 'available')
     expect(v).toMatchObject({
       status: 'expired',
       headline: 'expired',
@@ -224,10 +228,13 @@ describe('resultView', () => {
       expect(v.showBank, status).toBe(false)
       expect(v.showBankMissing, status).toBe(false)
     }
-    expect(resultView(make({ status: 'expired' }), NOW).showBank).toBe(true)
+    expect(resultView(make({ status: 'expired' }), NOW, 'available').showBank).toBe(true)
     expect(
-      resultView(make({ status: 'expired' }, {}, { bank: null, bank_missing: true }), NOW)
-        .showBankMissing,
+      resultView(
+        make({ status: 'expired' }, {}, { bank: null, bank_missing: true }),
+        NOW,
+        'available',
+      ).showBankMissing,
     ).toBe(true)
   })
 
@@ -249,6 +256,77 @@ describe('resultView', () => {
     expect(resultView(make({}, { time_changed_at: '2026-12-05T00:00:00Z' }), NOW).timeChanged).toBe(
       true,
     )
+  })
+})
+
+// E1：資料庫要等填了末 5 碼才檢查名額；畫面先查，額滿或查不到時不請報名者轉帳
+describe('逾期釋出：先看名額再請人轉帳', () => {
+  const expired = (extra: Parameters<typeof make>[2] = {}) => make({ status: 'expired' }, {}, extra)
+
+  it('還有名額：顯示收款帳號與末 5 碼欄位', () => {
+    expect(resultView(expired(), NOW, 'available')).toMatchObject({
+      headline: 'expired',
+      expiredSeats: 'available',
+      showBank: true,
+      last5Mode: 'first',
+      showCancelButton: false,
+    })
+  })
+
+  it('已額滿：不顯示收款帳號、末 5 碼欄位，也不顯示「教練尚未提供收款帳號」', () => {
+    expect(resultView(expired(), NOW, 'full')).toMatchObject({
+      expiredSeats: 'full',
+      showBank: false,
+      showBankMissing: false,
+      last5Mode: null,
+    })
+    expect(
+      resultView(expired({ bank: null, bank_missing: true }), NOW, 'full').showBankMissing,
+    ).toBe(false)
+  })
+
+  it('查不到名額，或沒傳名額狀態：一律當成不能轉帳（擋住）', () => {
+    for (const v of [resultView(expired(), NOW, 'unknown'), resultView(expired(), NOW)]) {
+      expect(v).toMatchObject({ expiredSeats: 'unknown', showBank: false, last5Mode: null })
+    }
+  })
+
+  it('待付款期限內不受名額狀態影響（還在保留，照常顯示帳號）', () => {
+    expect(resultView(make(), NOW, 'full')).toMatchObject({
+      status: 'awaiting_transfer',
+      expiredSeats: null,
+      showBank: true,
+      last5Mode: 'first',
+    })
+  })
+
+  it('其他狀態與活動已取消：expiredSeats 是 null', () => {
+    expect(resultView(make({ status: 'paid' }, {}, { bank: null }), NOW, 'full').expiredSeats).toBe(
+      null,
+    )
+    expect(
+      resultView(make({ status: 'expired' }, { status: 'cancelled' }), NOW, 'available'),
+    ).toMatchObject({ expiredSeats: null, showBank: false, last5Mode: null })
+  })
+
+  it('needsExpiredSeatCheck：只有轉帳、逾期釋出（含期限已到的待付款）、活動沒取消才要查', () => {
+    expect(needsExpiredSeatCheck(make({ status: 'expired' }), NOW)).toBe(true)
+    expect(needsExpiredSeatCheck(make({ hold_expires_at: NOW.toISOString() }), NOW)).toBe(true)
+    expect(needsExpiredSeatCheck(make(), NOW)).toBe(false)
+    expect(needsExpiredSeatCheck(make({ status: 'transfer_reported' }), NOW)).toBe(false)
+    expect(needsExpiredSeatCheck(make({ status: 'expired' }, { status: 'cancelled' }), NOW)).toBe(
+      false,
+    )
+    expect(needsExpiredSeatCheck(make({ status: 'expired', payment_method: 'onsite' }), NOW)).toBe(
+      false,
+    )
+  })
+
+  it('expiredSeatState：已佔＋這筆人數 ≤ 上限才算還有名額（邊界：剛好等於上限）', () => {
+    expect(expiredSeatState(10, 8, 2)).toBe('available')
+    expect(expiredSeatState(10, 9, 2)).toBe('full')
+    expect(expiredSeatState(10, 9, 1)).toBe('available')
+    expect(expiredSeatState(10, 10, 1)).toBe('full')
   })
 })
 
