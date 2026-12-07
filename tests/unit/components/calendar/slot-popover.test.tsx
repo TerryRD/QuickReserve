@@ -354,3 +354,35 @@ describe('活動期間的時段', () => {
     expect(within(dialog).queryByTestId('slot-event-blocked')).not.toBeInTheDocument()
   })
 })
+
+describe('撞到不可用時段的 ⚠ 說明', () => {
+  it('看自己的時段：帶原因，照舊提醒自行決定是否取消', () => {
+    const dialog = openPopover(baseSlot({ conflictReason: '出國' }))
+    const notice = within(dialog).getByTestId('slot-unavailable-conflict')
+    expect(notice).toHaveTextContent('此時段與「不可用事件」衝突（出國）')
+    expect(notice).toHaveTextContent('請自行決定是否取消')
+  })
+
+  it('Owner 看助教的時段：照舊帶原因', () => {
+    const dialog = openPopover(
+      baseSlot({ isOwn: false, viewerRole: 'tenant_owner', conflictReason: '看醫生' }),
+    )
+    expect(within(dialog).getByTestId('slot-unavailable-conflict')).toHaveTextContent(
+      '此時段與「不可用事件」衝突（看醫生）',
+    )
+  })
+
+  it('助教看別的教練的時段：只寫「此時段與不可用時間衝突。」，不帶原因、不叫助教取消', () => {
+    const dialog = openPopover(
+      baseSlot({ isOwn: false, viewerRole: 'tenant_staff', conflictReason: '不可用時間' }),
+    )
+    const notice = within(dialog).getByTestId('slot-unavailable-conflict')
+    expect(notice).toHaveTextContent(/^⚠ 此時段與不可用時間衝突。$/)
+    expect(notice).not.toHaveTextContent('請自行決定是否取消')
+  })
+
+  it('沒撞到：沒有說明', () => {
+    const dialog = openPopover(baseSlot({ conflictReason: null }))
+    expect(within(dialog).queryByTestId('slot-unavailable-conflict')).not.toBeInTheDocument()
+  })
+})

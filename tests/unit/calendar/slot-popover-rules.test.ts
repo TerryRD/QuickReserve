@@ -4,6 +4,7 @@ import {
   canDeleteSlot,
   closableBookingCount,
   closeSlotNeedsReason,
+  conflictShowsReason,
   formationLabel,
   rosterRowActions,
   showReadOnlyNotice,
@@ -241,5 +242,23 @@ describe('showReadOnlyNotice：「這是其他成員的時段，您只能檢視�
 
   it('不知道看的人是誰、別人的時段 → 顯示（與改版前相同）', () => {
     expect(showReadOnlyNotice({ status: 'available', isOwn: false, maxCapacity: 1 })).toBe(true)
+  })
+})
+
+describe('conflictShowsReason：撞到不可用時段的 ⚠ 說明要不要帶原因（terry 看板第 8 題）', () => {
+  it('助教看別的教練的時段 → 不帶（資料庫不給助教別人的原因）', () => {
+    expect(conflictShowsReason(slot({ isOwn: false }))).toBe(false)
+  })
+
+  it('助教看自己的時段 → 帶', () => {
+    expect(conflictShowsReason(slot())).toBe(true)
+  })
+
+  it('Owner 看別人的時段 → 帶', () => {
+    expect(conflictShowsReason(slot({ isOwn: false, viewerRole: 'tenant_owner' }))).toBe(true)
+  })
+
+  it('沒帶看的人是誰（舊的呼叫端）→ 帶（與改版前相同）', () => {
+    expect(conflictShowsReason({ status: 'available', isOwn: false, maxCapacity: 1 })).toBe(true)
   })
 })
