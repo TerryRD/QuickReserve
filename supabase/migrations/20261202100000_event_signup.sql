@@ -15,6 +15,14 @@
 --   3. event_signup_get：多回 refund_marked_at（結果頁顯示退款日期）；
 --      收款帳號只在「待付款、逾期釋出」回傳，已填末 5 碼與已收款不再回傳。
 --
+-- 2026-12-07 第三版（執行前的修改；terry 12/7 看板第 2 題「全部照建議」，系統檢視 E3）：
+--   同一來源的頻率限制放寬（司令 12/7 定數字）：
+--     event_signup_create（送出報名）：10 分鐘 5 筆 → 30 筆、一天 20 筆 → 120 筆。
+--     event_signup_find（查詢我的報名）：10 分鐘 5 次 → 30 次（原本就沒有一天的上限）。
+--   原因：同一個場地 Wi-Fi 的人連線位址相同，第 6 個人就報不了名、查不了。
+--   門檻只寫在兩支函式開頭的常數；程式端不寫數字。
+--   另外：拿不到連線位址時，網站改傳 null（不限制），不再讓所有人共用一個 'unknown' 額度（只改程式）。
+--
 -- 語法與行為檢查：2026-12-02 在本機的記憶體版 Postgres（PGlite，不連任何真實資料庫）
 --   連跑兩次通過，並逐一呼叫每支函式的每個分支、每條防線；前置的表與函式是用空殼代替的，
 --   所以「與正式庫現有物件相容」這一點仍要以正式庫為準。
@@ -55,7 +63,7 @@
 --      收款帳號只有 Owner 可寫                                      〔規格 §19 #7〕
 --  13. ★【terry 2026-12-02 已同意】
 --      「查詢我的報名」的次數限制：第五張表 event_lookup_attempts（只記活動、來源雜湊、時間），
---      event_signup_find 換成多一個來源參數的版本（同一來源同一場 10 分鐘最多 5 次）。
+--      event_signup_find 換成多一個來源參數的版本（同一來源同一場 10 分鐘最多 30 次；12/7 從 5 放寬）。
 --      第 13 段整段拿掉時：event_signup_find 留在第 8 段的三個參數版本（找不到丟 SIGNUP_NOT_FOUND、
 --      沒有次數限制）；event_daily_cleanup 會自動略過查詢紀錄（先確認這張表存在才清）。
 --
@@ -630,6 +638,10 @@ declare
   v_hold     timestamptz;
   v_no       int;
   v_token    text;
+  -- 同一來源對同一場活動的頻率上限（含被取消與逾期的）。只改這裡；程式端不寫這兩個數字。
+  -- 2026-12-07 從 5／20 放寬：同一個場地 Wi-Fi 的人連線位址相同（系統檢視 E3）。
+  c_burst_limit constant int := 30;   -- 10 分鐘內
+  c_daily_limit constant int := 120;  -- 一天內
 begin
   -- 1. 鎖住這場活動，同時搶最後一個名額時只有一筆會成功；報名編號也靠這把鎖不重複
   select * into v_event from public.events where id = p_event_id for update;
@@ -664,14 +676,15 @@ begin
     raise exception 'ANSWER_INVALID' using errcode = 'P0001';
   end if;
 
-  -- 4. 同一個來源的頻率：10 分鐘 5 筆、一天 20 筆（含被取消與逾期的）
+  -- 4. 同一個來源的頻率：10 分鐘 c_burst_limit 筆、一天 c_daily_limit 筆（含被取消與逾期的）
+  --    p_source_hash 是 null（網站拿不到連線位址）時不限制，不讓所有人共用一個額度
   if p_source_hash is not null then
     if (select count(*) from public.event_signups
          where event_id = p_event_id and source_hash = p_source_hash
-           and created_at > now() - interval '10 minutes') >= 5
+           and created_at > now() - interval '10 minutes') >= c_burst_limit
        or (select count(*) from public.event_signups
             where event_id = p_event_id and source_hash = p_source_hash
-              and created_at > now() - interval '1 day') >= 20 then
+              and created_at > now() - interval '1 day') >= c_daily_limit then
       raise exception 'TOO_MANY_ATTEMPTS' using errcode = 'P0001';
     end if;
   end if;
@@ -1899,7 +1912,7 @@ revoke all on public.event_lookup_attempts from anon, authenticated;
 drop function if exists public.event_signup_find(uuid, text, text);
 
 -- 查詢我的報名（有次數限制）
---   p_source_hash 不是 null 時：同一場活動、同一個來源 10 分鐘內已有 5 筆紀錄 → TOO_MANY_ATTEMPTS；
+--   p_source_hash 不是 null 時：同一場活動、同一個來源 10 分鐘內已有 c_lookup_burst_limit（30）筆紀錄 → TOO_MANY_ATTEMPTS；
 --   否則先寫一筆紀錄再查（不論查不查得到都算一次）。
 --   ★ 查不到時「回傳 null」而不是丟例外：丟例外會把剛寫的紀錄一起回滾，查不到就不會被計數。
 --     呼叫端（網站伺服器）要把 null 當成「找不到這筆報名」，畫面不可透露是電話不對還是姓名不對。
@@ -1921,6 +1934,9 @@ declare
   v_phone     text := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
   v_name      text := btrim(coalesce(p_name, ''));
   v_token     text;
+  -- 同一來源對同一場活動 10 分鐘內最多查幾次。只改這裡；程式端不寫這個數字。
+  -- 2026-12-07 從 5 放寬：同一個場地 Wi-Fi 的人連線位址相同（系統檢視 E3）。沒有一天的上限。
+  c_lookup_burst_limit constant int := 30;
 begin
   select tenant_id into v_tenant_id from public.events where id = p_event_id;
   if not found then
@@ -1930,7 +1946,7 @@ begin
   if p_source_hash is not null then
     if (select count(*) from public.event_lookup_attempts
          where event_id = p_event_id and source_hash = p_source_hash
-           and created_at > now() - interval '10 minutes') >= 5 then
+           and created_at > now() - interval '10 minutes') >= c_lookup_burst_limit then
       raise exception 'TOO_MANY_ATTEMPTS' using errcode = 'P0001';
     end if;
     insert into public.event_lookup_attempts (event_id, tenant_id, source_hash)
@@ -1948,7 +1964,7 @@ end;
 $$;
 
 comment on function public.event_signup_find(uuid, text, text, text) is
-  '查詢我的報名（有次數限制：同一來源同一場 10 分鐘 5 次）。查不到回 null（不丟例外，才會計數）。只給後端身分呼叫。';
+  '查詢我的報名（有次數限制：同一來源同一場 10 分鐘 30 次）。查不到回 null（不丟例外，才會計數）。只給後端身分呼叫。';
 
 revoke execute on function public.event_signup_find(uuid, text, text, text) from public, anon, authenticated;
 grant execute on function public.event_signup_find(uuid, text, text, text) to service_role;

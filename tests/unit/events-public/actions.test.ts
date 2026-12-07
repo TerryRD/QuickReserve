@@ -253,13 +253,20 @@ describe('送出報名', () => {
     expect(notifyAfterSignup).toHaveBeenCalledWith(admin, { token: TOKEN, eventId: EVENT_ID })
   })
 
-  it('拿不到連線位址：仍然帶來源雜湊（用固定字串算，不是 null）', async () => {
+  it('拿不到連線位址：來源雜湊傳 null（資料庫函式不數次數），不讓大家共用一個額度', async () => {
     h.headers = new Headers()
     const admin = useAdmin({ event_signup_create: { data: TOKEN, error: null } })
     await redirectTarget(createSignupAction(createInput()))
     const args = admin.rpc.mock.calls[0]![1] as { p_source_hash: unknown }
-    expect(typeof args.p_source_hash).toBe('string')
-    expect(args.p_source_hash).toBe(signupSourceHash('unknown', EVENT_ID))
+    expect(args.p_source_hash).toBeNull()
+  })
+
+  it('查詢我的報名拿不到連線位址：一樣傳 null', async () => {
+    h.headers = new Headers()
+    const admin = useAdmin({ event_signup_find: { data: TOKEN, error: null } })
+    await redirectTarget(lookupSignupAction(lookupInput))
+    const args = admin.rpc.mock.calls[0]![1] as { p_source_hash: unknown }
+    expect(args.p_source_hash).toBeNull()
   })
 
   it('剛剛額滿、可以候補 → 回「可以改排候補」（不是成功也不是錯誤），第二次帶 true', async () => {
