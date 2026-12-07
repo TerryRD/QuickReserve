@@ -10,7 +10,7 @@ import { getTenantBySlug } from '@/lib/auth/get-tenant-context'
 import { EVENTS_ENABLED } from '@/lib/events/flags'
 import { eventErrorCode, safeErrorForLog } from '@/lib/events/event-rpc-errors'
 import { signupStatusLabelPublic } from '@/lib/events/event-terms'
-import { getPublicEventByCode } from '@/lib/events/queries'
+import { getPublicEventByCode, getPublicEventStats } from '@/lib/events/queries'
 import { formatTaipeiDateTime } from '@/lib/taipei-time'
 import CopyButton from '@/components/copy-button'
 import {
@@ -24,6 +24,8 @@ import {
 import {
   BANK_MISSING_MESSAGE,
   BOOKMARK_HINT,
+  EXPIRED_FALLBACK_TEXT,
+  EXPIRED_TEXT,
   EVENT_CODE_RE,
   PURGED_MESSAGE,
   READ_FAILED_MESSAGE,
@@ -35,7 +37,13 @@ import {
   formatTwMobile,
 } from '../../../_lib/copy'
 import { parseSignupResult, type SignupResult } from '../../../_lib/signup-result'
-import { resultView, type ResultView } from '../../../_lib/result-view'
+import {
+  expiredSeatState,
+  needsExpiredSeatCheck,
+  resultView,
+  type ExpiredSeatState,
+  type ResultView,
+} from '../../../_lib/result-view'
 import TransferForm from './transfer-form'
 import CancelSelfButton from './cancel-self-button'
 
@@ -85,6 +93,23 @@ async function notFoundOrPurged({
       )}
     </Message>
   )
+}
+
+/**
+ * 逾期釋出的轉帳報名：先查目前還有沒有名額，額滿或查不到就不顯示收款帳號（見 result-view 的 ExpiredSeatState）。
+ * 名額上限從活動資料讀、已佔名額由資料庫 event_seats_taken 算；任何一步失敗都回 unknown（擋住，不請人轉帳）。
+ */
+async function loadExpiredSeats(tenantId: string, result: SignupResult): Promise<ExpiredSeatState> {
+  try {
+    const admin = createSupabaseAdminClient()
+    const found = await getPublicEventByCode(admin, tenantId, result.event.code)
+    if (!found) return 'unknown'
+    const { seatsTaken } = await getPublicEventStats(admin, result.event.id)
+    return expiredSeatState(found.event.capacity, seatsTaken, result.signup.headcount)
+  } catch (error) {
+    console.error('[event-signup-result] 讀取名額失敗', safeErrorForLog(error))
+    return 'unknown'
+  }
 }
 
 function Message({
@@ -143,7 +168,11 @@ export default async function SignupResultPage({ params }: { params: Promise<Par
   // 別的教練或別場活動的連結套到這個網址 → 當成找不到
   if (result.event.tenant_id !== tenant.id || result.event.code !== code) return notFoundView()
 
-  const view = resultView(result, new Date())
+  const now = new Date()
+  const expiredSeats = needsExpiredSeatCheck(result, now)
+    ? await loadExpiredSeats(tenant.id, result)
+    : undefined
+  const view = resultView(result, now, expiredSeats)
   return (
     <PublicShell>
       <ResultBody result={result} view={view} tenantSlug={tenant.slug} token={token} />
@@ -195,10 +224,22 @@ function Headline({ result, view }: { result: SignupResult; view: ResultView }) 
         </NoticeBox>
       )
     case 'expired':
-      return (
+      return view.expiredSeats ? (
+        <NoticeBox
+          tone={view.expiredSeats === 'available' ? 'info' : 'warn'}
+          role="status"
+          title={
+            <>
+              {tag}
+              {EXPIRED_TEXT[view.expiredSeats].title}
+            </>
+          }
+        >
+          {EXPIRED_TEXT[view.expiredSeats].body}
+        </NoticeBox>
+      ) : (
         <NoticeBox tone="info" role="status" title={<>{tag}名額已釋出</>}>
-          超過保留時間沒有填末 5 碼。
-          {view.last5Mode === 'first' && '還有名額的話，填了末 5 碼就能恢復報名。'}
+          {EXPIRED_FALLBACK_TEXT}
         </NoticeBox>
       )
     case 'cancelled':
@@ -380,6 +421,7 @@ function ResultBody({
             code={code}
             token={token}
             waitlisted={view.status === 'waitlisted'}
+            awaitingTransfer={view.status === 'awaiting_transfer'}
           />
         </div>
       )}
