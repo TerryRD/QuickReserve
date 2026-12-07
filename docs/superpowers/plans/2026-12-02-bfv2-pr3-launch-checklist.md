@@ -41,7 +41,7 @@
 
 ## 同一次上線還有別的 SQL（不在這 5 份裡）
 
-**terry 2026-12-02 的決定（司令轉達）：上線選平日白天；活動報名在同一次上線一起打開。** 所以這一次要執行的 SQL 一共 14 份（第 2 階段 5 份＋下面 Ⓐ～Ⓘ 9 份；12/4 QR-C 對帳更正，原寫 12 份；12/7 QR-B 加 Ⓘ），外加一個環境變數。**哪些已經執行過，請司令在上線前跟你對一次**（這份文件沒有查正式資料庫）；已經執行過的步驟直接打勾跳過。
+**terry 2026-12-02 的決定（司令轉達）：上線選平日白天；活動報名在同一次上線一起打開。** 所以這一次要執行的 SQL 一共 14 份（第 2 階段 5 份＋下面 Ⓐ～Ⓘ 9 份；12/4 QR-C 對帳更正，原寫 12 份；12/7 QR-B 加 Ⓘ）；12/7 QR-A 再加 Ⓙ，共 15 份，外加一個環境變數。**哪些已經執行過，請司令在上線前跟你對一次**（這份文件沒有查正式資料庫）；已經執行過的步驟直接打勾跳過。
 
 | 代號 | 檔 | 內容 | 什麼時候 |
 |---|---|---|---|
@@ -54,6 +54,7 @@
 | Ⓗ | `20261205100100_team_unavailable_times.sql` | 助教看得到同一教練團隊其他教練的不可用時間、看不到原因（新增一支只回時間的函式，不動不可用時段表的讀取規則） | **可提前**，任何時候；最晚在按合併之前（沒有它，新程式只顯示自己的不可用時間，畫面不會壞） |
 | Ⓖ | `20261205100200_booking_aggregates.sql` | 學員頁（預約數、最後上課、近期預約）與每週摘要（學員下週預約數、在職教練下週時段數）改由資料庫加總（4 支唯讀函式，全部是新增） | **可提前**，任何時候；**最晚要在按合併之前**（新程式的學員頁與每週摘要會用到，沒有就顯示讀取失敗、每週摘要不發） |
 | Ⓘ | `20261205100300_member_removal_guard.sql` | 移除成員前資料庫也擋一道：還有未來時段、啟用中的重複規則、尚未結束的活動（帶活動的教練）就不能改成已移除（成員表加一個觸發器，不改資料） | **可提前**，任何時候；建議在 Ⓐ 之後（Ⓐ 還沒執行時照樣可以執行，只是不檢查活動）。新舊程式都相容；沒有它，新程式仍會在畫面那一道擋 |
+| Ⓙ | `20261207100000_purchase_tenant_guard.sql` | 購買、時段、重複規則只能掛同一個教練團隊的服務；學員自己送的購買申請只能照上架中的方案（三張表各加一個寫入前觸發器，不改資料；12/7 系統檢視上線前必修 ①②） | 上線當天，**部署成功之後**（司令 12/7 定：明早複核過才加進來）。新舊程式都相容；沒有它，新程式只在畫面那一道擋 |
 
 **一個不要做的事：舊檔 `20261126110000_group_slot_visibility_functions.sql`（團班時段可見性的函式）之後不要再重跑。** Ⓔ 會把裡面那支「列出可預約時段」的函式換成多一個活動條件的版本；重跑舊檔會把它蓋回沒有活動條件的版本，被活動擋住的時段又會出現在公開頁。（Ⓔ 的「還原」就是刻意做這件事，那是唯一的例外。）
 
@@ -672,6 +673,48 @@ select cron.schedule(
   'cleanup-cron-history', '17 3 * * *',
   $$delete from cron.job_run_details where coalesce(end_time, start_time) < now() - interval '7 days'$$
 );
+```
+
+### Ⓙ 購買與時段只能掛同團隊的服務（部署成功之後；司令複核過才做）
+
+- [ ] 執行前確認（唯讀）：
+
+```sql
+select
+  (select count(*) from public.customer_purchases cp join public.services s on s.id = cp.service_id
+    where s.tenant_id <> cp.tenant_id) as purchase_mismatch,
+  (select count(*) from public.customer_purchases cp join public.service_packages p on p.id = cp.package_id
+    where p.tenant_id <> cp.tenant_id or p.service_id <> cp.service_id) as purchase_package_mismatch,
+  (select count(*) from public.availability_slots sl join public.services s on s.id = sl.service_id
+    where s.tenant_id <> sl.tenant_id) as slot_mismatch,
+  (select count(*) from public.recurring_rules r join public.services s on s.id = r.service_id
+    where s.tenant_id <> r.tenant_id) as rule_mismatch;
+-- 預期：0、1、0、0（12/7 司令查的結果；那 1 筆見下面說明）。比這多就先停下來告訴司令
+```
+
+- [ ] 執行 `20261207100000_purchase_tenant_guard.sql`，沒有錯誤訊息
+- [ ] 跑驗證：
+
+```sql
+select tgrelid::regclass, tgname from pg_trigger
+ where tgname in ('customer_purchases_guard', 'availability_slots_guard_service', 'recurring_rules_guard_service')
+ order by 2;                                                                              -- 預期：三列
+select to_regprocedure('public.customer_purchases_guard()') is not null,
+       to_regprocedure('public.guard_service_same_tenant()') is not null;               -- 預期：true, true
+```
+
+- [ ] 結果都符合
+
+> 那 1 筆舊資料（購買 129bc2e9…，待審、掛的方案屬於別的團隊）：執行後 Owner 按「核准」會失敗，按「拒絕」照常。請 Owner 拒絕這筆，學員要買再從方案頁重新送出。
+
+還原（程式不用退版；新程式自己會先檢查服務）：
+
+```sql
+drop trigger if exists customer_purchases_guard on public.customer_purchases;
+drop trigger if exists availability_slots_guard_service on public.availability_slots;
+drop trigger if exists recurring_rules_guard_service on public.recurring_rules;
+drop function if exists public.customer_purchases_guard();
+drop function if exists public.guard_service_same_tenant();
 ```
 
 ### 活動報名打開後的確認
