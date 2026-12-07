@@ -61,7 +61,9 @@ describe('sanitizeBioHtml', () => {
   })
 
   it('strips <svg onload> and <style>', () => {
-    const out = sanitizeBioHtml('<svg onload="alert(1)"><circle /></svg><style>p{}</style><p>ok</p>')
+    const out = sanitizeBioHtml(
+      '<svg onload="alert(1)"><circle /></svg><style>p{}</style><p>ok</p>',
+    )
     expect(out).not.toMatch(/svg|onload|style|alert/i)
     expect(out).toContain('<p>ok</p>')
   })

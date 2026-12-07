@@ -32,7 +32,9 @@ describe('公開教練頁（[tenantSlug]/page.tsx）', () => {
   const src = readFileSync(path.join(ROOT, 'src/app/[tenantSlug]/page.tsx'), 'utf-8')
 
   it('輸出的是 sanitizeBioHtml 過濾後的 bioHtml，不是 tenant.bio_html 原文', () => {
-    expect(src).toMatch(/const bioHtml = tenant\.bio_html \? sanitizeBioHtml\(tenant\.bio_html\) : ''/)
+    expect(src).toMatch(
+      /const bioHtml = tenant\.bio_html \? sanitizeBioHtml\(tenant\.bio_html\) : ''/,
+    )
     expect(src).toContain('dangerouslySetInnerHTML={{ __html: bioHtml }}')
     expect(src).not.toMatch(/__html:\s*tenant\./)
   })
@@ -53,7 +55,10 @@ describe('全專案的 dangerouslySetInnerHTML', () => {
       .filter((f) => readFileSync(f, 'utf-8').includes('dangerouslySetInnerHTML'))
       .map((f) => path.relative(ROOT, f).split(path.sep).join('/'))
       .sort()
-    expect(users).toEqual(['src/app/[tenantSlug]/page.tsx', 'src/components/public-page/bio-block.tsx'])
+    expect(users).toEqual([
+      'src/app/[tenantSlug]/page.tsx',
+      'src/components/public-page/bio-block.tsx',
+    ])
     for (const f of users) {
       const text = readFileSync(path.join(ROOT, f), 'utf-8')
       expect(text, f).toContain("import { sanitizeBioHtml } from '@/lib/sanitize'")
