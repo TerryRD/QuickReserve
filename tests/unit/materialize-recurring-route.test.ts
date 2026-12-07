@@ -151,3 +151,106 @@ describe('重複規則產生時段排程路由：讀規則分頁讀到底', () =
     expect(revalidateTag).not.toHaveBeenCalled()
   })
 })
+
+// 「時段是否已存在」用時間值比對：資料庫回 +00:00 結尾、程式產生 .000Z 結尾，要視為同一時間；
+// 已存在的不分狀態（教練關閉的 cancelled 也算），不可重建成可預約；讀既有時段失敗就跳過那條規則、不新增。
+describe('重複規則產生時段排程路由：既有時段的比對', () => {
+  /** availability_slots 第 n 次讀取回 existingReads[n]（用完回空清單）；新增都成功 */
+  function setupExisting(rules: unknown[], existingReads: unknown[]) {
+    const insert = vi.fn(async () => ({ error: null }))
+    const slotBuilders: SlotsBuilder[] = []
+    let n = 0
+    const admin = fakeAdmin({
+      recurring_rules: () => {
+        const b = fakeBuilder(page(rules)) as Builder
+        b.order = vi.fn(() => b)
+        b.range = vi.fn(() => b)
+        return b
+      },
+      availability_slots: () => {
+        const b = fakeBuilder(existingReads[n++] ?? page([])) as SlotsBuilder
+        b.insert = insert
+        slotBuilders.push(b)
+        return b
+      },
+    })
+    createSupabaseAdminClient.mockReturnValue(admin)
+    return { insert, slotBuilders }
+  }
+
+  beforeEach(() => {
+    vi.stubEnv('CRON_SECRET', 's3cret')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    createSupabaseAdminClient.mockReset()
+    computeOccurrences.mockReset()
+    computeOccurrences.mockReturnValue([OCC])
+    revalidateTag.mockReset()
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('資料庫回 +00:00、程式產生 .000Z 的同一時間 → 視為已存在，不新增', async () => {
+    const { insert } = setupExisting(
+      [ruleRow(0)],
+      [page([{ start_at: '2026-12-10T02:00:00+00:00' }])],
+    )
+
+    const res = await GET(req())
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(insert).not.toHaveBeenCalled()
+    expect(body).toMatchObject({ created: 0, read_failed: 0 })
+    expect(revalidateTag).not.toHaveBeenCalled()
+  })
+
+  it('教練已關閉（cancelled）的時段不重建：讀既有時段不篩狀態，同一時間就不新增', async () => {
+    const { insert, slotBuilders } = setupExisting(
+      [ruleRow(0)],
+      [page([{ start_at: '2026-12-10T02:00:00+00:00', status: 'cancelled' }])],
+    )
+
+    const body = await (await GET(req())).json()
+
+    expect(insert).not.toHaveBeenCalled()
+    expect(body).toMatchObject({ created: 0 })
+    // 只依規則篩，不帶任何狀態條件（帶了 status 就會漏掉已關閉的時段）
+    expect(slotBuilders[0]!.eq.mock.calls).toEqual([['recurring_rule_id', 'rule-0']])
+    expect(slotBuilders[0]!.in).not.toHaveBeenCalled()
+    expect(slotBuilders[0]!.neq).not.toHaveBeenCalled()
+  })
+
+  it('不同時間才新增：既有時段在別的時間，這個時間照常新增', async () => {
+    const { insert } = setupExisting(
+      [ruleRow(0)],
+      [page([{ start_at: '2026-12-17T02:00:00+00:00' }])],
+    )
+
+    const body = await (await GET(req())).json()
+
+    expect(insertedRuleIds(insert)).toEqual(['rule-0'])
+    expect(body).toMatchObject({ created: 1 })
+  })
+
+  it('讀既有時段失敗 → 那條規則不新增、記 read_failed，其他規則照常產生', async () => {
+    const { insert } = setupExisting(
+      [ruleRow(0), ruleRow(1)],
+      [{ data: null, error: { message: 'boom' } }, page([])],
+    )
+
+    const res = await GET(req())
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(insertedRuleIds(insert)).toEqual(['rule-1'])
+    expect(body).toMatchObject({ rules: 2, created: 1, read_failed: 1 })
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining('讀取既有時段失敗'),
+      'boom',
+      { ruleId: 'rule-0' },
+    )
+  })
+})
