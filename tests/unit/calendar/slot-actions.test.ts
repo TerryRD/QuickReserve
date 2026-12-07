@@ -15,6 +15,7 @@ const notifySlotClosed = vi.fn()
 const notifyBookingChange = vi.fn()
 const validateInEffectiveRange = vi.fn()
 const listTenantEventsInRange = vi.fn()
+const assertServiceInTenant = vi.fn()
 
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/auth/get-session', () => ({
@@ -31,6 +32,9 @@ vi.mock('next/cache', () => ({
 vi.mock('@/lib/notify-booking', () => ({
   notifySlotClosed: (...args: unknown[]) => notifySlotClosed(...args),
   notifyBookingChange: (...args: unknown[]) => notifyBookingChange(...args),
+}))
+vi.mock('@/lib/service-ownership', () => ({
+  assertServiceInTenant: (...args: unknown[]) => assertServiceInTenant(...args),
 }))
 vi.mock('@/lib/availability-server', () => ({
   validateInEffectiveRange: (...args: unknown[]) => validateInEffectiveRange(...args),
@@ -86,6 +90,8 @@ beforeEach(() => {
   validateInEffectiveRange.mockResolvedValue(true)
   listTenantEventsInRange.mockReset()
   listTenantEventsInRange.mockResolvedValue([])
+  assertServiceInTenant.mockReset()
+  assertServiceInTenant.mockResolvedValue(undefined)
   flags.eventsEnabled = true
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -318,6 +324,25 @@ describe('createSlotAction：新增後提醒撞到的活動', () => {
     expect(res?.serverError).toBeUndefined()
     expect(res?.data).toEqual({ ok: true, blockingEventTitle: null })
     expect(console.error).toHaveBeenCalled()
+  })
+
+  it('先確認服務屬於這個教練團隊（帶登入者的團隊）', async () => {
+    const client = insertClient()
+    createSupabaseServerClient.mockResolvedValue(client)
+    const { createSlotAction } = await load()
+    await createSlotAction(INPUT)
+    expect(assertServiceInTenant).toHaveBeenCalledWith(client, SERVICE_ID, TENANT_ID)
+  })
+
+  it('服務不屬於這個教練團隊 → 擋下，不新增時段', async () => {
+    const client = insertClient()
+    createSupabaseServerClient.mockResolvedValue(client)
+    const { AppError } = await import('@/lib/errors')
+    assertServiceInTenant.mockRejectedValue(new AppError('SERVICE_NOT_FOUND', '服務不存在'))
+    const { createSlotAction } = await load()
+    const res = await createSlotAction(INPUT)
+    expect(res?.serverError).toMatchObject({ code: 'SERVICE_NOT_FOUND', message: '服務不存在' })
+    expect(client.insert).not.toHaveBeenCalled()
   })
 
   it('新增失敗 → 不查活動', async () => {

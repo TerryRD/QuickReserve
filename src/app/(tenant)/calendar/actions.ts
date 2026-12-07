@@ -11,6 +11,7 @@ import { findConflictingSlots, isExclusionViolation } from '@/lib/conflicts'
 import { publicSlotsTag } from '@/lib/cache-tags'
 import { validateInEffectiveRange } from '@/lib/availability-server'
 import { toBookingAppError } from '@/lib/booking-rpc-errors'
+import { assertServiceInTenant } from '@/lib/service-ownership'
 import { notifySlotClosed } from '@/lib/notify-booking'
 import { EVENTS_ENABLED } from '@/lib/events/flags'
 import { listTenantEventsInRange } from '@/lib/events/queries'
@@ -60,6 +61,7 @@ export const createSlotAction = actionClient
   .action(async ({ parsedInput }) => {
     const session = await requireTenantMember()
     const supabase = await createSupabaseServerClient()
+    await assertServiceInTenant(supabase, parsedInput.serviceId, session.tenantId)
     const startAt = new Date(parsedInput.startAt)
     const endAt = new Date(parsedInput.endAt)
     const inRange = await validateInEffectiveRange(supabase, session.memberId, startAt, endAt)
