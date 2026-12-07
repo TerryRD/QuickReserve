@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { removalBlockedMessage } from '@/app/(tenant)/staff/removal-guard'
+import {
+  MEMBER_HAS_FUTURE_WORK_MESSAGE,
+  removalBlockedMessage,
+} from '@/app/(tenant)/staff/removal-guard'
 
 /**
  * Owner 移除助教 removeStaffAction（terry 2026-12-04 看板第 2 題「移除前擋下」）：
@@ -31,6 +34,7 @@ function withDb(opts: {
   member?: Record<string, unknown> | null
   slots?: CountResult
   rules?: CountResult
+  events?: CountResult
   updateError?: { message: string } | null
 }) {
   const filters: Record<string, unknown[][]> = {}
@@ -40,7 +44,9 @@ function withDb(opts: {
     const result: CountResult =
       table === 'availability_slots'
         ? (opts.slots ?? { count: 0, error: null })
-        : (opts.rules ?? { count: 0, error: null })
+        : table === 'events'
+          ? (opts.events ?? { count: 0, error: null })
+          : (opts.rules ?? { count: 0, error: null })
     const builder: Record<string, unknown> = {
       then: (resolve: (v: unknown) => unknown) => resolve(result),
       maybeSingle: async () => ({ data: opts.member ?? null, error: null }),
@@ -49,7 +55,7 @@ function withDb(opts: {
         return { eq: async () => ({ error: opts.updateError ?? null }) }
       },
     }
-    for (const m of ['select', 'eq', 'neq', 'gt']) {
+    for (const m of ['select', 'eq', 'neq', 'gt', 'contains']) {
       builder[m] = (...args: unknown[]) => {
         filters[table]!.push([m, ...args])
         return builder
@@ -82,20 +88,30 @@ beforeEach(() => {
 
 describe('removalBlockedMessage', () => {
   it('都沒有 → null（可以移除）', () => {
-    expect(removalBlockedMessage('小王', 0, 0)).toBeNull()
+    expect(removalBlockedMessage('小王', 0, 0, 0)).toBeNull()
   })
   it('時段與規則都有', () => {
-    expect(removalBlockedMessage('小王', 5, 1)).toBe(
+    expect(removalBlockedMessage('小王', 5, 1, 0)).toBe(
       '小王還有 5 個未來時段、1 個啟用中的重複規則，請先在行事曆關閉或刪除這些時段、到「重複規則」停用規則，再移除',
     )
   })
   it('只有時段', () => {
-    expect(removalBlockedMessage('小王', 1, 0)).toBe(
+    expect(removalBlockedMessage('小王', 1, 0, 0)).toBe(
       '小王還有 1 個未來時段，請先在行事曆關閉或刪除這些時段，再移除',
     )
   })
+  it('只有活動', () => {
+    expect(removalBlockedMessage('小王', 0, 0, 1)).toBe(
+      '小王還有 1 場還沒結束的活動，請先到活動改「帶活動的教練」、取消活動或刪除草稿，再移除',
+    )
+  })
+  it('三樣都有：依時段、規則、活動的順序', () => {
+    expect(removalBlockedMessage('小王', 2, 1, 3)).toBe(
+      '小王還有 2 個未來時段、1 個啟用中的重複規則、3 場還沒結束的活動，請先在行事曆關閉或刪除這些時段、到「重複規則」停用規則、到活動改「帶活動的教練」、取消活動或刪除草稿，再移除',
+    )
+  })
   it('只有規則', () => {
-    expect(removalBlockedMessage('小王', 0, 2)).toBe(
+    expect(removalBlockedMessage('小王', 0, 2, 0)).toBe(
       '小王還有 2 個啟用中的重複規則，請先到「重複規則」停用規則，再移除',
     )
   })
@@ -133,7 +149,7 @@ describe('removeStaffAction', () => {
     })
     const res = await run()
     expect(res?.serverError?.code).toBe('MEMBER_HAS_FUTURE_SLOTS')
-    expect(res?.serverError?.message).toBe(removalBlockedMessage('小王', 5, 1))
+    expect(res?.serverError?.message).toBe(removalBlockedMessage('小王', 5, 1, 0))
     expect(db.updates).toEqual([])
     expect(revalidatePath).not.toHaveBeenCalled()
   })
@@ -156,6 +172,42 @@ describe('removeStaffAction', () => {
     expect(db.updates).toEqual([])
   })
 
+  it('查的是這個團隊、他帶的、沒取消、結束時間在現在之後的活動', async () => {
+    const db = withDb({ member: STAFF })
+    await run()
+    const f = db.filters['events']!
+    expect(f).toContainEqual(['eq', 'tenant_id', TENANT_ID])
+    expect(f).toContainEqual(['contains', 'host_member_ids', [MEMBER_ID]])
+    expect(f).toContainEqual(['neq', 'status', 'cancelled'])
+    expect(f.some(([m, col]) => m === 'gt' && col === 'end_at')).toBe(true)
+  })
+
+  it('還有沒結束的活動 → 擋下、不更新', async () => {
+    const db = withDb({ member: STAFF, events: { count: 1, error: null } })
+    const res = await run()
+    expect(res?.serverError?.code).toBe('MEMBER_HAS_FUTURE_SLOTS')
+    expect(res?.serverError?.message).toBe(removalBlockedMessage('小王', 0, 0, 1))
+    expect(db.updates).toEqual([])
+  })
+
+  it('查活動失敗 → 不移除', async () => {
+    const db = withDb({ member: STAFF, events: { count: null, error: { message: 'boom' } } })
+    const res = await run()
+    expect(res?.serverError?.code).toBe('REMOVE_CHECK_FAILED')
+    expect(db.updates).toEqual([])
+  })
+
+  it('查完之後被資料庫那一道擋下 → 白話通用提示，不帶資料庫原文', async () => {
+    withDb({
+      member: STAFF,
+      updateError: { message: 'MEMBER_HAS_FUTURE_SLOTS' },
+    })
+    const res = await run()
+    expect(res?.serverError?.code).toBe('MEMBER_HAS_FUTURE_SLOTS')
+    expect(res?.serverError?.message).toBe(MEMBER_HAS_FUTURE_WORK_MESSAGE)
+    expect(res?.serverError?.message).not.toContain('MEMBER_HAS')
+  })
+
   it('查規則失敗 → 不移除', async () => {
     const db = withDb({ member: STAFF, rules: { count: null, error: { message: 'boom' } } })
     const res = await run()
@@ -164,7 +216,7 @@ describe('removeStaffAction', () => {
   })
 
   it('更新失敗 → 白話訊息，不帶資料庫原文', async () => {
-    withDb({ member: STAFF, updateError: { message: 'MEMBER_HAS_FUTURE_SLOTS raw' } })
+    withDb({ member: STAFF, updateError: { message: 'connection reset raw' } })
     const res = await run()
     expect(res?.serverError?.code).toBe('REMOVE_FAILED')
     expect(res?.serverError?.message).toBe('移除失敗，請稍後再試')
