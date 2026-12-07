@@ -19,6 +19,7 @@ import { VideoEmbed } from '@/components/public-page/video-embed'
 import { RescheduleBanner, RescheduleBlockedNotice } from '@/components/booking/reschedule-banner'
 import { loadOwnBookingActionView } from '@/app/(customer)/my-bookings/customer-booking-data'
 import { rescheduleGuardNotice } from '@/app/(customer)/my-bookings/customer-booking-rules'
+import { tenantPageHref } from './tenant-page-href'
 import { PUBLIC_PAGE_DEFAULT_INTRO } from '@/app/book/[slotId]/book-text'
 import { QRMark } from '@/components/brand/qr-mark'
 import SlotPicker from './slot-picker'
@@ -115,7 +116,12 @@ export default async function TenantPublicPage({
     public_url: getCoachMediaPublicUrl(p.storage_path),
     caption: p.caption,
   }))
-  const returnPath = `/${tenantSlug}`
+  // 登入／註冊後回到同一個畫面（含改期模式），不可只回 /{tenantSlug}
+  const returnPath = tenantPageHref(tenantSlug, {
+    service: selectedServiceId,
+    date: selectedDate,
+    reschedule: rescheduleFrom,
+  })
   const activeServiceId = selectedServiceId ?? services?.[0]?.id ?? null
   const activeService = services?.find((s) => s.id === activeServiceId) ?? services?.[0] ?? null
   const dateStr = selectedDate ?? taipeiDateKey(new Date())
@@ -340,7 +346,11 @@ export default async function TenantPublicPage({
                 return (
                   <Link
                     key={s.id}
-                    href={`/${tenantSlug}?service=${s.id}${selectedDate ? `&date=${selectedDate}` : ''}`}
+                    href={tenantPageHref(tenantSlug, {
+                      service: s.id,
+                      date: selectedDate,
+                      reschedule: rescheduleFrom,
+                    })}
                     className={`group relative flex flex-col gap-3 rounded-2xl border bg-card p-6 transition-shadow ${
                       isActive
                         ? 'border-foreground ring-2 ring-foreground/10'

@@ -10,6 +10,7 @@ import { PrimaryCtaLink } from '@/components/ui/primary-cta'
 import { BOOKING_RPC_ERROR_MESSAGE } from '@/lib/booking-rpc-errors'
 import BookForm, { type PurchaseOption } from './book-form'
 import { BOOK_FORM_TEXT, cancelPolicyText } from './book-text'
+import { tenantPageHref } from '@/app/[tenantSlug]/tenant-page-href'
 
 export const UNAVAILABLE_NOTICE = {
   kicker: '無法預約',
@@ -46,12 +47,17 @@ export function SlotNotice({
   hint,
   tenantSlug,
   showMyBookingsLink = false,
+  serviceId = null,
+  rescheduleFrom = null,
 }: {
   kicker: string
   title: string
   hint: string
   tenantSlug: string | null
   showMyBookingsLink?: boolean
+  /** 回教練頁時帶上的服務與改期參數：改期中回去改選時段，仍要留在改期模式 */
+  serviceId?: string | null
+  rescheduleFrom?: string | null
 }) {
   return (
     <main className="grid min-h-screen place-items-center bg-background p-6">
@@ -64,7 +70,13 @@ export function SlotNotice({
         {(tenantSlug || showMyBookingsLink) && (
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             {tenantSlug && (
-              <Link href={`/${tenantSlug}`} className={NOTICE_LINK_CLASS}>
+              <Link
+                href={tenantPageHref(tenantSlug, {
+                  service: serviceId,
+                  reschedule: rescheduleFrom,
+                })}
+                className={NOTICE_LINK_CLASS}
+              >
                 <ArrowLeft className="size-3" /> 回教練頁
               </Link>
             )}
@@ -130,6 +142,8 @@ export type BookConfirmViewProps = {
     cancelDeadlineHours: number | null
   } | null
   rescheduleFrom: string | null
+  /** 回教練頁時帶上的服務（改期中回去仍停在同一個服務） */
+  serviceId?: string | null
   purchases: PurchaseOption[]
   defaultPurchaseId: string | null
   expiredNotice: { hint: string; otherSlotsHref: string; packagesHref: string } | null
@@ -141,6 +155,7 @@ export function BookConfirmView({
   slot,
   service,
   rescheduleFrom,
+  serviceId = null,
   purchases,
   defaultPurchaseId,
   expiredNotice,
@@ -154,7 +169,7 @@ export function BookConfirmView({
       <main className="mx-auto max-w-[920px] space-y-7 px-5 py-10 sm:px-10 sm:py-14">
         {tenant && (
           <Link
-            href={`/${tenant.slug}`}
+            href={tenantPageHref(tenant.slug, { service: serviceId, reschedule: rescheduleFrom })}
             className="font-mono inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-3" />
