@@ -194,6 +194,8 @@ drop function if exists public.event_seats_taken_for_member(uuid);
 - [ ] 上線 PR 的說明有列出這次要執行的 SQL 檔
 - [ ] 四個分頁都沒有在跑整合測試或 e2e（跟司令確認）
 - [ ] 現在是離峰時間，而且接下來 30 分鐘你可以不被打斷
+- [ ] **備份**：terry 打開 Supabase 後台 Database → Backups，確認有今天的備份（沒有就先手動做一次）
+- [ ] **司令匯出對照用資料**：跑 A 之前、跑 B 之前，司令各用唯讀連線把 `bookings`、`customer_purchases`、`availability_slots`、`activity_log`、`notification_preferences`、`platform_settings`、`tenant_members` 七張表匯出，存到 `D:\terry\VSProject\dispatch\audits\`（資料量很小）。萬一 ⑤ 要手動還原，可以拿來對照（2026-12-07 QR-D 提出、司令補派）
 - [ ] 手邊開著：Supabase 的 SQL 編輯器、GitHub 的上線 PR、Vercel 的部署頁
 - [ ] 兩個平台設定都在（預期 2 列）：
 
