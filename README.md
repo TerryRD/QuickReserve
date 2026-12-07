@@ -103,7 +103,7 @@ API
 
 ### 先決條件
 
-- Node.js 20+
+- Node.js 22（與 CI、Vercel 正式站一致；`package.json` 的 `engines` 固定 22.x）
 - npm 10+
 - Vercel CLI (`npm i -g vercel`)
 - Supabase CLI（已透過 devDependency 提供 `npx supabase`）
