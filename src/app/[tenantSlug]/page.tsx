@@ -12,6 +12,7 @@ import { getCoachMediaPublicUrl } from '@/lib/storage'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { sanitizeBioHtml } from '@/lib/sanitize'
 import { formatTaipeiTime, taipeiDateKey } from '@/lib/taipei-time'
 import { PrimaryCtaLink } from '@/components/ui/primary-cta'
 import { SectionHead } from '@/components/ui/section-head'
@@ -54,6 +55,8 @@ export default async function TenantPublicPage({
   } = await searchParams
   const tenant = await getTenantBySlug(tenantSlug)
   if (!tenant) notFound()
+  // 自我介紹在輸出前一律再過濾一次：資料庫的內容不一定經過設定頁（Owner 可以直接寫入）
+  const bioHtml = tenant.bio_html ? sanitizeBioHtml(tenant.bio_html) : ''
 
   if (tenant.status === 'suspended') {
     return (
@@ -254,13 +257,13 @@ export default async function TenantPublicPage({
         )}
 
         {/* BIO */}
-        {tenant.bio_html && tenant.bio_html.trim() && (
+        {bioHtml.trim() && (
           <section className="border-t border-border px-5 py-12 sm:px-10 sm:py-16 lg:px-[72px]">
             <div className="grid items-start gap-8 lg:grid-cols-[280px_1fr] lg:gap-12">
               <SectionHead kicker="ABOUT · 關於" title="關於我" eng="ABOUT" />
               <article
                 className="font-cjk prose prose-sm max-w-[640px] prose-headings:font-display prose-a:text-foreground prose-strong:font-bold"
-                dangerouslySetInnerHTML={{ __html: tenant.bio_html }}
+                dangerouslySetInnerHTML={{ __html: bioHtml }}
               />
             </div>
           </section>
