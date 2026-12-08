@@ -2,15 +2,21 @@
 // 重複規則產生時段的排程路由（src/app/api/cron/materialize-recurring/route.ts）：
 //   - 讀啟用中的規則分頁讀到底（資料庫一次最多回 1000 筆）：第 1001 條規則也會產生時段
 //   - 任何一頁失敗：回 500，不產生任何時段（不拿部分規則去產生）
+//   - 新增失敗（撞到其他時段除外）、讀既有時段失敗：其他照做，整輪回 500（排程紀錄看得到）
+//   - 總時限（50 秒）到了：不再處理，回 503；平台上限 maxDuration 60 秒
 // 不連任何資料庫：連線換成假的；展開重複規則的計算換成「每條規則一個時段」，這裡只測讀規則。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeAdmin, fakeBuilder, type FakeBuilder } from './helpers/fake-supabase'
 
-const { createSupabaseAdminClient, computeOccurrences, revalidateTag } = vi.hoisted(() => ({
-  createSupabaseAdminClient: vi.fn(),
-  computeOccurrences: vi.fn(),
-  revalidateTag: vi.fn(),
-}))
+const { createSupabaseAdminClient, computeOccurrences, revalidateTag, budgetExpired } = vi.hoisted(
+  () => ({
+    createSupabaseAdminClient: vi.fn(),
+    computeOccurrences: vi.fn(),
+    revalidateTag: vi.fn(),
+    /** 總時限到了沒：每次檢查呼叫一次，預設永遠沒到 */
+    budgetExpired: vi.fn(() => false),
+  }),
+)
 
 vi.mock('@/lib/supabase/server', () => ({
   createSupabaseAdminClient: () => createSupabaseAdminClient(),
@@ -24,8 +30,15 @@ vi.mock('@/lib/availability-server', () => ({
 }))
 vi.mock('@/lib/recurrence', () => ({ computeOccurrences }))
 vi.mock('next/cache', () => ({ revalidateTag }))
+vi.mock('@/lib/cron-budget', () => ({
+  createCronBudget: () => ({
+    remainingMs: () => 1000,
+    expired: () => budgetExpired(),
+    signal: () => new AbortController().signal,
+  }),
+}))
 
-import { GET } from '@/app/api/cron/materialize-recurring/route'
+import { GET, maxDuration } from '@/app/api/cron/materialize-recurring/route'
 
 type Builder = FakeBuilder & Record<'order' | 'range', ReturnType<typeof vi.fn>>
 type SlotsBuilder = FakeBuilder & { insert: ReturnType<typeof vi.fn> }
@@ -235,7 +248,7 @@ describe('重複規則產生時段排程路由：既有時段的比對', () => {
     expect(body).toMatchObject({ created: 1 })
   })
 
-  it('讀既有時段失敗 → 那條規則不新增、記 read_failed，其他規則照常產生', async () => {
+  it('讀既有時段失敗 → 那條規則不新增、記 read_failed，其他規則照常產生，整輪回 500', async () => {
     const { insert } = setupExisting(
       [ruleRow(0), ruleRow(1)],
       [{ data: null, error: { message: 'boom' } }, page([])],
@@ -244,7 +257,7 @@ describe('重複規則產生時段排程路由：既有時段的比對', () => {
     const res = await GET(req())
     const body = await res.json()
 
-    expect(res.status).toBe(200)
+    expect(res.status).toBe(500)
     expect(insertedRuleIds(insert)).toEqual(['rule-1'])
     expect(body).toMatchObject({ rules: 2, created: 1, read_failed: 1 })
     expect(console.error).toHaveBeenCalledWith(
@@ -252,5 +265,131 @@ describe('重複規則產生時段排程路由：既有時段的比對', () => {
       'boom',
       { ruleId: 'rule-0' },
     )
+  })
+})
+
+// 新增失敗與總時限：撞到其他時段（排他限制 23P01）是正常略過；其他新增失敗要讓排程紀錄看得到（非 200）。
+describe('重複規則產生時段排程路由：新增失敗與總時限', () => {
+  const OCC2 = { startAt: '2026-12-17T02:00:00.000Z', endAt: '2026-12-17T03:00:00.000Z' }
+
+  /** 新增依序回 insertResults 的下一個（用完回成功）；沒有既有時段 */
+  function setupInsert(rules: unknown[], insertResults: unknown[]) {
+    let n = 0
+    const insert = vi.fn(async () => insertResults[n++] ?? { error: null })
+    const admin = fakeAdmin({
+      recurring_rules: () => {
+        const b = fakeBuilder(page(rules)) as Builder
+        b.order = vi.fn(() => b)
+        b.range = vi.fn(() => b)
+        return b
+      },
+      availability_slots: () => {
+        const b = fakeBuilder(page([])) as SlotsBuilder
+        b.insert = insert
+        return b
+      },
+    })
+    createSupabaseAdminClient.mockReturnValue(admin)
+    return { insert }
+  }
+
+  beforeEach(() => {
+    vi.stubEnv('CRON_SECRET', 's3cret')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    createSupabaseAdminClient.mockReset()
+    computeOccurrences.mockReset()
+    computeOccurrences.mockReturnValue([OCC, OCC2])
+    revalidateTag.mockReset()
+    budgetExpired.mockReset()
+    budgetExpired.mockReturnValue(false)
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('平台上限 maxDuration 是 60 秒', () => {
+    expect(maxDuration).toBe(60)
+  })
+
+  it('全部新增成功 → 200，insert_failed 0', async () => {
+    setupInsert([ruleRow(0)], [])
+    const res = await GET(req())
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ created: 2, insert_failed: 0, read_failed: 0 })
+  })
+
+  it('撞到其他時段（23P01）→ 略過、仍回 200', async () => {
+    setupInsert([ruleRow(0)], [{ error: { code: '23P01', message: 'conflict' } }])
+    const res = await GET(req())
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ created: 1, skipped: 1, insert_failed: 0 })
+    expect(console.error).not.toHaveBeenCalled()
+  })
+
+  it('其他新增失敗 → 記 insert_failed、其他時段與規則照常新增，整輪回 500', async () => {
+    const { insert } = setupInsert(
+      [ruleRow(0), ruleRow(1)],
+      [{ error: { code: '23503', message: 'fk' } }],
+    )
+    const res = await GET(req())
+    const body = await res.json()
+
+    expect(res.status).toBe(500)
+    expect(insert).toHaveBeenCalledTimes(4)
+    expect(body).toMatchObject({ rules: 2, created: 3, skipped: 0, insert_failed: 1 })
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('新增時段失敗'), 'fk', {
+      ruleId: 'rule-0',
+    })
+    // 成功新增的團隊仍更新公開時段快取
+    expect(revalidateTag).toHaveBeenCalled()
+  })
+
+  it('撞到其他時段與其他失敗同時發生 → 500，兩個數字分開記', async () => {
+    setupInsert(
+      [ruleRow(0)],
+      [{ error: { code: '23P01', message: 'conflict' } }, { error: { message: 'boom' } }],
+    )
+    const res = await GET(req())
+    expect(res.status).toBe(500)
+    expect(await res.json()).toMatchObject({ created: 0, skipped: 1, insert_failed: 1 })
+  })
+
+  it('還沒開始就超過總時限 → 503、停在 rule，不新增', async () => {
+    budgetExpired.mockReturnValue(true)
+    const { insert } = setupInsert([ruleRow(0)], [])
+    const res = await GET(req())
+
+    expect(res.status).toBe(503)
+    expect(await res.json()).toMatchObject({ timedOut: true, stage: 'rule', created: 0 })
+    expect(insert).not.toHaveBeenCalled()
+  })
+
+  it('新增到一半超過總時限 → 503、停在 insert，已新增的保留，後面的規則不處理', async () => {
+    // 檢查順序：規則 0 開始前（未到）→ 第 1 個時段前（未到）→ 第 2 個時段前（到了）
+    budgetExpired.mockReturnValueOnce(false).mockReturnValueOnce(false).mockReturnValue(true)
+    const { insert } = setupInsert([ruleRow(0), ruleRow(1)], [])
+    const res = await GET(req())
+
+    expect(res.status).toBe(503)
+    expect(await res.json()).toMatchObject({ timedOut: true, stage: 'insert', created: 1 })
+    expect(insertedRuleIds(insert)).toEqual(['rule-0'])
+    // 已新增的時段要讓公開頁看得到
+    expect(revalidateTag).toHaveBeenCalled()
+  })
+
+  it('第一條規則做完、第二條開始前超過總時限 → 503、停在 rule', async () => {
+    budgetExpired
+      .mockReturnValueOnce(false) // 規則 0 開始前
+      .mockReturnValueOnce(false) // 規則 0 第 1 個時段
+      .mockReturnValueOnce(false) // 規則 0 第 2 個時段
+      .mockReturnValue(true) // 規則 1 開始前
+    const { insert } = setupInsert([ruleRow(0), ruleRow(1)], [])
+    const res = await GET(req())
+
+    expect(res.status).toBe(503)
+    expect(await res.json()).toMatchObject({ timedOut: true, stage: 'rule', created: 2 })
+    expect(insertedRuleIds(insert)).toEqual(['rule-0', 'rule-0'])
   })
 })
