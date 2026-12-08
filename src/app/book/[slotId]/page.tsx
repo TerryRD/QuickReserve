@@ -47,6 +47,8 @@ export default async function BookConfirmPage({
 
   const slotTenant = slot.tenants as { slug: string } | null
   const slotTenantSlug = slotTenant?.slug ?? null
+  // 提示卡「回教練頁」帶上服務與改期參數：改期中時段被約走了，回去改選仍要留在改期模式
+  const noticeBack = { serviceId: slot.service_id, rescheduleFrom: rescheduleFrom ?? null }
 
   // 已登入時先查本人是否已預約這個時段（含已額滿的時段）；查詢失敗就擋下，不當成沒預約
   const session = await getSession()
@@ -59,18 +61,23 @@ export default async function BookConfirmPage({
       .neq('status', 'cancelled')
       .limit(1)
     if (ownBookingsError) {
-      return <SlotNotice {...LOAD_FAILED_NOTICE} tenantSlug={slotTenantSlug} />
+      return <SlotNotice {...LOAD_FAILED_NOTICE} tenantSlug={slotTenantSlug} {...noticeBack} />
     }
     if (ownBookings && ownBookings.length > 0) {
       return (
-        <SlotNotice {...ALREADY_BOOKED_NOTICE} tenantSlug={slotTenantSlug} showMyBookingsLink />
+        <SlotNotice
+          {...ALREADY_BOOKED_NOTICE}
+          tenantSlug={slotTenantSlug}
+          {...noticeBack}
+          showMyBookingsLink
+        />
       )
     }
   }
 
   // 沒人預約（available）或有人預約但未額滿（pending）才可能還能約；其他狀態直接擋下
   if (slot.status !== 'available' && slot.status !== 'pending') {
-    return <SlotNotice {...UNAVAILABLE_NOTICE} tenantSlug={slotTenantSlug} />
+    return <SlotNotice {...UNAVAILABLE_NOTICE} tenantSlug={slotTenantSlug} {...noticeBack} />
   }
 
   // 已佔名額由資料庫函式算（學員讀不到別人的預約）；讀不到就擋下，不當成可預約、也不當成 0 人
@@ -80,10 +87,10 @@ export default async function BookConfirmPage({
   })
   const maxCapacity = slotService?.max_capacity
   if (takenError || typeof taken !== 'number' || typeof maxCapacity !== 'number') {
-    return <SlotNotice {...LOAD_FAILED_NOTICE} tenantSlug={slotTenantSlug} />
+    return <SlotNotice {...LOAD_FAILED_NOTICE} tenantSlug={slotTenantSlug} {...noticeBack} />
   }
   if (!isSlotBookable({ status: slot.status, taken, maxCapacity })) {
-    return <SlotNotice {...UNAVAILABLE_NOTICE} tenantSlug={slotTenantSlug} />
+    return <SlotNotice {...UNAVAILABLE_NOTICE} tenantSlug={slotTenantSlug} {...noticeBack} />
   }
 
   // 帶活動的教練在活動期間的時段不開放預約（規格 §13.1）；沒登入的人也直接看到說明，不先導去登入。
@@ -92,14 +99,16 @@ export default async function BookConfirmPage({
     await supabase.rpc('slot_blocked_by_event', { p_slot_id: slotId }),
   )
   if (eventBlock === 'load_failed') {
-    return <SlotNotice {...LOAD_FAILED_NOTICE} tenantSlug={slotTenantSlug} />
+    return <SlotNotice {...LOAD_FAILED_NOTICE} tenantSlug={slotTenantSlug} {...noticeBack} />
   }
   if (eventBlock === 'blocked') {
-    return <SlotNotice {...EVENT_BLOCKED_NOTICE} tenantSlug={slotTenantSlug} />
+    return <SlotNotice {...EVENT_BLOCKED_NOTICE} tenantSlug={slotTenantSlug} {...noticeBack} />
   }
 
   if (!session) {
-    redirect(`/login?redirect=/book/${slotId}`)
+    // 登入後回到同一個確認頁；改期中要連 reschedule 一起帶回，否則會變成一般預約
+    const bookPath = `/book/${slotId}${rescheduleFrom ? `?reschedule=${encodeURIComponent(rescheduleFrom)}` : ''}`
+    redirect(`/login?redirect=${encodeURIComponent(bookPath)}`)
   }
 
   const tenant = slot.tenants as { name: string; slug: string } | null
@@ -153,7 +162,7 @@ export default async function BookConfirmPage({
   // 讀不到堂數清單就擋下，不當成沒有堂數
   if (purchasesError || !rawPurchases) {
     console.error('[book] 讀取堂數失敗', purchasesError)
-    return <SlotNotice {...LOAD_FAILED_NOTICE} tenantSlug={slotTenantSlug} />
+    return <SlotNotice {...LOAD_FAILED_NOTICE} tenantSlug={slotTenantSlug} {...noticeBack} />
   }
 
   const now = new Date()
@@ -187,6 +196,7 @@ export default async function BookConfirmPage({
           : null
       }
       rescheduleFrom={rescheduleFrom ?? null}
+      serviceId={slot.service_id}
       purchases={options}
       defaultPurchaseId={defaultPurchaseId}
       expiredNotice={expiredNotice}

@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   rpc: {} as Record<string, Result>,
   findActivePurchase: vi.fn(),
   guardView: vi.fn(),
+  session: { userId: 'cust-1' } as { userId: string } | null,
 }))
 
 function fakeQuery(result: Result) {
@@ -50,7 +51,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createSupabaseAdminClient: vi.fn(),
 }))
 vi.mock('@/lib/auth/get-session', () => ({
-  getSession: async () => ({ userId: 'cust-1' }),
+  getSession: async () => h.session,
 }))
 vi.mock('@/lib/purchases-server', () => ({
   findActivePurchaseForBooking: h.findActivePurchase,
@@ -72,8 +73,8 @@ vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('notFound')
   },
-  redirect: () => {
-    throw new Error('redirect')
+  redirect: (url: string) => {
+    throw new Error(`redirect:${url}`)
   },
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }))
@@ -88,7 +89,7 @@ const text = (el: ReactElement) =>
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
 
-function prepare(purchases: unknown[]) {
+function prepare(purchases: unknown[], status = 'available') {
   const start = new Date(Date.now() + 3 * 24 * 3600 * 1000)
   const end = new Date(start.getTime() + 60 * 60 * 1000)
   h.queues = {
@@ -98,7 +99,7 @@ function prepare(purchases: unknown[]) {
           id: SLOT_ID,
           start_at: start.toISOString(),
           end_at: end.toISOString(),
-          status: 'available',
+          status,
           service_id: 'svc-1',
           tenants: { name: '示範桌球教室', slug: 'demo' },
           services: {
@@ -131,6 +132,7 @@ async function renderPage(reschedule?: string) {
 }
 
 beforeEach(() => {
+  h.session = { userId: 'cust-1' }
   h.findActivePurchase.mockReset()
   h.guardView.mockReset()
   h.guardView.mockResolvedValue({})
@@ -198,5 +200,74 @@ describe('預約確認頁：剩餘堂數是 0', () => {
     const out = text(await renderPage())
     expect(out).not.toContain('沒有可用的剩餘堂數')
     expect(out).toContain('預約確認')
+  })
+})
+
+// 改期模式靠網址上的 reschedule 維持；確認頁上任何回教練頁或登入的連結少帶它，
+// 學員回去改選時段就會變成一般預約（原預約沒取消、又多扣一堂）。
+describe('預約確認頁：改期中的連結都要帶著 reschedule', () => {
+  const hrefs = (el: ReactElement) =>
+    [...renderToStaticMarkup(el).matchAll(/href="([^"]*)"/g)].map((m) =>
+      (m[1] ?? '').replace(/&amp;/g, '&'),
+    )
+
+  // redirect() 在測試裡丟出 `redirect:<網址>`；取出網址做完整比對（避免只比到開頭）
+  async function redirectTarget(p: Promise<unknown>): Promise<string> {
+    try {
+      await p
+    } catch (e) {
+      const msg = (e as Error).message
+      if (msg.startsWith('redirect:')) return msg.slice('redirect:'.length)
+      throw e
+    }
+    throw new Error('沒有導去登入頁')
+  }
+
+  it('改期確認頁：「回教練頁」帶服務與 reschedule', async () => {
+    prepare([])
+    expect(hrefs(await renderPage(OLD_BOOKING_ID))).toContain(
+      `/demo?service=svc-1&reschedule=${OLD_BOOKING_ID}`,
+    )
+  })
+
+  it('一般預約確認頁：「回教練頁」帶服務，不帶 reschedule', async () => {
+    h.findActivePurchase.mockResolvedValue({ id: 'p1' })
+    prepare([
+      {
+        id: 'p1',
+        origin: 'purchase',
+        approval_status: 'confirmed',
+        classes_total: 5,
+        classes_used: 1,
+        expires_at: null,
+        service_packages: { name: '五堂' },
+      },
+    ])
+    const links = hrefs(await renderPage())
+    expect(links).toContain('/demo?service=svc-1')
+    expect(links.some((l) => l.includes('reschedule'))).toBe(false)
+  })
+
+  it('改期中時段已被約走：提示卡的「回教練頁」仍帶 reschedule', async () => {
+    prepare([], 'booked')
+    const el = await renderPage(OLD_BOOKING_ID)
+    expect(text(el)).toContain('時段已不可預約')
+    expect(hrefs(el)).toContain(`/demo?service=svc-1&reschedule=${OLD_BOOKING_ID}`)
+  })
+
+  it('改期中但登入已過期：登入後回到同一個改期確認頁', async () => {
+    h.session = null
+    prepare([])
+    expect(await redirectTarget(renderPage(OLD_BOOKING_ID))).toBe(
+      `/login?redirect=${encodeURIComponent(`/book/${SLOT_ID}?reschedule=${OLD_BOOKING_ID}`)}`,
+    )
+  })
+
+  it('一般預約未登入：登入後回到同一個確認頁（不帶 reschedule）', async () => {
+    h.session = null
+    prepare([])
+    expect(await redirectTarget(renderPage())).toBe(
+      `/login?redirect=${encodeURIComponent(`/book/${SLOT_ID}`)}`,
+    )
   })
 })
