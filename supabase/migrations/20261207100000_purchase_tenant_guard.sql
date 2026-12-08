@@ -58,7 +58,7 @@
 --       where s.tenant_id <> b.tenant_id) as booking_mismatch;
 --   -- booking_mismatch：退回時 refund_class 用預約上的團隊與服務發補堂，這個是 0，⑤ 與取消退回就不會被本檔擋下。
 --   -- 2026-12-07 正式庫結果：前四個 0、1、0、0（purchase_package_mismatch 那 1 筆見上面「已知的 1 筆不一致舊資料」）；
---   --   booking_mismatch 預期 0（12/8 補上這一句，請司令代跑）。
+--   --   booking_mismatch：12/8 司令代跑結果 0。
 --   -- 執行當天若數字比這多，先停下來回報，不要執行。
 --
 -- 執行後驗證（唯讀）：
