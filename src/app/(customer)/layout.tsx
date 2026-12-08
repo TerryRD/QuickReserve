@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { Calendar, LogOut } from 'lucide-react'
 import { requireSession } from '@/lib/auth/get-session'
 import { AccountChip } from '@/components/shell/account-chip'
+import { LogoutForm } from '@/components/shell/logout-form'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { countUnread } from '@/lib/notifications'
 import { NotificationPopover } from '@/components/notifications/notification-popover'
@@ -27,7 +28,7 @@ export default async function CustomerLayout({ children }: { children: React.Rea
               <AccountChip displayName={session.displayName} email={session.email} tone="light" />
             </div>
             <NotificationPopover href="/my-notifications" unread={unread} />
-            <form action="/api/logout" method="post">
+            <LogoutForm>
               <button
                 type="submit"
                 className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -35,7 +36,7 @@ export default async function CustomerLayout({ children }: { children: React.Rea
                 <LogOut className="h-3.5 w-3.5" />
                 登出
               </button>
-            </form>
+            </LogoutForm>
           </div>
         </div>
       </header>
