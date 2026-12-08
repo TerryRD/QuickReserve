@@ -444,6 +444,8 @@ pg_cron 所需的 Vault secrets：`app_base_url`（應用 base URL）、`cron_se
 - 上一輪沒跑完就跳過：同一台主機上一輪還在跑時直接回 `{ skipped: true }`。跨主機沒有鎖定（不另建資料表），靠總時限比排程間隔短來保證不會越疊越多。
 - 簽到提醒的查重：每一輪用一句查詢把相關的 `notification_log` 撈完，在記憶體比對後略過已發過的（`src/lib/checkin-reminder-dedup.ts`）；`pushToUser` 自己的逐筆查重保留當第二層。那一句查詢失敗時當成「都沒發過」照常送出，由逐筆查重把關，不會漏發。
 
+**`materialize-recurring`（Vercel Cron 每天 00:30 UTC+8）：** 總時限 50 秒（`maxDuration` 60 秒），時限到了就不再處理下一條規則或下一個時段，回 503（已產生的保留，沒做完的隔天補，已存在的不會重建）。撞到其他時段（排他限制）是正常略過；其他新增失敗（`insert_failed`）或讀既有時段失敗（`read_failed`）時，其他規則照做，但整輪回 500。它由 Vercel 呼叫，回應不會出現在 `net._http_response`；要查有沒有正常產生，看 `availability_slots` 裡 `recurring_rule_id` 不是 null 的時段的 `created_at`。
+
 ---
 
 ## 站內通知
