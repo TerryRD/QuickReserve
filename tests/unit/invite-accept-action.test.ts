@@ -58,8 +58,7 @@ function fakeDb(initial: Member[], opts: { gate?: Promise<void>; fail?: Failures
   function from(table: string) {
     if (table !== 'tenant_members') throw new Error(`測試沒有準備資料表 ${table}`)
     const filters: Array<[string, unknown]> = []
-    const match = (r: Member) =>
-      filters.every(([c, v]) => (r as Record<string, unknown>)[c] === v)
+    const match = (r: Member) => filters.every(([c, v]) => (r as Record<string, unknown>)[c] === v)
 
     const read = {
       select: () => read,
@@ -331,7 +330,8 @@ describe('acceptInviteAction：邀請狀態與寫入條件', () => {
   it('寫入時資料庫錯誤 → 白話，不露 duplicate key 等原文', async () => {
     const db = fakeDb([inviteRow()], {
       fail: {
-        update: () => 'duplicate key value violates unique constraint "tenant_members_tenant_user_unique"',
+        update: () =>
+          'duplicate key value violates unique constraint "tenant_members_tenant_user_unique"',
       },
     })
     h.client = db.client
