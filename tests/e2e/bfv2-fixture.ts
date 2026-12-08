@@ -6,6 +6,12 @@
 // 每個情境用不同名稱的服務，畫面上可用服務名稱找到對應的卡片。
 // cleanupBfv2E2e() 刪掉所有 bfv2e2e- 開頭的租戶（連帶時段、預約、購買、歷程、明細）與使用者，
 // 只動這裡建立的資料，不碰 demo 帳號或其他既有資料。
+//
+// 第 2 階段（20261203100200）起，用堂數預約一送出就是「已確認」，book_with_purchase 回傳
+// booking_id、booking_status、slot_formed（原本的 auto_confirmed 拿掉了），也不能再對已確認的預約呼叫 confirm_booking。
+// 需要「待確認」預約的情境（教練確認／拒絕、助教操作範圍），由 markPendingForTest 用 service role
+// 直接把預約狀態改成待確認（司令 2026-12-02 決定 D-2；待確認要到第 3 階段的單堂預約才會自然出現）。
+// ★ 已改好、尚未執行（第 2 階段的 SQL 在正式庫執行並部署後才能跑）。
 import WebSocket from 'ws'
 if (typeof globalThis.WebSocket === 'undefined') {
   globalThis.WebSocket = WebSocket as unknown as typeof globalThis.WebSocket
@@ -26,7 +32,8 @@ if (!URL || !SERVICE || !ANON) {
 }
 
 const clientOpts = { auth: { persistSession: false, autoRefreshToken: false } }
-const admin: SupabaseClient<Database> = createClient<Database>(URL, SERVICE, clientOpts)
+/** service role 的 client（第 2 階段 e2e 的 bfv2-p2-fixture.ts 也用這一個，不另建連線設定） */
+export const admin: SupabaseClient<Database> = createClient<Database>(URL, SERVICE, clientOpts)
 
 /** 測試資料的 slug 與 email 前綴 */
 export const E2E_PREFIX = 'bfv2e2e-'
@@ -59,7 +66,7 @@ export type Bfv2E2e = {
   bookings: Record<keyof typeof SVC, string>
 }
 
-async function signedInClient(email: string): Promise<SupabaseClient<Database>> {
+export async function signedInClient(email: string): Promise<SupabaseClient<Database>> {
   // 不走密碼登入，避免撞到 Supabase Auth 的登入次數上限（作法同 tests/integration/helpers/bfv2-fixture.ts）
   const { data, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email })
   if (error) throw new Error(`generateLink ${email}: ${error.message}`)
@@ -72,7 +79,7 @@ async function signedInClient(email: string): Promise<SupabaseClient<Database>> 
   return c
 }
 
-async function createUser(email: string, name: string): Promise<string> {
+export async function createUser(email: string, name: string): Promise<string> {
   const { data, error } = await admin.auth.admin.createUser({
     email,
     password: TEST_PASSWORD,
@@ -128,13 +135,57 @@ export async function countBfv2E2eLeftovers(): Promise<{ tenants: number; users:
   return { tenants: count ?? 0, users }
 }
 
-function check<T>(
+export function check<T>(
   res: { data: T; error: { message: string } | null },
   what: string,
 ): NonNullable<T> {
   if (res.error) throw new Error(`${what}: ${res.error.message}`)
   if (res.data === null || res.data === undefined) throw new Error(`${what}: 沒有回傳資料`)
   return res.data
+}
+
+/**
+ * 以學員身分呼叫 book_with_purchase，回傳預約 id 與這次是否剛好成班。
+ * 第 2 階段起預約一律直接成立：回傳的 booking_status 不是 confirmed（或讀不到，多半是 20261203100200 還沒執行）就丟錯，
+ * 不拿預設值頂替（同 tests/integration/helpers/bfv2-fixture.ts 的 readBookRow）。
+ */
+export async function bookWithPurchase(
+  client: SupabaseClient<Database>,
+  o: { slotId: string; customerId: string },
+  what: string,
+): Promise<{ bookingId: string; slotFormed: boolean }> {
+  const { data, error } = await client.rpc('book_with_purchase', {
+    p_slot_id: o.slotId,
+    p_customer_id: o.customerId,
+  })
+  if (error) throw new Error(`book_with_purchase ${what}: ${error.message}`)
+  const row = data?.[0]
+  if (!row) throw new Error(`book_with_purchase ${what}: 沒有回傳任何列`)
+  if (row.booking_status !== 'confirmed' || row.slot_formed === undefined) {
+    throw new Error(
+      `book_with_purchase ${what}: 預約應直接成立（booking_status＝${String(row.booking_status)}）；第 2 階段的 SQL（20261203100200）可能還沒執行`,
+    )
+  }
+  return { bookingId: row.booking_id, slotFormed: row.slot_formed }
+}
+
+/**
+ * 用 service role 把預約狀態直接改成「待確認」（司令決定 D-2）。
+ * 第 2 階段起用堂數預約不會再停在待確認，但確認／拒絕的畫面與資料庫函式仍保留給第 3 階段，e2e 要繼續覆蓋。
+ * 只改狀態：堂數已在預約時扣過、明細也已寫入，「已用堂數＝−明細加總」不受影響；
+ * 時段狀態（有人預約、未額滿＝pending）也已由預約時的 refresh_slot_status 算好。
+ */
+async function markPendingForTest(bookingId: string, what: string): Promise<void> {
+  check(
+    await admin
+      .from('bookings')
+      .update({ status: 'pending' })
+      .eq('id', bookingId)
+      .eq('status', 'confirmed')
+      .select('id')
+      .single(),
+    `bookings 改成待確認 ${what}`,
+  )
 }
 
 export async function setupBfv2E2e(): Promise<Bfv2E2e> {
@@ -192,10 +243,11 @@ async function build(): Promise<Bfv2E2e> {
     .insert({ id: customerUserId, display_name: customerName })
   if (cErr) throw new Error(`customers: ${cErr.message}`)
 
-  const ownerClient = await signedInClient(ownerEmail)
+  // 第 2 階段起不再需要以 Owner 身分呼叫 confirm_booking，只登入學員（省一次登入）
   const customerClient = await signedInClient(customerEmail)
 
-  // 每個情境一個團班服務（4 人班、2 人開班、24 小時取消期限）：只有 1 人預約時會停在待確認
+  // 每個情境一個團班服務（4 人班、2 人開班、24 小時取消期限）：只有 1 人預約、尚未成班，
+  // 預約本身直接成立（已確認）；需要待確認的情境另外用 markPendingForTest 改
   let slotIndex = 0
   const prepare = async (
     key: keyof typeof SVC,
@@ -249,34 +301,24 @@ async function build(): Promise<Bfv2E2e> {
         .single(),
       `availability_slots ${key}`,
     )
-    const { data, error } = await customerClient.rpc('book_with_purchase', {
-      p_slot_id: slot.id,
-      p_customer_id: customerUserId,
-    })
-    if (error) throw new Error(`book_with_purchase ${key}: ${error.message}`)
-    const row = (data as Array<{ booking_id: string; auto_confirmed: boolean }>)[0]
-    if (!row || row.auto_confirmed) throw new Error(`book_with_purchase ${key}: 預約應停在待確認`)
-    return { bookingId: row.booking_id }
-  }
-
-  const confirm = async (bookingId: string) => {
-    const { error } = await ownerClient.rpc('confirm_booking', { p_booking_id: bookingId })
-    if (error) throw new Error(`confirm_booking: ${error.message}`)
+    const { bookingId } = await bookWithPurchase(
+      customerClient,
+      { slotId: slot.id, customerId: customerUserId },
+      key,
+    )
+    return { bookingId }
   }
 
   const bookings = {} as Record<keyof typeof SVC, string>
 
   // 情境 1：已確認，學員在畫面上取消
   for (const key of ['custCancelPreset', 'custCancelOther'] as const) {
-    const { bookingId } = await prepare(key, ownerMember.id)
-    await confirm(bookingId)
-    bookings[key] = bookingId
+    bookings[key] = (await prepare(key, ownerMember.id)).bookingId
   }
 
-  // 情境 2、4：建立 → 教練確認 → 學員自己取消（走資料庫函式）
+  // 情境 2、4：建立（直接成立）→ 學員自己取消（走資料庫函式）
   {
     const { bookingId } = await prepare('custCancelled', ownerMember.id)
-    await confirm(bookingId)
     const { error } = await customerClient.rpc('cancel_booking', {
       p_booking_id: bookingId,
       p_reason: CUSTOMER_CANCELLED_REASON,
@@ -285,17 +327,16 @@ async function build(): Promise<Bfv2E2e> {
     bookings.custCancelled = bookingId
   }
 
-  // 情境 3：待確認（教練拒絕）、已確認（教練取消）
+  // 情境 3：待確認（教練拒絕；用 markPendingForTest 改成待確認）、已確認（教練取消）
   bookings.ownerReject = (await prepare('ownerReject', ownerMember.id)).bookingId
-  {
-    const { bookingId } = await prepare('ownerCancel', ownerMember.id)
-    await confirm(bookingId)
-    bookings.ownerCancel = bookingId
-  }
+  await markPendingForTest(bookings.ownerReject, 'ownerReject')
+  bookings.ownerCancel = (await prepare('ownerCancel', ownerMember.id)).bookingId
 
   // 情境 5：Owner 時段的待確認預約（助教不能操作）、助教自己時段的待確認預約（助教可以操作）
   bookings.ownerSlotPending = (await prepare('ownerSlotPending', ownerMember.id)).bookingId
+  await markPendingForTest(bookings.ownerSlotPending, 'ownerSlotPending')
   bookings.staffSlotPending = (await prepare('staffSlotPending', staffMember.id)).bookingId
+  await markPendingForTest(bookings.staffSlotPending, 'staffSlotPending')
 
   return {
     ts,
@@ -429,7 +470,8 @@ export type GroupVisibilityE2e = {
 
 /**
  * 建立一個獨立的測試租戶（slug 前綴 bfv2e2e-）、一個團班服務（名額 3、開班 2）與一個未來時段，
- * 兩位學員各有一筆已核准的購買，學員甲已透過資料庫函式預約（時段停在待確認、1/3）。
+ * 兩位學員各有一筆已核准的購買，學員甲已透過資料庫函式預約（預約已確認、尚未成班、1/3；
+ * 時段狀態是「有人預約、未額滿」）。
  * 清理沿用 cleanupBfv2E2e()。
  */
 export async function setupGroupVisibilityE2e(): Promise<GroupVisibilityE2e> {
@@ -531,15 +573,15 @@ async function buildGroupVisibility(): Promise<GroupVisibilityE2e> {
     'availability_slots gsv',
   )
 
-  // 學員甲先預約（1/3，未達開班人數，停在待確認）
+  // 學員甲先預約（1/3，未達開班人數）：第 2 階段起預約本身直接成立（已確認），
+  // 時段狀態是「有人預約、未額滿」（pending），公開頁仍要列出這個時段
   const firstClient = await signedInClient(firstEmail)
-  const { data, error } = await firstClient.rpc('book_with_purchase', {
-    p_slot_id: slot.id,
-    p_customer_id: firstUserId,
-  })
-  if (error) throw new Error(`book_with_purchase gsv: ${error.message}`)
-  const row = (data as Array<{ booking_id: string; auto_confirmed: boolean }>)[0]
-  if (!row || row.auto_confirmed) throw new Error('book_with_purchase gsv: 預約應停在待確認')
+  const { slotFormed } = await bookWithPurchase(
+    firstClient,
+    { slotId: slot.id, customerId: firstUserId },
+    'gsv',
+  )
+  if (slotFormed) throw new Error('book_with_purchase gsv: 只有 1 人，不應成班')
 
   return {
     tenantId: tenant.id,

@@ -11,7 +11,7 @@ import { getTenantContext } from '@/lib/auth/get-tenant-context'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { EVENTS_ENABLED } from '@/lib/events/flags'
 import { safeErrorForLog } from '@/lib/events/event-rpc-errors'
-import { EVENT_READ_FAILED_MESSAGE } from '@/lib/events/queries'
+import { EVENT_READ_FAILED_MESSAGE, getEventSeatsTakenForMember } from '@/lib/events/queries'
 import {
   NOT_PROMOTED_LABEL,
   PAYMENT_METHOD_LABEL,
@@ -20,7 +20,12 @@ import {
   type EventStatus,
   type PaymentMethod,
 } from '@/lib/events/event-terms'
-import { isPurgeWarningDue, purgeDate, tenantEventStatusLabel } from '@/lib/events/event-status'
+import {
+  isPurgeWarningDue,
+  purgeDate,
+  seatsLeft,
+  tenantEventStatusLabel,
+} from '@/lib/events/event-status'
 import { formatAnswer } from '@/lib/events/questions'
 import {
   formatTaipeiDate,
@@ -208,7 +213,20 @@ export default async function EventRosterPage({
   }
 
   // ---------- 名單 ----------
-  const stats = rosterStats(signups, event.capacity, now)
+  // 已佔名額（與剩餘名額）用資料庫函式算的數字（名額算法只在那裡）；讀不到就顯示錯誤，不當成 0。
+  // 其他數字照舊由名單算
+  let seatsTaken: number
+  try {
+    seatsTaken = await getEventSeatsTakenForMember(supabase, event.id)
+  } catch {
+    // getEventSeatsTakenForMember 已記錄錯誤
+    return <ReadError />
+  }
+  const stats = {
+    ...rosterStats(signups, event.capacity, now),
+    seatsTaken,
+    seatsLeft: seatsLeft(event.capacity, seatsTaken),
+  }
   const actionEvent: ActionEvent = {
     id: event.id,
     startAt: event.start_at,

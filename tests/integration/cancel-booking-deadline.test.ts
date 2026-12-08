@@ -153,22 +153,23 @@ describe('cancel_booking deadline-aware refund', () => {
     expect(await usedCount(purchaseId)).toBe(0)
   })
 
-  it('customer cancel PAST deadline does NOT refund but still cancels', async () => {
+  // 第 2 階段（20261203100200）：學員逾期取消已確認的預約改為擋下（原本是取消但不退回），要改送請假申請
+  it('customer cancel PAST deadline is blocked (PAST_CANCEL_DEADLINE), booking and classes unchanged', async () => {
     const slot = await makeSlot(12 * 60)
     const { bookingId, purchaseId } = await makeBookingWithPurchase(slot)
     const { error } = await ctx.custClient.rpc('cancel_booking', {
       p_booking_id: bookingId,
       p_reason: '測試',
     })
-    expect(error).toBeNull()
+    expect(error?.message).toContain('PAST_CANCEL_DEADLINE')
     expect(await usedCount(purchaseId)).toBe(1)
     const { data: b } = await admin
       .from('bookings')
       .select('status, class_disposition')
       .eq('id', bookingId)
       .single()
-    expect(b!.status).toBe('cancelled')
-    expect(b!.class_disposition).toBe('forfeited')
+    expect(b!.status).toBe('confirmed')
+    expect(b!.class_disposition).toBeNull()
   })
 
   it('coach cancel PAST deadline still refunds', async () => {

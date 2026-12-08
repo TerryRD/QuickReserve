@@ -44,6 +44,8 @@ import CalendarPanel from '@/app/(tenant)/calendar/calendar-panel'
 function builder(result: unknown) {
   const b = fakeBuilder(result) as FakeBuilder & Record<string, ReturnType<typeof vi.fn>>
   b.order = vi.fn(() => b)
+  // 時段與預約分頁讀（load-calendar-slots.ts）
+  b.range = vi.fn(() => b)
   return b
 }
 
@@ -58,26 +60,33 @@ const SLOT = {
 }
 
 function useClient() {
-  h.client = fakeAdmin({
-    tenant_members: () =>
-      builder({
-        data: [
-          { id: 'm-self', role: 'owner', display_name: null, invited_email: null, user_id: 'u1' },
-          {
-            id: 'm-other',
-            role: 'staff',
-            display_name: '陳教練',
-            invited_email: null,
-            user_id: 'u2',
-          },
-        ],
-        error: null,
-      }),
-    availability_slots: () => builder({ data: [SLOT], error: null }),
-    bookings: () => builder({ data: [], error: null }),
-    services: () => builder({ data: [], error: null }),
-    unavailable_events: () => builder({ data: [], error: null }),
-  })
+  h.client = fakeAdmin(
+    {
+      tenant_members: () =>
+        builder({
+          data: [
+            { id: 'm-self', role: 'owner', display_name: null, invited_email: null, user_id: 'u1' },
+            {
+              id: 'm-other',
+              role: 'staff',
+              display_name: '陳教練',
+              invited_email: null,
+              user_id: 'u2',
+            },
+          ],
+          error: null,
+        }),
+      availability_slots: () => builder({ data: [SLOT], error: null }),
+      bookings: () => builder({ data: [], error: null }),
+      services: () => builder({ data: [], error: null }),
+      unavailable_events: () => builder({ data: [], error: null }),
+    },
+    {
+      // 第 2 階段：行事曆頁多查審核中請假申請的預約 id（時段視窗的「請假申請」標記），
+      // 由資料庫函式 team_pending_leave_booking_ids 提供，不直接讀請假申請表
+      team_pending_leave_booking_ids: () => builder({ data: [], error: null }),
+    },
+  )
 }
 
 const EVENT_ROWS = [
@@ -213,5 +222,90 @@ describe('行事曆頁：開關打開', () => {
     const props = await renderPage()
     expect(props.eventsLoadFailed).toBe(true)
     expect(JSON.stringify(spy.mock.calls)).not.toContain('0912345678')
+  })
+})
+
+describe('行事曆頁：助教看同一教練團隊其他教練的時段（只能看）', () => {
+  const OTHER_SLOT = { ...SLOT, id: 'slot-other', member_id: 'm-other' }
+
+  const OVERLAP = { start_at: '2026-12-02T04:30:00.000Z', end_at: '2026-12-02T06:00:00.000Z' }
+
+  async function asStaff(
+    searchParams: Record<string, string>,
+    unavailable: { own?: unknown[]; team?: unknown[] } = {},
+  ) {
+    const { requireTenantMember } = await import('@/lib/auth/get-session')
+    vi.mocked(requireTenantMember).mockResolvedValueOnce({
+      role: 'tenant_staff',
+      tenantId: 'tenant-1',
+      memberId: 'm-self',
+    } as Awaited<ReturnType<typeof requireTenantMember>>)
+    const slotBuilders: Array<ReturnType<typeof builder>> = []
+    h.client = fakeAdmin(
+      {
+        availability_slots: () => {
+          const b = builder({ data: [SLOT, OTHER_SLOT], error: null })
+          slotBuilders.push(b)
+          return b
+        },
+        bookings: () => builder({ data: [], error: null }),
+        services: () => builder({ data: [], error: null }),
+        unavailable_events: () => builder({ data: unavailable.own ?? [], error: null }),
+      },
+      {
+        team_pending_leave_booking_ids: () => builder({ data: [], error: null }),
+        team_unavailable_times: () => builder({ data: unavailable.team ?? [], error: null }),
+        tenant_team_member_names: () =>
+          builder({
+            data: [
+              { id: 'm-other', user_id: 'u2', role: 'owner', display_name: '陳教練' },
+              { id: 'm-self', user_id: 'u1', role: 'staff', display_name: '王助教' },
+            ],
+            error: null,
+          }),
+      },
+    )
+    h.enabled = false
+    const tree = await CalendarPage({ searchParams: Promise.resolve(searchParams) })
+    return { props: findPanelProps(tree)!, slotBuilders, tree }
+  }
+
+  it('打開行事曆：預設只查自己的時段（行為不變）', async () => {
+    const { slotBuilders } = await asStaff({ week: '2026-12-02' })
+    expect(slotBuilders[0]!.in).toHaveBeenCalledWith('member_id', ['m-self'])
+  })
+
+  it('從「檢視」選全部：查得到其他教練的時段，別人的時段標成不是自己的（時段視窗只能看）', async () => {
+    const { props, slotBuilders } = await asStaff({ week: '2026-12-02', members: 'all' })
+    expect(slotBuilders[0]!.in).toHaveBeenCalledWith('member_id', ['m-other', 'm-self'])
+    const other = props.slots.find((s) => s.id === 'slot-other')!
+    expect(other).toMatchObject({ isOwn: false, memberLabel: '陳教練', viewerRole: 'tenant_staff' })
+    expect(props.showMemberLabel).toBe(true)
+  })
+
+  it('撞到不可用時段：自己的時段帶原因；別的教練的時段只標「不可用時間」，不帶原因（看板第 8 題）', async () => {
+    const { props } = await asStaff(
+      { week: '2026-12-02', members: 'all' },
+      {
+        own: [{ id: 'e1', member_id: 'm-self', reason: '看醫生', ...OVERLAP }],
+        team: [{ id: 'e2', member_id: 'm-other', ...OVERLAP }],
+      },
+    )
+    expect((h.client as ReturnType<typeof fakeAdmin>).rpc).toHaveBeenCalledWith(
+      'team_unavailable_times',
+      {
+        p_tenant_id: 'tenant-1',
+        p_member_ids: ['m-other'],
+        p_from: expect.any(String),
+        p_to: expect.any(String),
+      },
+    )
+    expect(props.slots.find((s) => s.id === 'slot-1')!.conflictReason).toBe('看醫生')
+    expect(props.slots.find((s) => s.id === 'slot-other')!.conflictReason).toBe('不可用時間')
+  })
+
+  it('別的教練沒有撞到：沒有 ⚠', async () => {
+    const { props } = await asStaff({ week: '2026-12-02', members: 'all' })
+    expect(props.slots.find((s) => s.id === 'slot-other')!.conflictReason).toBeNull()
   })
 })

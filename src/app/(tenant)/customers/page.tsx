@@ -2,10 +2,16 @@ import Link from 'next/link'
 import { Search, Users } from 'lucide-react'
 import { requireTenantMember } from '@/lib/auth/get-session'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { readAllPages } from '@/lib/supabase/read-all'
 import { SectionHead } from '@/components/ui/section-head'
 import { EmptyState } from '@/components/ui/empty-state'
 import { cn } from '@/lib/utils'
-import { formatTaipeiDate, formatTaipeiMonthDayTime, taipeiDateKey } from '@/lib/taipei-time'
+import {
+  formatTaipeiDate,
+  formatTaipeiMonthDayTime,
+  formatTaipeiShortMonthDayTime,
+  taipeiDateKey,
+} from '@/lib/taipei-time'
 import CustomerRow, {
   type CustomerDrawerData,
   type CustomerRowData,
@@ -21,6 +27,9 @@ const STATUS_TABS: { key: StatusFilter; label: string }[] = [
   { key: 'active', label: '啟用' },
   { key: 'blocked', label: '封鎖' },
 ]
+
+/** 學員抽屜「近期預約」最多顯示幾筆 */
+const RECENT_BOOKINGS_LIMIT = 10
 
 const ALLOWED_BOOKING_STATUSES = new Set<StatusType>([
   'pending',
@@ -42,42 +51,66 @@ export default async function CustomersPage({
   const status: StatusFilter = rawStatus === 'active' || rawStatus === 'blocked' ? rawStatus : 'all'
 
   // 1) Tenant customers + nested customer profile
-  const { data: customerRows } = await supabase
+  const { data: customerRows, error: customersError } = await supabase
     .from('tenant_customers')
     .select('customer_id, is_blocked, created_at, customers(id, display_name, phone)')
     .eq('tenant_id', session.tenantId)
     .order('created_at', { ascending: false })
+  // 讀取失敗要擋下（整頁顯示讀取失敗），不可顯示成「沒有學員」
+  if (customersError) {
+    console.error('[customers] 讀取學員失敗', customersError)
+    throw new Error('讀取學員失敗')
+  }
 
-  // 2) Bookings (single tenant-wide fetch, group in JS)
-  const { data: bookings } = await supabase
-    .from('bookings')
-    .select('id, customer_id, status, created_at, services(name), availability_slots(start_at)')
-    .eq('tenant_id', session.tenantId)
-    .order('created_at', { ascending: false })
+  // 2) 預約數、最後上課、近期預約：由資料庫加總（20261205100200_booking_aggregates.sql），
+  //    不把整個團隊的預約讀回來數（一次最多回 1000 筆，團隊預約一多就會少算）。
+  //    函式回一人一列（明細每人最多 RECENT_BOOKINGS_LIMIT 列），人數仍可能超過 1000，所以分頁讀到底。
+  //    讀取失敗（含資料庫還沒有函式）就丟錯，不顯示每位學員 0 筆預約。
+  const [bookingStats, recentBookings] = await Promise.all([
+    readAllPages(
+      (from, to) =>
+        supabase
+          .rpc('tenant_customer_booking_stats', { p_tenant_id: session.tenantId })
+          .order('customer_id')
+          .range(from, to),
+      bookingsReadFailed,
+    ),
+    readAllPages(
+      (from, to) =>
+        supabase
+          .rpc('tenant_customer_recent_bookings', {
+            p_tenant_id: session.tenantId,
+            p_limit: RECENT_BOOKINGS_LIMIT,
+          })
+          .order('customer_id')
+          .order('rn')
+          .range(from, to),
+      bookingsReadFailed,
+    ),
+  ])
 
   // 3) Active package purchases (single tenant-wide fetch)
-  const { data: purchases } = await supabase
+  //    補堂：origin = 'makeup'（20261203100200 的 refund_class 寫入），source_booking_id 指向被退回的那筆預約
+  const { data: purchases, error: purchasesError } = await supabase
     .from('customer_purchases')
     .select(
-      'id, customer_id, classes_total, classes_used, expires_at, service_packages(name), services(name)',
+      'id, customer_id, classes_total, classes_used, expires_at, origin, service_packages(name), services(name), source_booking:bookings!customer_purchases_source_booking_id_fkey(availability_slots(start_at))',
     )
     .eq('tenant_id', session.tenantId)
     .eq('approval_status', 'confirmed')
-
-  // Group bookings per customer
-  type BookingRecord = {
-    id: string
-    customer_id: string
-    status: string
-    created_at: string
-    services: { name: string } | null
-    availability_slots: { start_at: string } | null
+  if (purchasesError) {
+    console.error('[customers] 讀取堂數失敗', purchasesError)
+    throw new Error('讀取堂數失敗')
   }
-  const bookingsByCustomer = new Map<string, BookingRecord[]>()
-  for (const b of (bookings ?? []) as unknown as BookingRecord[]) {
-    const list = bookingsByCustomer.get(b.customer_id) ?? []
+
+  const statsByCustomer = new Map(bookingStats.map((b) => [b.customer_id, b]))
+  // 已依學員、名次（上課時間新到舊）排好
+  type RecentBooking = (typeof recentBookings)[number]
+  const recentByCustomer = new Map<string, RecentBooking[]>()
+  for (const b of recentBookings) {
+    const list = recentByCustomer.get(b.customer_id) ?? []
     list.push(b)
-    bookingsByCustomer.set(b.customer_id, list)
+    recentByCustomer.set(b.customer_id, list)
   }
 
   // Group active purchases per customer
@@ -87,8 +120,10 @@ export default async function CustomersPage({
     classes_total: number
     classes_used: number
     expires_at: string | null
+    origin: string
     service_packages: { name: string } | null
     services: { name: string } | null
+    source_booking: { availability_slots: { start_at: string } | null } | null
   }
   const purchasesByCustomer = new Map<string, PurchaseRecord[]>()
   for (const p of (purchases ?? []) as unknown as PurchaseRecord[]) {
@@ -111,22 +146,18 @@ export default async function CustomersPage({
       const displayName = c.display_name ?? '匿名學員'
       const phone = c.phone ?? null
       const isBlocked = r.is_blocked ?? false
-      const custBookings = bookingsByCustomer.get(c.id) ?? []
+      const stats = statsByCustomer.get(c.id)
       const custPurchases = purchasesByCustomer.get(c.id) ?? []
 
-      const totalBookings = custBookings.length
+      const totalBookings = stats?.total_bookings ?? 0
       // remaining classes = sum of (total - used) for active purchases
       const remainingClasses = custPurchases.reduce(
         (sum, p) => sum + Math.max(0, p.classes_total - p.classes_used),
         0,
       )
 
-      // last seen = latest slot start_at (preferred) else latest booking created_at
-      let lastSeenIso: string | null = null
-      for (const b of custBookings) {
-        const ts = b.availability_slots?.start_at ?? b.created_at
-        if (ts && (!lastSeenIso || ts > lastSeenIso)) lastSeenIso = ts
-      }
+      // 最後上課＝所有預約裡最晚的上課時間（讀不到時段用建立時間），由資料庫算好
+      const lastSeenIso = stats?.last_seen_at ?? null
       const lastSeenLabel = lastSeenIso ? formatTaipeiDate(lastSeenIso).slice(5) : null
 
       const rowData: CustomerRowData = {
@@ -139,26 +170,17 @@ export default async function CustomersPage({
         lastSeenLabel,
       }
 
-      // Drawer data: top 10 bookings (newest by slot start_at desc, fallback created_at)
-      const sortedBookings = [...custBookings].sort((a, b) => {
-        const aTs = a.availability_slots?.start_at ?? a.created_at
-        const bTs = b.availability_slots?.start_at ?? b.created_at
-        if (aTs === bTs) return 0
-        return aTs < bTs ? 1 : -1
-      })
-      const drawerBookings: DrawerBooking[] = sortedBookings.slice(0, 10).map((b) => {
-        const startIso = b.availability_slots?.start_at ?? null
-        const startAtLabel = startIso
-          ? formatTaipeiMonthDayTime(startIso)
-          : formatTaipeiMonthDayTime(b.created_at)
+      // 抽屜「近期預約」：資料庫已依上課時間新到舊（讀不到時段用建立時間）排好、取前 RECENT_BOOKINGS_LIMIT 筆
+      const drawerBookings: DrawerBooking[] = (recentByCustomer.get(c.id) ?? []).map((b) => {
+        const startAtLabel = formatTaipeiMonthDayTime(b.start_at ?? b.created_at)
         const bookingStatus = (
           ALLOWED_BOOKING_STATUSES.has(b.status as StatusType)
             ? (b.status as StatusType)
             : 'pending'
         ) as StatusType
         return {
-          id: b.id,
-          serviceName: b.services?.name ?? '—',
+          id: b.booking_id,
+          serviceName: b.service_name ?? '—',
           startAtLabel,
           status: bookingStatus,
         }
@@ -170,6 +192,21 @@ export default async function CustomersPage({
           const used = p.classes_used ?? 0
           const remaining = Math.max(0, total - used)
           const expiresLabel = p.expires_at ? taipeiDateKey(p.expires_at) : '無期限'
+          if (p.origin === 'makeup') {
+            // 補堂（示意圖 M6）：「補堂 1 堂」＋服務、到期日，來源是哪一堂的退回
+            const sourceStart = p.source_booking?.availability_slots?.start_at ?? null
+            return {
+              id: p.id,
+              name: `補堂 ${total} 堂`,
+              remaining,
+              total,
+              expiresLabel,
+              serviceName: p.services?.name ?? null,
+              sourceLabel: sourceStart
+                ? `來源：${formatTaipeiShortMonthDayTime(sourceStart)} 的退回`
+                : null,
+            }
+          }
           const pkgName =
             p.service_packages?.name ??
             (p.services?.name ? `${p.services.name} · ${total} 堂` : `${total} 堂課`)
@@ -213,7 +250,7 @@ export default async function CustomersPage({
         kicker="CUSTOMERS · 學員管理"
         title="學員"
         eng="CUSTOMERS"
-        hint="所有預約過你服務的學員。點開查看預約紀錄與剩餘堂數。"
+        hint="所有預約過您服務的學員。點開查看預約紀錄與剩餘堂數。"
       />
 
       {/* Search row */}
@@ -331,4 +368,10 @@ export default async function CustomersPage({
       )}
     </div>
   )
+}
+
+/** 預約數、近期預約讀取失敗：記錄原因，整頁顯示讀取失敗 */
+function bookingsReadFailed(error: unknown): Error {
+  console.error('[customers] 讀取預約失敗', error)
+  return new Error('讀取預約失敗')
 }

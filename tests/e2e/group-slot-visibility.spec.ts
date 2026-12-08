@@ -9,7 +9,7 @@ import {
 } from './bfv2-fixture'
 
 /**
- * 團班時段可見性：團班已有一位學員預約（時段狀態變成待確認）後，
+ * 團班時段可見性：團班已有一位學員預約（第 2 階段起預約直接成立；時段狀態是「有人預約、未額滿」，尚未成班）後，
  * 第二位學員仍能從教練公開頁看到這個時段、人數正確，並且約得進去。
  *
  * 需要 supabase/migrations/20261126110000_group_slot_visibility_functions.sql 與
@@ -17,6 +17,7 @@ import {
  *
  * 會寫入資料庫：測試資料全部由 bfv2-fixture.ts 在 beforeAll 建立（獨立的 bfv2e2e- 租戶與帳號），
  * afterAll 清掉；不使用、也不修改 demo 帳號的資料。
+ * ★ 第 2 階段的按鈕文字已改好、尚未執行（要等第 2 階段的 SQL 執行並部署後才能跑）。
  */
 
 let ctx: GroupVisibilityE2e
@@ -54,7 +55,8 @@ test('第二位學員從公開頁看得到並約得進團班，人數正確；�
   await expect(page.getByText('時段已不可預約')).toHaveCount(0)
   await expect(page.getByText('目前無法取得時段資料')).toHaveCount(0)
 
-  await page.getByRole('button', { name: '送出預約申請' }).click()
+  // 送出按鈕：第 2 階段起叫「確認預約」（src/app/book/[slotId]/book-text.ts 的 BOOK_FORM_TEXT.submit）
+  await page.getByRole('button', { name: '確認預約', exact: true }).click()
   await page.waitForURL('**/my-bookings?booked=*')
   await expect(
     page.getByRole('heading', { level: 3, name: GSV_SERVICE_NAME, exact: true }),
@@ -64,7 +66,8 @@ test('第二位學員從公開頁看得到並約得進團班，人數正確；�
 
   // 已預約的學員再開同一個時段的確認頁：先擋下，不再顯示表單
   await page.goto(`/book/${ctx.slotId}`)
-  await expect(page.getByText('你已預約這個時段')).toBeVisible()
+  // book-confirm-view.tsx 的 ALREADY_BOOKED_NOTICE（學員端稱呼 terry 2026-12-03 定為「您」）
+  await expect(page.getByText('您已預約這個時段')).toBeVisible()
   await expect(page.getByRole('link', { name: '查看我的預約' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '送出預約申請' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '確認預約', exact: true })).toHaveCount(0)
 })

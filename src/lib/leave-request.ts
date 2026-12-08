@@ -80,3 +80,25 @@ export function leaveStatusForViewer(
       return base
   }
 }
+
+/**
+ * 已取消預約的「取消原因」要顯示什麼：預約本身有寫原因就用它；
+ * 請假造成的取消（同意退回＝類別 leave、同意改期＝類別 rescheduled）從 2026-12-03 起資料庫不再把
+ * 學員的請假原因複製到預約（terry 看板第 1 題做法 A），改從這筆預約「被同意的那筆請假申請」取原因。
+ * leaves 是呼叫者讀得到的這筆預約的請假申請（讀取規則：Owner、學員本人、原時段的助教）；
+ * 讀不到（例如助教看別人時段）就傳空陣列，結果是不顯示原因。
+ */
+export function cancelReasonWithLeave(
+  booking: { cancel_category: string | null; cancel_reason: string | null },
+  leaves: readonly { status: string; reason: string | null }[],
+): string | null {
+  if (booking.cancel_reason) return booking.cancel_reason
+  const approvedStatus =
+    booking.cancel_category === 'leave'
+      ? 'approved_refund'
+      : booking.cancel_category === 'rescheduled'
+        ? 'approved_reschedule'
+        : null
+  if (!approvedStatus) return null
+  return leaves.find((l) => l.status === approvedStatus)?.reason ?? null
+}

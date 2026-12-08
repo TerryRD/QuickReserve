@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { getTenantContext } from '@/lib/auth/get-tenant-context'
 import {
   EVENT_READ_FAILED_MESSAGE,
+  getEventSeatsTakenForMember,
   getTenantEvent,
   getTenantPaymentSettings,
   listEventQuestions,
@@ -185,9 +186,11 @@ export async function loadEventFormProps(
 
   const event = await getTenantEvent(supabase, eventId)
   if (!event || event.tenant_id !== session.tenantId) return null
-  const [questions, signups] = await Promise.all([
+  // 已佔名額由資料庫函式算（名額算法只在那裡）；讀不到會丟錯，頁面顯示讀取失敗，不當成 0
+  const [questions, signups, seatsTaken] = await Promise.all([
     listEventQuestions(supabase, eventId),
     listEventSignups(supabase, eventId),
+    getEventSeatsTakenForMember(supabase, eventId),
   ])
   const occupying = signups.filter((s) =>
     signupOccupiesSeat(
@@ -211,7 +214,7 @@ export async function loadEventFormProps(
     hasSignups: signups.length > 0,
     purged: !!event.signups_purged_at,
     purgeStats: event.signups_purged_at ? purgeSummaryLines(event.purge_summary) : null,
-    seatsTaken: occupying.reduce((sum, s) => sum + s.headcount, 0),
+    seatsTaken,
     occupyingPhones: [...new Set(occupying.map((s) => s.phone))],
     publicPath: status === 'draft' ? null : `/${tenant.slug}/events/${event.code}`,
   }

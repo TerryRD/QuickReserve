@@ -1,6 +1,6 @@
 # 🛠️ 平台管理員 使用手冊
 
-你是整個 SaaS 平台的擁有者。你的後台位於 `/platform/dashboard`。
+您是整個 SaaS 平台的擁有者。您的後台位於 `/platform/dashboard`。
 
 ## 登入
 
@@ -8,9 +8,9 @@
 |------|----|
 | 網址 | https://quick-reserve-mu.vercel.app/login |
 | Email | `terry@gmail.com` |
-| 密碼 | （你自己設的） |
+| 密碼 | （您自己設的） |
 
-登入後系統會自動把你導向 `/platform/dashboard`。
+登入後系統會自動把您導向 `/platform/dashboard`。
 
 ---
 
@@ -24,7 +24,7 @@
 - 推播訂閱數
 - 平台管理員數
 
-**用途**：日常監測。如果待確認預約堆積很久，可能有教練忘了確認。
+**用途**：日常監測。如果待確認預約堆積很久，可能有教練忘了確認。預約流程 v2 第 2 階段起，學員用堂數預約一送出就成立，不會再產生新的待確認預約；這裡的數字只剩改版前留下的舊資料。
 
 ---
 
@@ -90,7 +90,7 @@
 
 ## 4. 試試看（用測試資料）
 
-> 假設你已照 README 的 seed 腳本建好測試資料。
+> 假設您已照 README 的 seed 腳本建好測試資料。
 
 ### 試試暫停一個教練看看
 
@@ -104,7 +104,7 @@
 1. 在邀請表單填 email + name + slug（slug 要全新沒有用過的）
 2. 拿到 invite URL
 3. 開 incognito → 貼 invite URL → 進入註冊流程 → 完成註冊 → 接受邀請
-4. 回到你的後台 `/platform/tenants` → 該租戶出現在列表
+4. 回到您的後台 `/platform/tenants` → 該租戶出現在列表
 
 ---
 
@@ -115,14 +115,14 @@
   ```sql
   insert into public.platform_admins (user_id) values ('<UUID>');
   ```
-- **資料完全隔離**：你能「看到」所有租戶資料，但教練 A 看不到教練 B 的資料（PostgreSQL RLS 強制）
+- **資料完全隔離**：您能「看到」所有租戶資料，但教練 A 看不到教練 B 的資料（PostgreSQL RLS 強制）
 
 ---
 
 ## FAQ
 
 **Q：教練忘記登入密碼怎麼辦？**
-A：目前無 UI 讓你直接重設。請教練自行用 `/login` 旁的「忘記密碼」（待實作） — 暫時方案：你在 Supabase Auth Dashboard 幫他重設。
+A：目前無 UI 讓您直接重設。請教練自行用 `/login` 旁的「忘記密碼」（待實作） — 暫時方案：您在 Supabase Auth Dashboard 幫他重設。
 
 **Q：我可以刪除一個租戶嗎？**
 A：暫停即可；如果真的要刪除，需手動進 Supabase 跑 SQL `delete from tenants where id = ...`（會 CASCADE 刪除所有相關資料）。

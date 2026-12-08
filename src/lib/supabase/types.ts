@@ -1647,10 +1647,9 @@ export type Database = {
           p_purchase_id?: string
           p_slot_id: string
         }
-        // 正式庫執行 20261203100200 之前實際只回 auto_confirmed；執行後只回 booking_status、slot_formed。
-        // 過渡期三欄並列且都可能沒有；auto_confirmed 由學員端那一包換掉呼叫處時移除。
+        // 20261203100200 起回傳 booking_status、slot_formed（原 auto_confirmed 已移除，學員端已換掉呼叫處）。
+        // 正式庫執行該檔之前這兩欄讀不到，所以標成可能沒有。
         Returns: {
-          auto_confirmed?: boolean
           booking_id: string
           booking_status?: string
           slot_formed?: boolean
@@ -1958,6 +1957,52 @@ export type Database = {
         }
       }
       team_pending_leave_booking_ids: { Args: { p_tenant_id: string }; Returns: string[] }
+      team_unavailable_times: {
+        Args: { p_from: string; p_member_ids: string[]; p_tenant_id: string; p_to: string }
+        Returns: {
+          end_at: string
+          id: string
+          member_id: string
+          start_at: string
+        }[]
+      }
+      tenant_customer_booking_stats: {
+        Args: { p_tenant_id: string }
+        Returns: {
+          customer_id: string
+          last_seen_at: string
+          total_bookings: number
+        }[]
+      }
+      tenant_customer_recent_bookings: {
+        Args: { p_customer_id?: string; p_limit: number; p_tenant_id: string }
+        Returns: {
+          booking_id: string
+          created_at: string
+          customer_id: string
+          rn: number
+          service_name: string | null
+          start_at: string | null
+          status: string
+        }[]
+      }
+      tenant_team_member_names: {
+        Args: { p_tenant_id: string }
+        Returns: {
+          display_name: string | null
+          id: string
+          role: string
+          user_id: string | null
+        }[]
+      }
+      weekly_summary_customer_counts: {
+        Args: { p_week_start: string }
+        Returns: { booking_count: number; user_id: string }[]
+      }
+      weekly_summary_member_counts: {
+        Args: { p_week_start: string }
+        Returns: { slot_count: number; user_id: string }[]
+      }
       withdraw_leave_request: {
         Args: { p_request_id: string }
         Returns: {

@@ -45,11 +45,14 @@ function featureOff(): AppError {
 }
 
 /**
- * 來源雜湊。拿不到連線位址時用固定字串 'unknown'（大家共用一個額度，不可因此跳過次數限制）。
- * 密鑰沒設定時擋住動作，不可改傳 null。
+ * 來源雜湊。拿不到連線位址時回 null：資料庫函式看到 null 就不數次數（不限制）。
+ * 以前用固定字串 'unknown'，結果拿不到位址的人全部共用一個額度，第 6 個人就被擋（2026-12-07 系統檢視 E3）。
+ * 有連線位址但密鑰沒設定時擋住動作，不可改傳 null。
+ * 次數上限只寫在資料庫函式裡（event_signup_create／event_signup_find 開頭的常數），這裡不寫數字。
  */
-async function sourceHashFor(eventId: string): Promise<string> {
-  const ip = clientIpFromHeaders(await headers()) ?? 'unknown'
+async function sourceHashFor(eventId: string): Promise<string | null> {
+  const ip = clientIpFromHeaders(await headers())
+  if (!ip) return null
   try {
     return signupSourceHash(ip, eventId)
   } catch {
@@ -101,7 +104,8 @@ export const createSignupAction = actionClient
       p_phone: p.phone,
       p_headcount: p.headcount,
       p_answers: p.answers as never,
-      p_source_hash: sourceHash,
+      // 資料庫函式接受 null（不數次數）；自動產生的型別把參數都標成必填，所以這裡註明後轉型
+      p_source_hash: sourceHash as string,
       p_allow_waitlist: p.allowWaitlist,
     })
 
@@ -151,7 +155,8 @@ export const lookupSignupAction = actionClient
       p_event_id: p.eventId,
       p_phone: p.phone,
       p_name: p.name,
-      p_source_hash: sourceHash,
+      // 資料庫函式接受 null（不數次數）；自動產生的型別把參數都標成必填，所以這裡註明後轉型
+      p_source_hash: sourceHash as string,
     })
 
     if (error) {

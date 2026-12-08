@@ -12,6 +12,7 @@ const createSupabaseServerClient = vi.fn()
 const revalidatePath = vi.fn()
 const revalidateTag = vi.fn()
 const getTenantEvent = vi.fn()
+const getEventSeatsTakenForMember = vi.fn()
 
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/events/flags', () => ({ EVENTS_ENABLED: true }))
@@ -28,6 +29,7 @@ vi.mock('next/cache', () => ({
 }))
 vi.mock('@/lib/events/queries', () => ({
   getTenantEvent: (...args: unknown[]) => getTenantEvent(...args),
+  getEventSeatsTakenForMember: (...args: unknown[]) => getEventSeatsTakenForMember(...args),
   getTenantPaymentSettings: vi.fn(async () => null),
   listEventQuestions: vi.fn(async () => []),
   listEventSignups: vi.fn(async () => []),
@@ -116,6 +118,8 @@ beforeEach(() => {
   revalidatePath.mockReset()
   revalidateTag.mockReset()
   getTenantEvent.mockReset()
+  getEventSeatsTakenForMember.mockReset()
+  getEventSeatsTakenForMember.mockResolvedValue(0)
 })
 
 describe('建立、更新活動', () => {
@@ -157,6 +161,19 @@ describe('建立、更新活動', () => {
     const { saveEventAction } = await load()
     const res = await saveEventAction({ ...SAVE_INPUT, intent: 'save' })
     expect(res?.serverError).toBeDefined()
+    expect(revalidateTag).not.toHaveBeenCalled()
+  })
+  it('更新時讀不到已佔名額 → 擋下，不寫入、不清快取（不當成 0）', async () => {
+    asMember()
+    getTenantEvent.mockResolvedValue(EXISTING)
+    getEventSeatsTakenForMember.mockRejectedValue(new Error('讀取失敗'))
+    const client = fakeClient()
+    createSupabaseServerClient.mockResolvedValue(client)
+    const { saveEventAction } = await load()
+    const res = await saveEventAction({ ...SAVE_INPUT, intent: 'save' })
+    expect(res?.serverError).toBeDefined()
+    expect(getEventSeatsTakenForMember).toHaveBeenCalledWith(client, EVENT_ID)
+    expect(client.from).not.toHaveBeenCalledWith('events')
     expect(revalidateTag).not.toHaveBeenCalled()
   })
 })

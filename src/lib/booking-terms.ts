@@ -1,5 +1,6 @@
 // src/lib/booking-terms.ts
 // 預約流程的唯一用語表（設計文件 §2、§3）。畫面、通知、錯誤訊息一律從這裡取用語。
+import { formatTaipeiShortMonthDayTime } from './taipei-time'
 
 export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'no_show' | 'cancelled'
 export type CancelCategory =
@@ -58,6 +59,16 @@ export function classDispositionText(disposition: ClassDisposition): string {
   }
 }
 
+/**
+ * 堂數退回失敗（預約掛著的購買已用堂數對不上，系統沒有退回堂數）時的說法，歷程與通知共用。
+ * 學員端請學員聯絡教練；教練端要看得出得人工處理，請教練聯絡平台客服。
+ * 不可說成「不退回」——那是學員臨時取消、逾期取消時的說法。
+ */
+export const REFUND_FAILED_TEXT: Record<Viewer, string> = {
+  customer: '這堂課的堂數沒有退回，請聯絡教練。',
+  tenant: '堂數資料對不上，系統沒有退回堂數，請聯絡平台客服協助處理。',
+}
+
 /** 清單摘要與推播內文裡的原因最多顯示幾個字，超過截斷加「…」，完整原因在明細頁看 */
 export const REASON_PREVIEW_MAX = 40
 
@@ -107,6 +118,12 @@ function labelOf<K extends string>(table: Record<K, string>, key: unknown): stri
   return typeof key === 'string' && Object.hasOwn(table, key) ? table[key as K] : undefined
 }
 
+/** 請假想改去的時段 → 「12/6 14:00」（台灣時間）；不是可辨識的時間回 null */
+function requestedStartText(value: unknown): string | null {
+  if (typeof value !== 'string' || Number.isNaN(new Date(value).getTime())) return null
+  return formatTaipeiShortMonthDayTime(value)
+}
+
 /** 學員端：owner／staff 一律顯示「教練」；教練端分別顯示「Owner」「助教」 */
 export function actorRoleLabel(role: ActorRole, viewer: Viewer): string {
   switch (role) {
@@ -123,12 +140,17 @@ export function actorRoleLabel(role: ActorRole, viewer: Viewer): string {
   }
 }
 
-/** 歷程事件 → 一行白話描述。未知事件回傳「其他紀錄」，不得回傳事件代碼 */
+/**
+ * 歷程事件 → 一行白話描述。未知事件回傳「其他紀錄」，不得回傳事件代碼。
+ * 學員看自己做的事（viewer 是 customer、操作人也是學員）時句首不寫「學員」，
+ * 例：「送出請假申請」（第二行的操作人寫「您」，示意圖 M2）；教練端不變。
+ */
 export function describeActivity(
   row: { event: string; actor_role: ActorRole; detail: Record<string, unknown> | null },
   viewer: Viewer,
 ): string {
-  const actor = actorRoleLabel(row.actor_role, viewer)
+  const isSelf = viewer === 'customer' && row.actor_role === 'customer'
+  const actor = isSelf ? '' : actorRoleLabel(row.actor_role, viewer)
   const detail = row.detail ?? {}
 
   switch (row.event) {
@@ -140,7 +162,11 @@ export function describeActivity(
       if (detail.trigger === 'p2_conversion') return '系統改版調整：預約改為已確認'
       return detail.auto === true ? '已達開班人數，系統自動確認' : `${actor}確認預約`
     case 'booking.cancelled': {
-      const categoryLabel = labelOf(CANCEL_CATEGORY_LABEL, detail.category) ?? '取消預約'
+      // 學員看自己取消的那筆，不寫「學員取消」
+      const categoryLabel =
+        isSelf && detail.category === 'customer'
+          ? '取消預約'
+          : (labelOf(CANCEL_CATEGORY_LABEL, detail.category) ?? '取消預約')
       // 關閉時段時逐筆做的教練取消，detail.via = 'slot_closed'
       const category = detail.via === 'slot_closed' ? `${categoryLabel}（關閉時段）` : categoryLabel
       // 第 2 階段起 detail 多了 refund_result：原購買已過期改發補堂、或沒有可退回的堂數時，說法跟「退回」不同
@@ -167,8 +193,11 @@ export function describeActivity(
       return '時段關閉'
     case 'purchase.makeup_issued':
       return '系統發放補堂 1 堂'
-    case 'leave_request.submitted':
-      return `${actor}送出請假申請`
+    case 'leave_request.submitted': {
+      // 想改去的時段：歷程本身只記時段 id，畫面查到時間後放進 detail.requested_start_at；沒有就不帶
+      const when = requestedStartText(detail.requested_start_at)
+      return `${actor}送出請假申請${when ? `（想改到 ${when}）` : ''}`
+    }
     case 'leave_request.withdrawn':
       return `${actor}撤回請假申請`
     case 'leave_request.approved_reschedule':

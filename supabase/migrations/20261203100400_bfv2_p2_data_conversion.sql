@@ -24,7 +24,7 @@
 --     join public.services sv on sv.id = b.service_id
 --    where b.status = 'pending' and s.start_at > now()
 --    order by s.start_at;
---   -- B. 已過上課時間卻還是待確認的預約（這次不動，列出來給 terry 決定）
+--   -- B. 已過上課時間卻還是待確認的預約（第一段不改成已確認；本檔第二段會以人數不足（系統）取消並退回堂數）
 --   select b.id, b.customer_id, s.start_at
 --     from public.bookings b join public.availability_slots s on s.id = b.slot_id
 --    where b.status = 'pending' and s.start_at <= now();
@@ -47,6 +47,7 @@
 --
 -- 修改紀錄：2026-12-02 第二段改用 refund_class_and_disposition——堂數資料對不上、退不回去時，
 --   堂數處理記「不退回」（不再標成已退回）、寫歷程 booking.refund_failed，站內通知改寫「堂數沒有退回，請聯絡教練」。
+-- 修改紀錄：2026-12-03 兩則站內通知的「你在」改成「您在」（通知一律用「您」，已定的規則）；其他內容不變。
 -- ============================================================================
 
 do $$
@@ -82,7 +83,7 @@ begin
   )
   select upd.customer_id, 'booking_confirmed', upd.id, 'in_app', 'sent',
          '預約已確認',
-         '系統改版調整：你在 '
+         '系統改版調整：您在 '
            || to_char(upd.start_at at time zone 'Asia/Taipei', 'MM/DD HH24:MI')
            || ' 的「' || sv.name || '」預約已改為已確認。',
          '/my-bookings/' || upd.id
@@ -196,7 +197,7 @@ begin
     ) values (
       v_b.customer_id, 'booking_cancelled', v_b.id, 'in_app', 'sent',
       '預約已取消',
-      '系統改版調整：你在 '
+      '系統改版調整：您在 '
         || to_char(v_b.start_at at time zone 'Asia/Taipei', 'YYYY/MM/DD HH24:MI')
         || ' 的「' || v_b.service_name || '」當時人數不足沒有開課，'
         || case v_refund

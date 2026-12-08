@@ -1,7 +1,7 @@
 -- ============================================================================
 -- 活動報名的兩個補強：收款帳號自動記下誰改的、教練端讀名額用資料庫同一份算法
 -- 【尚未執行；terry 同意後由 terry 執行】可重複執行。
--- 可以在 20261202100000_event_signup.sql 之後任何時候執行（可以比程式早）：
+-- 要在 20261202100000_event_signup.sql 之後、新程式上線之前執行（可以比程式早，不能比程式晚）：
 --   全部掛在活動報名的新表與新函式上，不動任何既有的表、函式、排程、存取規則。
 --
 -- 規格：docs/superpowers/specs/2026-11-30-event-signup-design.md §8（收款帳號每次修改記下誰、什麼時候）
@@ -19,9 +19,12 @@
 --        不是這場活動所屬教練團隊的在職成員 → NOT_ALLOWED（42501）；活動不存在 → EVENT_NOT_FOUND（P0002）。
 --        沒登入的人不能呼叫。
 --
--- 與程式上線的先後：不拘。
---   舊程式配這個檔：收款帳號照舊寫入，只是「最後修改的人／時間」改由資料庫決定（舊程式本來就寫登入者自己）；
---   新函式沒人呼叫，沒有影響。
+-- 與程式上線的先後：這個檔要在新程式上線之前執行（可以比程式早，不能比程式晚）。
+--   收款帳號的 trigger：可以比程式早。舊程式配這個檔，收款帳號照舊寫入，
+--     只是「最後修改的人／時間」改由資料庫決定（舊程式本來就寫登入者自己）。
+--   event_seats_taken_for_member：新程式的活動名單頁、編輯活動頁、儲存活動會呼叫它
+--     （讀不到就顯示讀取失敗、不讓儲存，不會當成 0）。所以新程式上線時這支函式一定要已經存在；
+--     舊程式不呼叫它，提早執行沒有影響。
 --
 -- 執行前先確認（唯讀）：
 --   select to_regclass('public.tenant_payment_settings') is not null;   -- 預期 true（活動報名主檔已執行）
@@ -37,7 +40,9 @@
 --   select has_function_privilege('anon', 'public.event_seats_taken_for_member(uuid)', 'execute');           -- false
 --   select has_function_privilege('authenticated', 'public.tenant_payment_settings_stamp()', 'execute');     -- false
 --
--- 還原（照順序整段執行；程式不用退版——還沒有程式呼叫新函式時直接還原即可）：
+-- 還原（照順序整段執行）：只能在新程式上線之前用。新程式上線後，活動名單頁、編輯活動頁、
+--   儲存活動都會呼叫 event_seats_taken_for_member，刪掉它會讓這些頁面讀取失敗、不能儲存；
+--   那時要還原，得先把程式退回不呼叫它的版本。
 -- ↓↓↓ 還原語法開始 ↓↓↓
 --   drop trigger if exists tenant_payment_settings_stamp on public.tenant_payment_settings;
 --   drop function if exists public.tenant_payment_settings_stamp();

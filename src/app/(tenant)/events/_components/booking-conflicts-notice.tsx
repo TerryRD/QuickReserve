@@ -71,7 +71,7 @@ export default function BookingConflictsNotice({
             ))}
           </ul>
           <p className="mt-2">
-            這些預約照常有效，系統不會自動取消。你可以改活動時間，或自己去處理這些預約。
+            這些預約照常有效，系統不會自動取消。您可以改活動時間，或自己去處理這些預約。
           </p>
         </>
       )}

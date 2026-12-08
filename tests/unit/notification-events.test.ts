@@ -124,15 +124,19 @@ describe('configurableEventsFor', () => {
     }
   })
 
-  it.each(['customer', 'tenant'] as const)(
-    '%s 都不含還沒上線的「請假申請」與不可關的簽到三種',
-    (audience) => {
-      const keys = keysFor(audience)
-      for (const k of ['leave_request', 'checkin_reminder', 'checkin_missing', 'checkin_done']) {
-        expect(keys).not.toContain(k)
-      }
-    },
-  )
+  it.each(['customer', 'tenant'] as const)('%s 都不含不可關的簽到三種', (audience) => {
+    const keys = keysFor(audience)
+    for (const k of ['checkin_reminder', 'checkin_missing', 'checkin_done']) {
+      expect(keys).not.toContain(k)
+    }
+  })
+
+  // 請假功能隨第 2 階段上線（包 6，司令決定 D-9）：兩端的設定頁都有「請假申請」這一列
+  it.each(['customer', 'tenant'] as const)('%s 都含已上線的「請假申請」', (audience) => {
+    const rows = configurableEventsFor(audience)
+    expect(rows.map((r) => r.key)).toContain('leave_request')
+    expect(rows.find((r) => r.key === 'leave_request')?.label).toBe('請假申請')
+  })
 
   it('每一列都帶清單上的名稱', () => {
     for (const e of configurableEventsFor('tenant')) {

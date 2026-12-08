@@ -7,6 +7,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { Kicker } from '@/components/ui/kicker'
 import { SubNav } from '@/components/shell/sub-nav'
 import { RuleToggle, RuleDeleteButton } from './rule-row-actions'
+import { loadRuleSlotCounts } from './load-rule-slot-counts'
 import { EVENTS_ENABLED } from '@/lib/events/flags'
 
 const SETTINGS_NAV_ITEMS = [
@@ -98,23 +99,16 @@ export default async function RecurringRulesPage() {
     .eq('tenant_id', session.tenantId)
     .order('created_at', { ascending: false })
   if (session.role !== 'tenant_owner') query = query.eq('member_id', session.memberId)
-  const { data: rules } = await query
-
-  // Count slots per rule (active only, future)
-  const ruleIds = (rules ?? []).map((r) => r.id)
-  const slotCounts: Record<string, number> = {}
-  if (ruleIds.length) {
-    const { data: slots } = await supabase
-      .from('availability_slots')
-      .select('recurring_rule_id')
-      .in('recurring_rule_id', ruleIds)
-      .gte('start_at', new Date().toISOString())
-      .neq('status', 'cancelled')
-    for (const s of slots ?? []) {
-      if (s.recurring_rule_id)
-        slotCounts[s.recurring_rule_id] = (slotCounts[s.recurring_rule_id] ?? 0) + 1
-    }
+  const { data: rules, error: rulesError } = await query
+  // 讀取失敗就丟錯，不顯示「沒有規則」
+  if (rulesError) {
+    console.error('[recurring-rules] 讀取固定課規則失敗', rulesError)
+    throw new Error('讀取固定課規則失敗')
   }
+
+  // Count slots per rule (active only, future)（分頁讀到底，見 load-rule-slot-counts.ts）
+  const ruleIds = (rules ?? []).map((r) => r.id)
+  const slotCounts = await loadRuleSlotCounts({ supabase, ruleIds, now: new Date() })
 
   return (
     <div className="space-y-7 pb-12">

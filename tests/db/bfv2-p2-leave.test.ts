@@ -487,7 +487,7 @@ await c.rec.run(async () => {
     )
     const b = await c.booking(b2)
     eq(
-      '同意退回：預約 已取消／請假／來源學員申請／退回／owner、原因＝申請原因',
+      '同意退回：預約 已取消／請假／來源學員申請／退回／owner、取消原因空白（請假原因只留在請假申請）',
       [
         b.status,
         b.cancel_category,
@@ -496,7 +496,7 @@ await c.rec.run(async () => {
         b.cancel_actor_role,
         b.cancel_reason,
       ],
-      ['cancelled', 'leave', 'request', 'refunded', 'owner', '家裡有事'],
+      ['cancelled', 'leave', 'request', 'refunded', 'owner', null],
     )
     eq(
       '同意退回：明細 −1 booking、+1 cancel_refund；已用堂數回到 0',
@@ -527,7 +527,7 @@ await c.rec.run(async () => {
     eq('同意改期：申請 同意改期', (await c.leave(lE))?.status, 'approved_reschedule')
     const old = await c.booking(b4)
     eq(
-      '同意改期：舊預約 已取消／改期／轉到新預約／owner、原因＝申請原因',
+      '同意改期：舊預約 已取消／改期／轉到新預約／owner、取消原因空白（請假原因只留在請假申請）',
       [
         old.status,
         old.cancel_category,
@@ -535,7 +535,7 @@ await c.rec.run(async () => {
         old.cancel_actor_role,
         old.cancel_reason,
       ],
-      ['cancelled', 'rescheduled', 'transferred', 'owner', '受傷'],
+      ['cancelled', 'rescheduled', 'transferred', 'owner', null],
     )
     const nb = (
       await q(`select id, status from public.bookings where rescheduled_from_booking_id = $1`, [b4])
@@ -572,6 +572,73 @@ await c.rec.run(async () => {
       '同意改期：舊預約的這筆申請沒有被改成失效',
       (await leaveEvents(lE)).includes('leave_request.voided'),
       false,
+    )
+  }
+
+  // 2026-12-03 terry 決定（看板第 1 題做法 A、第 5 題）：請假原因只留在請假申請，
+  // 不複製到預約與預約歷程；別的教練時段的助教、改期去的那位助教都讀不到。
+  {
+    const nb = (
+      await q(`select id from public.bookings where rescheduled_from_booking_id = $1`, [b4])
+    )[0]?.id as string
+    const reasonsOf = async (bookingIds: string[], events: string[]) =>
+      (
+        await q(
+          `select event, reason from public.activity_log
+            where booking_id = any($1::uuid[]) and event = any($2::text[]) order by event`,
+          [bookingIds, events],
+        )
+      ).map((r) => [r.event, r.reason])
+    eq(
+      '請假原因不複製：同意退回的 booking.cancelled、同意改期的改出／改入歷程，原因都空白',
+      await reasonsOf(
+        [b2, b4, nb],
+        ['booking.cancelled', 'booking.rescheduled_out', 'booking.rescheduled_in'],
+      ),
+      [
+        ['booking.cancelled', null],
+        ['booking.rescheduled_in', null],
+        ['booking.rescheduled_out', null],
+      ],
+    )
+    eq(
+      '請假原因仍在：請假申請的原因、送出請假那筆歷程的原因都還在（Owner 看得到）',
+      [
+        ...(
+          await q(
+            `select reason from public.leave_requests where id = any($1::uuid[]) order by reason`,
+            [[l2b, lE]],
+          )
+        ).map((r) => r.reason),
+        ...(
+          await q(
+            `select reason from public.activity_log
+              where subject_id = any($1::uuid[]) and event = 'leave_request.submitted' order by reason`,
+            [[l2b, lE]],
+          )
+        ).map((r) => r.reason),
+      ],
+      ['受傷', '家裡有事', '受傷', '家裡有事'],
+    )
+    // 改期去的那位助教（第二位助教）：新預約在自己時段，讀得到新預約與它的歷程，但看不到請假原因
+    const asStaff2 = async (sql: string, p: unknown[]) => {
+      const r = await call(c.db, U('staff2'), sql, p)
+      return r.ok ? r.rows : r.message
+    }
+    eq(
+      '請假原因不複製：改期去的那位助教讀新預約、舊預約、改入歷程都沒有原因，讀不到那筆請假申請',
+      [
+        await asStaff2(
+          `select cancel_reason from public.bookings where id = any($1::uuid[]) order by id`,
+          [[b4, nb]],
+        ),
+        await asStaff2(
+          `select reason from public.activity_log where booking_id = $1 and event = 'booking.rescheduled_in'`,
+          [nb],
+        ),
+        await asStaff2(`select id from public.leave_requests where id = $1`, [lE]),
+      ],
+      [[{ cancel_reason: null }, { cancel_reason: null }], [{ reason: null }], []],
     )
   }
 

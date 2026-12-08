@@ -4,6 +4,7 @@ import {
   eventDateKeys,
   eventSpansDays,
   formatEventTime,
+  slotBlockingEventTitle,
   toCalendarEvents,
   visibleCalendarEventRows,
 } from '@/app/(tenant)/calendar/calendar-events'
@@ -178,6 +179,7 @@ describe('toCalendarEvents', () => {
         status: 'open',
         statusLabel: '開放報名',
         hostLabels: ['陳教練', '我'],
+        hostMemberIds: ['m-other', 'm-self'],
         isOwnHost: true,
         seatsTaken: 11,
         capacity: 12,
@@ -211,6 +213,79 @@ describe('toCalendarEvents', () => {
     })
     expect(events.map((e) => e.id)).toEqual(['e1'])
     expect(events[0]!.hostLabels).toEqual(['我'])
+  })
+})
+
+describe('slotBlockingEventTitle：擋住時段的活動（與資料庫同一條規則）', () => {
+  // 活動：台灣 12/02 10:00～12:00（02:00Z～04:00Z），帶活動的是 m-self
+  const event = {
+    title: '新春桌球體驗營',
+    status: 'open' as const,
+    startAt: '2026-12-02T02:00:00.000Z',
+    endAt: '2026-12-02T04:00:00.000Z',
+    hostMemberIds: ['m-self'],
+  }
+  const before = new Date('2026-12-01T00:00:00.000Z')
+  const slot = (memberId: string, startAt: string, endAt: string) => ({ memberId, startAt, endAt })
+
+  it('帶活動的教練、時間重疊的時段 → 回活動名稱；停止報名也擋', () => {
+    const s = slot('m-self', '2026-12-02T03:00:00.000Z', '2026-12-02T05:00:00.000Z')
+    expect(slotBlockingEventTitle(s, [event], before)).toBe('新春桌球體驗營')
+    expect(slotBlockingEventTitle(s, [{ ...event, status: 'closed' }], before)).toBe(
+      '新春桌球體驗營',
+    )
+  })
+
+  it('同時間別的教練的時段不受影響', () => {
+    const s = slot('m-other', '2026-12-02T03:00:00.000Z', '2026-12-02T04:00:00.000Z')
+    expect(slotBlockingEventTitle(s, [event], before)).toBeNull()
+  })
+
+  it('頭尾相接不算重疊；重疊 1 分鐘就擋', () => {
+    expect(
+      slotBlockingEventTitle(
+        slot('m-self', '2026-12-02T01:00:00.000Z', '2026-12-02T02:00:00.000Z'),
+        [event],
+        before,
+      ),
+    ).toBeNull()
+    expect(
+      slotBlockingEventTitle(
+        slot('m-self', '2026-12-02T04:00:00.000Z', '2026-12-02T05:00:00.000Z'),
+        [event],
+        before,
+      ),
+    ).toBeNull()
+    expect(
+      slotBlockingEventTitle(
+        slot('m-self', '2026-12-02T01:00:00.000Z', '2026-12-02T02:01:00.000Z'),
+        [event],
+        before,
+      ),
+    ).toBe('新春桌球體驗營')
+  })
+
+  it('已結束的活動不擋（結束時間剛好等於現在也算已結束）', () => {
+    const s = slot('m-self', '2026-12-02T03:00:00.000Z', '2026-12-02T04:00:00.000Z')
+    expect(slotBlockingEventTitle(s, [event], new Date('2026-12-02T04:00:00.000Z'))).toBeNull()
+    expect(slotBlockingEventTitle(s, [event], new Date('2026-12-02T03:59:59.999Z'))).toBe(
+      '新春桌球體驗營',
+    )
+  })
+
+  it('有好幾場都擋住時回第一場；沒有活動回 null', () => {
+    const s = slot('m-self', '2026-12-02T03:00:00.000Z', '2026-12-02T04:00:00.000Z')
+    expect(
+      slotBlockingEventTitle(
+        s,
+        [
+          { ...event, title: '第一場' },
+          { ...event, title: '第二場' },
+        ],
+        before,
+      ),
+    ).toBe('第一場')
+    expect(slotBlockingEventTitle(s, [], before)).toBeNull()
   })
 })
 
