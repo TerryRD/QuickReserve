@@ -21,7 +21,12 @@ import { POST as logout } from '@/app/api/logout/route'
 import { GET as subscribedGet, POST as subscribePost } from '@/app/api/push/subscribe/route'
 import { NextRequest } from 'next/server'
 
-type Call = { table: string; op: string; filters: Array<[string, string, unknown]>; values?: unknown }
+type Call = {
+  table: string
+  op: string
+  filters: Array<[string, string, unknown]>
+  values?: unknown
+}
 
 /** 可串接的假查詢：記下 table／動作／條件，await 時回 result。 */
 function fakeClient(opts: {
