@@ -12,11 +12,12 @@ import { cn } from '@/lib/utils'
 import { Kicker } from '@/components/ui/kicker'
 import { SidePanel } from '../side-panel'
 import { loginAction } from './actions'
+import { authFailureText, LOGIN_COPY } from '../auth-errors'
 
 const SIDE_LINES = [
   '登入後可購買堂數、預約時段、改期或取消預約。',
   '教練核准後會以推播通知您。',
-  '資料安全：密碼以 bcrypt 雜湊儲存、session 採 httpOnly cookie。',
+  '您的密碼經過加密保存，連教練也看不到。',
 ]
 
 function LoginForm() {
@@ -28,7 +29,7 @@ function LoginForm() {
 
   const { execute, isPending } = useAction(loginAction, {
     onError: ({ error }) => {
-      toast.error(error.serverError?.message ?? '登入失敗')
+      toast.error(authFailureText(error, ['email', 'password'], LOGIN_COPY.failed))
     },
   })
 
@@ -116,6 +117,9 @@ function LoginForm() {
             建立帳號
           </Link>
         </div>
+        <p className="font-cjk text-[12px] text-muted-foreground">
+          忘記密碼？學員請聯絡您的教練，教練請聯絡平台管理員。
+        </p>
         <div className="font-mono mt-1 text-[10.5px] uppercase tracking-[0.1em] text-muted-foreground">
           登入即表示同意服務條款 · 隱私權政策
         </div>

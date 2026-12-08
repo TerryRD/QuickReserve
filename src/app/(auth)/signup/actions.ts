@@ -7,14 +7,15 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { AppError } from '@/lib/errors'
 import { safePath } from '@/lib/safe-path'
 import { checkPasswordStrength } from '@/lib/password-strength'
+import { SIGNUP_COPY, signupErrorText } from '../auth-errors'
 
 const SignupSchema = z.object({
-  email: z.string().email('Email 格式不正確'),
+  email: z.string().email(SIGNUP_COPY.invalidEmail),
   password: z
     .string()
-    .min(8, '密碼至少 8 個字')
-    .refine((p) => checkPasswordStrength(p).ok, '密碼太弱，請避免常見字典詞、純數字或鍵盤序列'),
-  displayName: z.string().min(1, '請輸入姓名').max(50),
+    .min(8, SIGNUP_COPY.passwordTooShort)
+    .refine((p) => checkPasswordStrength(p).ok, SIGNUP_COPY.weakPassword),
+  displayName: z.string().min(1, SIGNUP_COPY.nameRequired).max(50, SIGNUP_COPY.nameTooLong),
   inviteToken: z.string().optional(),
   redirectTo: z.string().optional(),
 })
@@ -31,8 +32,11 @@ export const signupAction = actionClient
         emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/callback`,
       },
     })
-    if (error) throw new AppError('SIGNUP_FAILED', error.message)
-    if (!data.user) throw new AppError('SIGNUP_FAILED', '註冊失敗')
+    if (error) {
+      console.error('[signup] Supabase 註冊失敗', error.code, error.status, error.message)
+      throw new AppError('SIGNUP_FAILED', signupErrorText(error))
+    }
+    if (!data.user) throw new AppError('SIGNUP_FAILED', SIGNUP_COPY.failed)
 
     await supabase.from('customers').upsert({
       id: data.user.id,

@@ -122,7 +122,7 @@
 ## FAQ
 
 **Q：教練忘記登入密碼怎麼辦？**
-A：目前無 UI 讓您直接重設。請教練自行用 `/login` 旁的「忘記密碼」（待實作） — 暫時方案：您在 Supabase Auth Dashboard 幫他重設。
+A：目前沒有自行重設密碼的功能。登入頁下方寫著「忘記密碼？學員請聯絡您的教練，教練請聯絡平台管理員。」，所以教練（以及教練轉來的學員）會來找您；請在 Supabase Auth Dashboard 幫他重設。
 
 **Q：我可以刪除一個租戶嗎？**
 A：暫停即可；如果真的要刪除，需手動進 Supabase 跑 SQL `delete from tenants where id = ...`（會 CASCADE 刪除所有相關資料）。
