@@ -37,9 +37,14 @@ function fakeClient(row: Record<string, unknown>, writeError: { message: string 
     maybeSingle: async () => ({ data: row, error: null }),
   }
   const write = {
-    eq: async () => ({ error: writeError }),
+    eq: () => write,
     select: () => write,
     single: async () => ({ data: writeError ? null : { id: PURCHASE }, error: writeError }),
+    then: (onF: (v: unknown) => unknown, onR?: (e: unknown) => unknown) =>
+      Promise.resolve({ data: writeError ? null : [{ id: PURCHASE }], error: writeError }).then(
+        onF,
+        onR,
+      ),
   }
   return {
     from: () => ({
