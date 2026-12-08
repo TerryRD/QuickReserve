@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Kicker } from '@/components/ui/kicker'
 import { SidePanel } from '../side-panel'
 import { signupAction } from './actions'
+import { authFailureText, SIGNUP_COPY } from '../auth-errors'
 
 function SignupForm() {
   const params = useSearchParams()
@@ -40,7 +41,7 @@ function SignupForm() {
 
   const { execute, isPending } = useAction(signupAction, {
     onError: ({ error }) => {
-      toast.error(error.serverError?.message ?? '註冊失敗')
+      toast.error(authFailureText(error, ['displayName', 'email', 'password'], SIGNUP_COPY.failed))
     },
   })
 
@@ -125,7 +126,7 @@ function SignupForm() {
             密碼
           </Label>
           <p className="font-cjk text-[11.5px] text-muted-foreground">
-            至少 8 個字元、包含英文與數字
+            至少 8 個字；太常見的組合（像 abcd1234、生日）會被擋
           </p>
           <Input
             id="password"
