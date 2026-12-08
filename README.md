@@ -95,7 +95,7 @@ API
   /api/cron/weekly-summary           每週日 20:00 UTC+8
   /api/cron/auto-cancel-group-class  每 5 分鐘（由 Supabase pg_cron 驅動；團班人數不足 auto cancel + 退回堂數；沒有要處理的時段時不呼叫）
   /api/cron/checkin-reminder         每分鐘（由 Supabase pg_cron 驅動；沒有要處理的預約時不呼叫）
-  /api/push/subscribe                Web Push 訂閱
+  /api/push/subscribe                Web Push 訂閱（POST 訂閱、GET 查這台裝置是否屬於目前登入者、DELETE 取消）
 ```
 
 ---
@@ -450,6 +450,13 @@ pg_cron 所需的 Vault secrets：`app_base_url`（應用 base URL）、`cron_se
 
 每一則通知不論有沒有推播出去（沒開推播、關掉那一類、沒設定推播金鑰），都會在 `notification_log` 留一筆，使用者可以在站內看到。
 
+### 推播訂閱與共用裝置
+
+- 一台裝置（一個 endpoint）同時只屬於一個帳號。
+- 登出：`<LogoutForm>` 把這台裝置的 endpoint 帶給 `/api/logout`，伺服器在登出前刪掉目前登入者的那筆訂閱，瀏覽器端同時 unsubscribe；櫃檯等共用電腦換人登入後，不會再收到前一個人的推播。
+- 換人啟用：`POST /api/push/subscribe` 遇到同一個 endpoint 還掛在別的帳號（前一人沒登出），先拿掉那一筆（RLS 只准動自己的列，這一步用最高權限連線，只限同 endpoint、非自己），再掛到目前登入者。
+- 「推播通知已啟用」以伺服器端這台裝置是否屬於目前登入者為準（`GET /api/push/subscribe?endpoint=`），不是只看瀏覽器有沒有訂閱。
+
 ### 入口
 
 | 角色 | 入口 | 清單頁 |
@@ -572,6 +579,7 @@ Storage RLS（policies on `storage.objects`）：
 - `<QRMark>` — 自訂 logo SVG（鮮黃扇形 + 白圈）
 - `<ThemeToggle>` — 三態 pill toggle
 - `<Switch checked onCheckedChange>`（`src/components/ui/switch.tsx`）— 滑動開關（開＝黑底、關＝灰底），`role="switch"`；推播設定頁使用（2026-12-01）
+- `<LogoutForm>`（`src/components/shell/logout-form.tsx`）— 各版面「登出」按鈕外層的表單，按鈕外觀由 children 決定；送出前解除這台裝置的推播訂閱（2026-12-08）
 
 字型 className（globals.css 定義）：
 - `font-display` 大標 Anton + CJK fallback
