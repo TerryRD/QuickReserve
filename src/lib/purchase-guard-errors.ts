@@ -9,7 +9,7 @@ import { AppError } from '@/lib/errors'
  */
 export const PURCHASE_ERROR_MESSAGE = {
   approveMismatch:
-    '這筆申請的方案不屬於您的團隊，或和課程對不上，所以無法核准。請按「拒絕」，再請學員從方案頁重新申請。',
+    '這筆申請的方案不屬於您的團隊，或和服務項目對不上，所以無法核准。請按「拒絕」，再請學員從方案頁重新申請。',
   approveFailed: '核准失敗，請稍後再試。',
   rejectFailed: '拒絕失敗，請稍後再試。',
   requestInvalid: '這個方案目前無法申請，請重新整理頁面後再試。',
