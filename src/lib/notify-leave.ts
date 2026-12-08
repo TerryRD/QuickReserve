@@ -13,6 +13,7 @@ import {
   loadTenantMember,
   makeupSentence,
   noticeTime,
+  notifyRescheduledNewCoach,
   type NoticeCopy,
   type RefundFailureCheck,
   type RefundOutcome,
@@ -320,6 +321,7 @@ export async function notifyLeaveResolved(requestId: string): Promise<void> {
     let refundFailure: RefundFailureCheck | undefined
     let url = `/my-bookings/${ctx.bookingId}`
     let newBookingId: string | null = null
+    let rescheduled: RescheduledBooking | null = null
     if (ctx.status === 'approved_refund') {
       refund = await loadRefundOutcome(admin, ctx.bookingId)
       // 同意退回卻記「不退回」：多查一次退回失敗的歷程（查不到就不寫堂數結果）
@@ -327,7 +329,8 @@ export async function notifyLeaveResolved(requestId: string): Promise<void> {
         refundFailure = await loadRefundFailure(admin, ctx.bookingId)
       }
     } else if (ctx.status === 'approved_reschedule') {
-      newBookingId = await loadRescheduledBookingId(admin, ctx.bookingId)
+      rescheduled = await loadRescheduledBooking(admin, ctx.bookingId)
+      newBookingId = rescheduled?.id ?? null
       if (newBookingId) url = `/my-bookings/${newBookingId}`
     }
 
@@ -348,7 +351,31 @@ export async function notifyLeaveResolved(requestId: string): Promise<void> {
       payload: { ...notice, url, tag: `leave-${requestId}-resolved` },
       relatedId: requestId,
     })
-    await notifyOwnersOfStaffResolution(admin, ctx, { newBookingId, refundFailure })
+    const notifiedOwners = await notifyOwnersOfStaffResolution(admin, ctx, {
+      newBookingId,
+      refundFailure,
+    })
+    // 同意改期改到別的教練的時段：通知新時段的教練（與教練代改期同一則、同一套不發規則）。
+    // 新時段的教練已經收到「助教同意了請假申請（改期）」（助教處理、改到 Owner 的時段）時不再發這則。
+    // 同意改期時資料庫記的取消原因是空白（resolve_leave_request 傳 null 給 reschedule_booking_core），原因照樣不寫。
+    if (
+      rescheduled &&
+      ctx.tenantId &&
+      !(rescheduled.coachUserId && notifiedOwners.has(rescheduled.coachUserId))
+    ) {
+      await notifyRescheduledNewCoach(admin, {
+        tenantId: ctx.tenantId,
+        newBookingId: rescheduled.id,
+        operatorUserId: ctx.handledBy,
+        oldCoachUserId: ctx.coachUserId,
+        newCoachUserId: rescheduled.coachUserId,
+        customerName: ctx.copy.customerName,
+        serviceName: ctx.copy.serviceName,
+        oldStartAt: ctx.copy.startAt,
+        newStartAt: noticeTime(rescheduled.startAt),
+        reason: null,
+      })
+    }
   } catch (err) {
     console.error('[notify-leave-resolved]', err)
   }
@@ -360,20 +387,23 @@ export async function notifyLeaveResolved(requestId: string): Promise<void> {
  * 處理的人本身不收（不通知到自己），同一位 Owner 只發一次。
  * 查成員身分或 Owner 名單失敗時不發（不確定是不是助教，不亂發）。失敗只記錄、不往外丟。
  * 同意改期時連到教練端的新預約明細（找不到時連原預約）。
+ * 回傳這次要通知的 Owner（沒有要通知時是空集合）：同意改期時，這些人不再另收「有預約改到您的時段」
+ * （terry 2026-12-08 看板第 2 題選 2：一個請假處理只發一則給 Owner）。
  */
 async function notifyOwnersOfStaffResolution(
   admin: Admin,
   ctx: LeaveContext,
   extra: { newBookingId: string | null; refundFailure: RefundFailureCheck | undefined },
-): Promise<void> {
+): Promise<Set<string>> {
+  let recipients = new Set<string>()
   try {
-    if (ctx.handledBySystem || !ctx.handledBy || !ctx.tenantId) return
+    if (ctx.handledBySystem || !ctx.handledBy || !ctx.tenantId) return recipients
     const handler = await loadTenantMember(admin, ctx.tenantId, ctx.handledBy)
     if (handler === 'error') {
       console.error('[notify-leave] 讀取處理人身分失敗，未通知負責人', ctx.id)
-      return
+      return recipients
     }
-    if (!handler || handler.role !== 'staff') return
+    if (!handler || handler.role !== 'staff') return recipients
 
     const notice = buildLeaveResolvedOwnerNotice({
       ...ctx.copy,
@@ -382,10 +412,10 @@ async function notifyOwnersOfStaffResolution(
       handleNote: ctx.handleNote,
       refundFailure: extra.refundFailure,
     })
-    if (!notice) return
+    if (!notice) return recipients
 
     const owners = await activeOwnerUserIds(admin, ctx.tenantId)
-    const recipients = new Set((owners ?? []).filter((uid) => uid !== ctx.handledBy))
+    recipients = new Set((owners ?? []).filter((uid) => uid !== ctx.handledBy))
     const bookingId =
       ctx.status === 'approved_reschedule' && extra.newBookingId
         ? extra.newBookingId
@@ -405,6 +435,7 @@ async function notifyOwnersOfStaffResolution(
   } catch (err) {
     console.error('[notify-leave] 通知負責人失敗', ctx.id, err)
   }
+  return recipients
 }
 
 /** 開課時仍未處理、系統自動不同意：通知學員。不是系統自動不同意的申請不發。 */
@@ -436,22 +467,38 @@ async function sendAutoRejected(admin: Admin, ctx: LeaveContext): Promise<void> 
   })
 }
 
-/** 同意改期後的新預約 id；查不到回 null（通知改連到原預約） */
-async function loadRescheduledBookingId(
+type RescheduledBooking = {
+  id: string
+  /** 新時段的教練（沒有綁定帳號時 null） */
+  coachUserId: string | null
+  startAt: string | null
+}
+
+/** 同意改期後的新預約（id、新時段的教練與開課時間）；查不到回 null（通知改連到原預約） */
+async function loadRescheduledBooking(
   admin: Admin,
   oldBookingId: string,
-): Promise<string | null> {
+): Promise<RescheduledBooking | null> {
   try {
     const { data, error } = await admin
       .from('bookings')
-      .select('id')
+      .select('id, availability_slots(start_at, tenant_members(user_id))')
       .eq('rescheduled_from_booking_id', oldBookingId)
       .maybeSingle()
     if (error) {
       console.error('[notify-leave] 讀取改期後的預約失敗，通知改連到原預約', oldBookingId, error)
       return null
     }
-    return data?.id ?? null
+    if (!data) return null
+    const slot = data.availability_slots as {
+      start_at: string
+      tenant_members: { user_id: string | null } | null
+    } | null
+    return {
+      id: data.id,
+      coachUserId: slot?.tenant_members?.user_id ?? null,
+      startAt: slot?.start_at ?? null,
+    }
   } catch (err) {
     console.error('[notify-leave] 讀取改期後的預約失敗，通知改連到原預約', oldBookingId, err)
     return null
