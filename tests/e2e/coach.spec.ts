@@ -1,6 +1,15 @@
 import { test, expect } from '@playwright/test'
 import { ACCOUNTS, login, expectDirectionCChrome } from './helpers'
 
+/**
+ * 行事曆「點時段」要看的那一週（週一的日期）。
+ * 示範資料（scripts/seed-test-data.mjs）是在 2026-06 執行的，這一週有時段：
+ * 2026-12-02 在正式站實測 /calendar?view=week&week=2026-06-01&members=all 有 3 個時段。
+ * 示範資料的時段只建在 seed 當週起幾週，「這一週」與前後幾週早已沒有時段，所以不看本週。
+ * ★ seed 重跑後要把這個日期改成重跑後有時段的那一週。
+ */
+const DEMO_SLOT_WEEK = '2026-06-01'
+
 test.describe('coach owner (王教練)', () => {
   test.beforeEach(async ({ page }) => {
     await login(page, ACCOUNTS.coachWang.email)
@@ -37,22 +46,22 @@ test.describe('coach owner (王教練)', () => {
   })
 
   test('calendar slot popover opens with details (drift-safe)', async ({ page }) => {
-    await page.goto('/calendar?view=week')
-    // Each slot in the week grid is a <button> containing an HH:mm time label.
-    // Filter to buttons that look like slot tiles (mono time inside the cell).
-    const slotButtons = page
-      .locator('.grid button')
-      .filter({ hasText: /^\s*[\d⚠]/ })
-      .filter({ hasText: /\d{2}:\d{2}/ })
-    const count = await slotButtons.count()
-    if (count === 0) {
-      test.info().annotations.push({
-        type: 'skip-reason',
-        description: 'no slots in coach calendar for current week',
-      })
-      return
-    }
+    // 固定看示範資料有時段的那一週（見 DEMO_SLOT_WEEK 的說明）；members=all 看整個團隊的時段
+    // （網址參數 view、week、members 依 src/app/(tenant)/calendar/page.tsx）
+    await page.goto(`/calendar?view=week&week=${DEMO_SLOT_WEEK}&members=all`)
+    // 先等週檢視畫出來（每天一欄 data-testid="week-day"，一定存在），再數時段方塊；count() 不會自己等
+    await expect(page.getByTestId('week-day').first()).toBeVisible()
+    // Each slot in the week grid is a <button data-testid="week-slot"> placed by its time.
+    // A slot crossing midnight renders twice (one per day); either opens the same dialog.
+    const slotButtons = page.getByTestId('week-slot')
+    // 示範資料重跑或被清掉、這一週沒有時段時標成「略過」，不算通過；
+    // 點時段跳出視窗的完整驗證在 booking-flow-v2-p2.spec.ts 案例 7、8（自己建時段）
+    test.skip(
+      (await slotButtons.count()) === 0,
+      `示範帳號在 ${DEMO_SLOT_WEEK} 那一週沒有時段，沒有測到點時段（示範資料可能重跑過，要更新 DEMO_SLOT_WEEK）`,
+    )
     await slotButtons.first().click()
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 5_000 })
     // SlotPopover dialog renders rows labelled 時間 / 負責成員 / 狀態
     await expect(page.getByText('時間').first()).toBeVisible({ timeout: 5_000 })
     await expect(page.getByText('負責成員').first()).toBeVisible()
@@ -106,15 +115,18 @@ test.describe('coach owner (王教練)', () => {
     await expect(page.getByText('HERO META')).toBeVisible()
   })
 
-  test('settings notifications has matrix + quiet hours', async ({ page }) => {
+  test('settings notifications has event switches + quiet hours', async ({ page }) => {
     await page.goto('/settings/notifications')
     // SubNav active on NOTIF
     await expect(page.getByRole('heading', { name: '通知偏好' })).toBeVisible()
-    // Matrix has at least 7 events × 2 channels = 14 checkboxes
-    const checkboxes = page.getByRole('checkbox')
-    expect(await checkboxes.count()).toBeGreaterThanOrEqual(14)
-    // Quiet hours label appears in heading + help text — first occurrence is enough
-    await expect(page.getByText('勿擾時段').first()).toBeVisible()
+    // 推播的事件：教練會收到的事件各一個開關，沒有「站內」那一欄
+    await expect(page.getByRole('heading', { name: /推播的事件/ })).toBeVisible()
+    for (const name of ['新預約', '預約取消', '購買申請', '每週摘要']) {
+      await expect(page.getByRole('switch', { name, exact: true })).toBeVisible()
+    }
+    await expect(page.getByRole('switch', { name: '購買申請結果', exact: true })).toHaveCount(0)
+    // 勿擾時段的啟用也是開關
+    await expect(page.getByRole('switch', { name: '勿擾時段', exact: true })).toBeVisible()
   })
 
   test('calendar availability + rules pages render with SubNav', async ({ page }) => {

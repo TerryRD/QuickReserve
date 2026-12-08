@@ -6,29 +6,17 @@ import { SubNav } from '@/components/shell/sub-nav'
 import { SectionHead } from '@/components/ui/section-head'
 import PushOptIn from '@/components/push-opt-in'
 import NotificationPrefsForm from './notification-prefs-form'
-import type { NotificationPrefs } from '@/components/settings/notification-matrix'
+import { loadNotificationSettings } from '@/lib/notification-settings'
+import { EVENTS_ENABLED } from '@/lib/events/flags'
 
 const SETTINGS_NAV_ITEMS = [
   { href: '/settings/profile', label: '公開頁', eng: 'PROFILE' },
   { href: '/settings/notifications', label: '通知', eng: 'NOTIF' },
   { href: '/calendar/availability', label: '作息', eng: 'AVAILABILITY' },
   { href: '/calendar/rules', label: '重複', eng: 'RULES' },
+  // 活動報名的收款帳號；上線開關沒開時不顯示
+  ...(EVENTS_ENABLED ? [{ href: '/settings/payment', label: '收款', eng: 'PAYMENT' }] : []),
 ]
-
-const EVENTS: { key: string; label: string }[] = [
-  { key: 'booking_created', label: '新預約' },
-  { key: 'booking_confirmed', label: '預約已確認' },
-  { key: 'booking_cancelled', label: '預約取消' },
-  { key: 'booking_rescheduled', label: '預約改期' },
-  { key: 'package_request', label: '購買申請' },
-  { key: 'package_approved', label: '購買已核准' },
-  { key: 'weekly_summary', label: '每週摘要' },
-]
-
-const DEFAULT_CHANNELS: NotificationPrefs = {
-  web_push: Object.fromEntries(EVENTS.map((e) => [e.key, true])),
-  in_app: Object.fromEntries(EVENTS.map((e) => [e.key, true])),
-}
 
 function deviceLabelFromUA(ua: string | null): string {
   if (!ua) return '未知裝置'
@@ -58,12 +46,8 @@ export default async function SettingsNotificationsPage() {
 
   const isOwner = session.role === 'tenant_owner'
 
-  const [{ data: prefs }, { data: deviceRows }, { data: tenantRow }] = await Promise.all([
-    supabase
-      .from('notification_preferences')
-      .select('channels, quiet_hours_start, quiet_hours_end')
-      .eq('user_id', session.userId)
-      .maybeSingle(),
+  const [settings, { data: deviceRows }, { data: tenantRow }] = await Promise.all([
+    loadNotificationSettings(supabase, session.userId, 'tenant'),
     supabase
       .from('push_subscriptions')
       .select('id, user_agent, last_used_at')
@@ -77,19 +61,6 @@ export default async function SettingsNotificationsPage() {
           .maybeSingle()
       : Promise.resolve({ data: null }),
   ])
-
-  const channelsRaw = prefs?.channels as
-    | Partial<Record<keyof NotificationPrefs, Record<string, boolean>>>
-    | null
-    | undefined
-  // Merge with defaults so newly added event keys default to `true` even if the
-  // row was written when only a subset of events existed.
-  const channels: NotificationPrefs = {
-    web_push: { ...DEFAULT_CHANNELS.web_push, ...(channelsRaw?.web_push ?? {}) },
-    in_app: { ...DEFAULT_CHANNELS.in_app, ...(channelsRaw?.in_app ?? {}) },
-  }
-  const quietStart = prefs?.quiet_hours_start ?? null
-  const quietEnd = prefs?.quiet_hours_end ?? null
 
   const devices = (deviceRows ?? []).map((d) => ({
     id: d.id,
@@ -106,7 +77,7 @@ export default async function SettingsNotificationsPage() {
           通知偏好
         </h1>
         <p className="font-cjk mt-2 text-sm text-muted-foreground">
-          選擇哪些事件要透過推播 / 站內通知,並設定勿擾時段
+          選擇哪些事件要推播到裝置，並設定勿擾時段。事件類的通知都會留在站內的通知清單。
         </p>
       </div>
 
@@ -123,13 +94,10 @@ export default async function SettingsNotificationsPage() {
         <PushOptIn />
       </section>
 
-      {/* Device list + Matrix + Quiet hours (client form) */}
+      {/* 所有裝置 + 推播的事件 + 勿擾時段 + 課前簽到提醒 + 儲存列（client form） */}
       <NotificationPrefsForm
-        events={EVENTS}
         devices={devices}
-        initialChannels={channels}
-        initialQuietStart={quietStart}
-        initialQuietEnd={quietEnd}
+        settings={settings}
         checkinReminderMinutes={isOwner ? (tenantRow?.checkin_reminder_minutes ?? null) : null}
         isOwner={isOwner}
       />

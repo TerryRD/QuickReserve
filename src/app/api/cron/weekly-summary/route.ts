@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { pushToUser } from '@/lib/push'
 import { rejectUnauthorizedCron } from '@/lib/cron-auth'
+import { readAllPages } from '@/lib/supabase/read-all'
 
 /**
  * Vercel Cron: Sunday 20:00 UTC+8 (Sunday 12:00 UTC)
@@ -22,35 +23,45 @@ export async function GET(request: Request) {
   )
   // Convert back to UTC for query
   const weekStartUtc = new Date(nextMonday.getTime() - 8 * 3600 * 1000)
-  const weekEndUtc = new Date(weekStartUtc.getTime() + 7 * 24 * 3600 * 1000)
 
-  // Find users with any confirmed/pending bookings in the window
-  const { data: customerBookings } = await admin
-    .from('bookings')
-    .select('customer_id, availability_slots(start_at)')
-    .in('status', ['pending', 'confirmed'])
-    .gte('availability_slots.start_at', weekStartUtc.toISOString())
-    .lt('availability_slots.start_at', weekEndUtc.toISOString())
-
-  // Group by customer
-  const counts: Record<string, number> = {}
-  for (const b of customerBookings ?? []) {
-    counts[b.customer_id] = (counts[b.customer_id] ?? 0) + 1
+  // 下週的人數由資料庫加總（20261205100200_booking_aggregates.sql），不把全平台的預約與時段讀回來數：
+  //   weekly_summary_customer_counts：每位學員下週待確認＋已確認的預約數
+  //   weekly_summary_member_counts：每位在職教練下週沒取消的時段數（含沒人約的時段；已移除的成員不算）
+  // 週界由這裡算好傳進去（同一個值也是推播的去重值），函式不自己算。
+  // 回傳一人一列，人數仍可能超過 1000，所以分頁讀到底（依 user_id 排序才穩定）。
+  // 任何一頁失敗（含資料庫還沒有這兩支函式）就整支回失敗、一則推播都不送（不可當成沒人要通知）。
+  const pWeekStart = weekStartUtc.toISOString()
+  let customerCounts: { user_id: string; booking_count: number }[]
+  let memberCountRows: { user_id: string; slot_count: number }[]
+  try {
+    customerCounts = await readAllPages(
+      (from, to) =>
+        admin
+          .rpc('weekly_summary_customer_counts', { p_week_start: pWeekStart })
+          .order('user_id')
+          .range(from, to),
+      (error) => readError('weekly_summary_customer_counts', error),
+    )
+    memberCountRows = await readAllPages(
+      (from, to) =>
+        admin
+          .rpc('weekly_summary_member_counts', { p_week_start: pWeekStart })
+          .order('user_id')
+          .range(from, to),
+      (error) => readError('weekly_summary_member_counts', error),
+    )
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : String(err) },
+      { status: 500 },
+    )
   }
 
-  // Find tenant members with slots in the window
-  const { data: memberSlots } = await admin
-    .from('availability_slots')
-    .select('tenant_members(user_id)')
-    .gte('start_at', weekStartUtc.toISOString())
-    .lt('start_at', weekEndUtc.toISOString())
-    .neq('status', 'cancelled')
+  const counts: Record<string, number> = {}
+  for (const r of customerCounts) counts[r.user_id] = r.booking_count
 
   const memberCounts: Record<string, number> = {}
-  for (const s of memberSlots ?? []) {
-    const uid = (s.tenant_members as { user_id: string | null } | null)?.user_id
-    if (uid) memberCounts[uid] = (memberCounts[uid] ?? 0) + 1
-  }
+  for (const r of memberCountRows) memberCounts[r.user_id] = r.slot_count
 
   let sent = 0
   for (const [userId, count] of Object.entries(counts)) {
@@ -84,4 +95,11 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json({ sent, weekStart: weekStartUtc.toISOString() })
+}
+
+/** 讀取失敗：記錄原因，回傳要丟出的錯誤（訊息沿用資料庫的錯誤訊息） */
+function readError(source: string, error: unknown): Error {
+  const message = (error as { message?: string } | null)?.message ?? '讀取失敗'
+  console.error('[cron/weekly-summary]', source, message)
+  return new Error(message)
 }

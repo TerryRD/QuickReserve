@@ -50,28 +50,35 @@
   /platform/account            個人帳號設定（姓名 / 密碼 / Email）
 
 (tenant) — 教練後台
-  /dashboard                   儀表板（黑底 hero + 4 KPI + today timeline + pending column）
-  /calendar                    行事曆 ?view=week|list|month + slot popover
+  /dashboard                   儀表板（黑底 hero + 4 KPI + today timeline + pending column：待處理的請假申請 + 待確認預約）
+  /calendar                    行事曆 ?view=week|list|month + slot popover（學員名單、代改期、成班狀況、關閉時段）
   /calendar?member=<id>        Owner 檢視他人行事曆
   /calendar/availability       作息模板 + 不可用事件 + materialize 預覽（S3）
   /calendar/rules              重複規則管理（4 種類型 + 結束條件）
   /services                    服務項目管理 ?tab=all|1on1|group
-  /bookings                    預約管理（確認 / 取消）
-  /bookings/[bookingId]        預約明細（取消紀錄 + 歷程）（P1）
+  /bookings                    預約管理 ?status=all|pending|confirmed|leave|completed|no_show|cancelled（確認 / 拒絕 / 取消 / 代改期 / 處理請假）
+  /bookings/[bookingId]        預約明細（取消紀錄 + 請假申請與處理 + 歷程；學員臨時取消只在這頁，Owner 限定）（P1、P2）
+  /bookings/[bookingId]/reschedule  教練代改期（選同服務、未開課、有名額的時段，可含其他成員的時段；原因必填）（P2）
   /customers                   學員管理（搜尋 + 篩選 + 詳情 drawer）
   /staff                       助教管理（Owner 限定）
   /notifications               通知清單 ?tab=all|bookings|packages|system（標題 + 內文 + 連結；側欄「通知」顯示未讀數）
   /settings/profile            租戶資料 6 sections + sticky save bar（Owner 限定）
-  /settings/notifications      通知偏好 — 事件×通道矩陣（web_push + in_app）+ 勿擾時段
+  /settings/notifications      通知偏好 — 推播的事件開關（channels.web_push）+ 勿擾時段（與學員端共用表單）
   /settings/account            個人帳號設定（姓名 / 密碼 / Email）— Owner & Staff
   /packages                    課堂管理 ?tab=all|1on1|group|draft（按服務分組）（S4）
   /packages/pending            購買申請（審核中）佇列 + 4 KpiCard（S4）
+  /events                      活動清單 ?tab=active|draft|ended|cancelled（上線開關 NEXT_PUBLIC_EVENTS_ENABLED 沒開時找不到頁面）
+  /events/new                  新增活動（基本資料、名額與候補、費用與付款、報名表單題目）
+  /events/[eventId]            活動名單與對帳（卡片 / 表格 ?view=cards|table、篩選 ?filter=all|active|waitlist|cancelled、核對收款、候補轉正、取消與登記退款、停止報名、取消活動）
+  /events/[eventId]/export     名單匯出 CSV（route handler；帶同一個 ?filter；要登入且是教練團隊成員，不快取）
+  /events/[eventId]/edit       編輯活動（有人報名後鎖住費用、付款方式、不退費天數；儲存前提醒撞到的預約）
+  /settings/payment            收款帳號（Owner 可改、助教唯讀；同一個上線開關）
 
 (customer) — 學員後台
   /my-bookings                 我的預約 + 4 KpiCard + DateStrip 群組 + 改期 link
-  /my-bookings/[bookingId]     預約明細（取消紀錄 + 歷程）（P1）
+  /my-bookings/[bookingId]     預約明細（取消紀錄 + 請假申請 + 歷程；送出 / 撤回請假申請）（P1、P2）
   /account                     個人帳號設定（姓名 / 密碼 / Email）
-  /account/notifications       通知偏好（學員端,獨立於 tenant /settings/notifications）
+  /account/notifications       通知偏好（學員端；與 /settings/notifications 共用表單與儲存，存同一份設定）
   /my-notifications            通知清單（學員端；頁首鈴鐺點開先列最近 5 則，「看全部通知」進這頁）
 
 [tenantSlug] — 公開預約頁
@@ -80,6 +87,8 @@
   /book/[slotId]               預約確認頁 + 剩餘堂數 radio cards
   /[slug]/packages             購買堂數（N 堂課瀏覽）+ POPULAR pill + in-card 申請（S4）
   /[slug]/purchases            購課紀錄（學員看自己的剩餘堂數）（S4）
+  /[slug]/events/[code]        活動頁＋報名表單＋查詢我的報名（不用登入；NEXT_PUBLIC_EVENTS_ENABLED 沒開時找不到頁面）
+  /[slug]/events/[code]/s/[token]  報名結果頁（報名連結；轉帳資訊、填末 5 碼、自己取消；不被搜尋引擎收錄）
 
 API
   /api/cron/materialize-recurring    每日 00:30 UTC+8（90 天滑動視窗）
@@ -95,7 +104,7 @@ API
 
 ### 先決條件
 
-- Node.js 20+
+- Node.js 22（與 CI、Vercel 正式站一致；`package.json` 的 `engines` 固定 22.x）
 - npm 10+
 - Vercel CLI (`npm i -g vercel`)
 - Supabase CLI（已透過 devDependency 提供 `npx supabase`）
@@ -140,6 +149,7 @@ npm run dev      # http://localhost:3000
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret key（server-only） | **是** |
 | `SUPABASE_PROJECT_REF` | Supabase project ref | 否 |
 | `NEXT_PUBLIC_APP_URL` | 應用 base URL | 否 |
+| `NEXT_PUBLIC_EVENTS_ENABLED` | 活動報名的上線開關。等於 `true` 才顯示側欄「活動」入口、開放 `/events` 與 `/settings/payment`；沒設時這些頁面一律找不到。建置時決定，改了要重新部署。資料庫執行完活動報名的 SQL 之後才打開 | 否 |
 | `CRON_SECRET` | Vercel Cron 認證 token；沒設或是空字串時，所有排程路由一律回 401 | **是** |
 | `LOG_LEVEL` | `info` / `debug` / `error` | 否 |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Web Push 公鑰 | 否 |
@@ -159,6 +169,7 @@ npm run format           # Prettier 寫入
 npm run format:check     # Prettier 檢查（CI 用）
 npm run typecheck        # TypeScript 檢查
 npm run test             # Unit tests (Vitest)
+npm run test:db          # 資料庫測試：本機模擬資料庫（PGlite）跑全部 migration 與檢查，不連真實資料庫（見「資料庫測試」）
 npm run test:integration # 對 live Supabase 跑整合測試
 npm run test:e2e:install # 安裝 E2E 用的瀏覽器到 QuickReserve 專屬資料夾（每台機器第一次、或升級 Playwright 後跑一次）
 npm run test:e2e         # 瀏覽器 E2E（Playwright；需先 npm run dev，或用 E2E_BASE_URL 指定網址）
@@ -166,6 +177,7 @@ npm run db:push          # 套 migrations 到 cloud
 npm run db:diff          # 看 cloud vs local schema diff
 npm run db:types         # 從 cloud schema 重新產生 src/lib/supabase/types.ts（需先 `npx supabase login` 並在 .env.local 設 SUPABASE_DB_PASSWORD；script 已自動載入 .env.local。若不想設定，可改用 Supabase MCP 的 generate_typescript_types 工具重生型別）
 npm run db:reset         # 重置 cloud DB（小心！）
+npm run docs:usage-pdf   # 由 docs/usage-guide.md 重產 docs/usage-guide.pdf（用 E2E 的 Chromium；改了 md 就重跑，PDF 一起 commit）
 ```
 
 ---
@@ -288,10 +300,12 @@ QuickReserve 把「單堂課」與「N 堂課」用同一張表（`customer_purc
 
 **取消與退費（取消期限唯一決定，2026-06-13）：**
 - 退費僅由服務的 `cancel_deadline_hours` 決定——堂數在預約當下就扣，是否退回只看取消時機。
-- 學員取消：在 `start_at − cancel_deadline_hours` 之前（含當下）取消才退一堂；超過期限取消仍會取消預約並釋出時段，但**不退**（堂數作廢）。
-- 教練 / 管理者取消：**一律退**一堂，不受期限限制。
-- 團班 auto-cancel → 視同教練取消，所有 booking 學員一起退。
-- 取消對話框與成功 toast 會依 `isWithinCancelDeadline`（client 端，與 RPC 同輸入）顯示「會 / 不會退回堂數」；RPC 為伺服器端唯一真實來源。
+- 學員取消已確認的預約：在 `start_at − cancel_deadline_hours` 之前（含當下）可自己取消並退一堂；**超過期限資料庫直接擋下**（`PAST_CANCEL_DEADLINE`），只能送請假申請（預約流程 v2 P2，見下方「預約流程 v2 第 2 階段」）。
+- 教練 / 管理者取消：**一律退**一堂，不受期限限制（開課後不可取消）。
+- 團班 auto-cancel、關閉時段、教練同意請假退回 → 一律退。
+- 學員臨時取消（Owner 代登，`late_cancel_booking`）→ **不退**，名額繼續佔用。
+- 退回時原購買已過期 → 不退回原購買，改發 1 堂補堂（到期日＝當下＋平台設定的補堂寬限天數）。
+- RPC 為伺服器端唯一真實來源；畫面只決定要不要顯示按鈕。
 
 **未出席（no_show，2026-06-13）：**
 - `checkin-reminder` cron 每分鐘掃描：`confirmed` + 未簽到 + slot 已結束的預約 → 標記 `no_show`（僅標籤，回應含 `noShowMarked`）。
@@ -310,14 +324,16 @@ QuickReserve 把「單堂課」與「N 堂課」用同一張表（`customer_purc
 | 欄位 | 預設 | 意義 |
 |---|---|---|
 | `max_capacity` | 1 | 此 slot 最多多少人 |
-| `min_attendance` | 1 | 要 N 人才開課；達 min 自動 confirm |
-| `cancel_deadline_hours` | 24 | 開課前 N 小時若仍不足 min 就 auto-cancel |
+| `min_attendance` | 1 | 開班人數：要 N 人才開課；≥ 2 才算團班，第一次達到時記成班（`availability_slots.formed_at`） |
+| `cancel_deadline_hours` | 24 | 取消期限：學員在開課前 N 小時以前可自己取消／改期；開課前 N 小時仍未成班就 auto-cancel |
 
 **1-on-1（預設）：** capacity=1 min=1 deadline 任意值（無 group 邏輯觸發）
 
-**團班：** capacity=4 min=3 deadline=24h
-- 第 3 個學員 book 後 → 所有 pending bookings auto-confirmed
-- 開課前 24h 仍 < 3 人 → cron 取消 slot、退回堂數、通知所有人
+**團班：** capacity=4 min=3 deadline=24h（預約流程 v2 P2 起）
+- 預約一送出就是已確認（不再有「達開班人數才自動確認」）；第 3 個學員預約後 → 記成班時間 `formed_at`（只記一次，之後不撤銷）、寫歷程 `slot.formed`，通知學員與該時段教練「已成班，確定開課」
+- 開課前 24h 仍未成班 → cron 取消 slot、退回堂數、通知所有人；**成過班的時段不再自動取消**
+- 已成班、學員自己取消或改期會讓有效人數低於開班人數 → 擋下（`GROUP_MIN_LOCKED`），只能送請假申請；教練代改期不受此限
+- 學員端未成班時寫「尚未成班（1/2）。M/D（週）HH:mm 前未達 N 人，這堂課會自動取消並退回 1 堂。」（時間點＝開課時間 − 取消期限）
 
 **Slot lifecycle（2026-05-29 重寫,A-6）:**
 
@@ -327,7 +343,7 @@ pending    = 1 ≤ count < max_capacity     ← 團班還可加人
 booked     = count ≥ max_capacity         ← 滿了
 ```
 
-Booking row state(`bookings.status` pending / confirmed / cancelled / completed)獨立於 slot state。`book_with_purchase` 在 `count + 1 >= min_attendance` 時 bulk auto-confirm 全部 pending bookings(slot 狀態不變),只在 `count + 1 >= max_capacity` 才把 slot 設 `booked`。`cancel_booking` / `reschedule_booking` 重算剩餘人數決定 slot 變 `pending` 或 `available`。1-on-1 服務(max=1, min=1)外觀行為完全不變(count=1=max → 直接 booked)。
+Booking row state(`bookings.status` pending / confirmed / cancelled / completed / no_show)獨立於 slot state。P2 起 `book_with_purchase` 一律建立 `confirmed` 預約,團班有效人數(待確認＋已確認,`slot_active_count`)第一次達 `min_attendance` 時記 `formed_at`(`mark_slot_formed`);時段狀態一律由 `refresh_slot_status` 依已佔名額(`slot_taken_count`,含學員臨時取消)重算:0 → `available`、未滿 → `pending`、滿 → `booked`(已關閉的不動)。`cancel_booking` / `late_cancel_booking` / `reschedule_booking` / `close_slot` 之後都會重算。1-on-1 服務(max=1, min=1)外觀行為完全不變(count=1=max → 直接 booked)。
 
 **公開頁 group capacity:**
 - `/api/public/slots` 回傳 `max_capacity` + `current_bookings`
@@ -338,10 +354,10 @@ Booking row state(`bookings.status` pending / confirmed / cancelled / completed)
 - `/api/public/slots` 與 `/api/public/slot-days` 改呼叫資料庫函式 `public_bookable_slots(tenant_id, service_id, from, to)`：只回傳教練未停用、狀態 `available` 或 `pending`、尚未開課、未額滿的時段，已佔名額（`taken`，API 轉成 `current_bookings`）由資料庫算，不回傳任何學員資料。一次最多查 62 天。查詢失敗回 500，不回空清單。
 - 已佔名額統一由 `slot_taken_count(slot_id)` 計算：未取消的預約＋學員臨時取消（`cancel_category = 'late_cancel'`）的已取消預約。
 - 時段讀取規則 `slots_select`：非成員可讀 `available` 與 `pending` 的時段（`booked`、`cancelled` 仍讀不到；自己有預約的時段不論狀態都讀得到）。
-- 預約確認頁 `/book/[slotId]` 的判斷順序：登入學員在這個時段已有未取消的預約 → 顯示「你已預約這個時段」；狀態不是 `available`／`pending`，或已佔名額 ≥ 名額上限 → 「時段已不可預約」；讀不到名額資料 → 「目前無法取得時段資料」並擋下。
+- 預約確認頁 `/book/[slotId]` 的判斷順序：登入學員在這個時段已有未取消的預約 → 顯示「您已預約這個時段」；狀態不是 `available`／`pending`，或已佔名額 ≥ 名額上限 → 「時段已不可預約」；讀不到名額資料 → 「目前無法取得時段資料」並擋下。
 - Migration：`20261126110000_group_slot_visibility_functions.sql`（函式，須先於程式上線）、`20261126110100_group_slot_visibility_policy.sql`（讀取規則）。
 
-Cron 排程：auto-cancel 由 **Supabase pg_cron 每 5 分鐘**觸發（`20261125100000_booking_guard_fixes.sql`），過了取消期限後最多 5 分鐘內處理，不受 Vercel Hobby plan「只支援 daily」的限制。數不出人數（查詢失敗或逾時）時那一輪不取消，下一輪再判斷。
+Cron 排程：auto-cancel 由 **Supabase pg_cron 每 5 分鐘**觸發（`20261125100000_booking_guard_fixes.sql`），過了取消期限後最多 5 分鐘內處理，不受 Vercel Hobby plan「只支援 daily」的限制。數不出人數（查詢失敗或逾時）時那一輪不取消，下一輪再判斷。P2 起挑時段的判斷搬進資料庫 `auto_cancel_unformed_slots()`：未關閉、還沒成過班、團班、還沒開課、已過「開課時間 − 服務當下的取消期限時數」。
 
 ## 取消原因、預約明細與歷程（預約流程 v2 P1）
 
@@ -349,21 +365,37 @@ Cron 排程：auto-cancel 由 **Supabase pg_cron 每 5 分鐘**觸發（`2026112
 
 **取消一律要填原因：**
 - 學員取消：從常用原因選一個（清單取自 `platform_settings.customer_cancel_reasons`），補充說明欄位常駐；選「其他」時補充說明必填。送出的原因為「選項：補充說明」（沒填補充說明時只送選項；選「其他」時只送補充說明）。
-- 教練取消：必填文字原因。對**待確認**的預約，按鈕與對話框是「**拒絕**」（取消類別「教練拒絕」）；對已確認的預約是「**取消**」（取消類別「教練取消」）。兩者一律退回 1 堂，學員收到的通知含原因。
+- 教練取消：必填文字原因。對**待確認**的預約，按鈕與對話框是「**拒絕**」（取消類別「教練拒絕」）；對已確認的預約是「**取消**」（取消類別「教練取消」）。兩者一律退回 1 堂，學員收到的通知含原因。P2 起新預約一律已確認，「待確認」只剩轉換前的舊資料（與第 3 階段的單堂預約）。
 - 對話框左側按鈕一律叫「返回」，避免與「取消預約」混淆。
-- 學員取消：待確認一律退回；已確認在取消期限內退回、逾期仍可取消但**不退回**（P1 過渡行為，P2 改為請假申請）。開課後學員不可取消或改期。
-- 每筆取消記錄 5 項：取消人、取消類別、原因、時間、堂數（已退回 1 堂／不退回／已轉到新預約）。改版前已取消的資料歸為「舊資料（未分類）」。
+- 學員取消：待確認開課前隨時可取消、一律退回；已確認只能在取消期限內自己取消（退回），**過了期限擋下、改送請假申請**；團班已成班且取消後會低於開班人數也擋下（P2，見「預約流程 v2 第 2 階段」）。開課後學員不可取消或改期。
+- 每筆取消記錄 5 項：取消人、取消類別、原因、時間、堂數（已退回 1 堂／不退回／已轉到新預約；原購買已過期時學員端寫「已改發補堂 1 堂」）。改版前已取消的資料歸為「舊資料（未分類）」。P2 新增類別「請假」「學員臨時取消（教練代登）」。
 
 **預約明細頁（教練端 `/bookings/[bookingId]`、學員端 `/my-bookings/[bookingId]`）：**
 - 預約資料（上課時間、使用堂數、取消期限、改期關聯可互相點過去）＋取消紀錄＋歷程（`activity_log`，最新在上）。
-- 學員端只出現「你／教練／系統」，不區分 Owner／助教，也不顯示教練名稱；教練端顯示「名稱（身分）」，查不到名稱時只顯示身分。
+- 學員端只出現「您／教練／系統」，不區分 Owner／助教，也不顯示教練名稱；教練端顯示「名稱（身分）」，查不到名稱時只顯示身分。
 - 學員端從「我的預約」卡片的「查看明細」進入；教練端從預約管理每筆的「明細」進入。
 - 時間一律以台灣時間顯示（`src/lib/taipei-time.ts`），不受伺服器或瀏覽器時區影響。切日（今天、本週、本月的起訖）也以台灣日界為準。
 
 **助教只能操作自己時段的預約：**
-- 預約管理清單與明細頁中，只有時段負責成員本人（或 Owner）看得到確認／拒絕／取消按鈕與歷程；別人時段的預約只顯示說明。
-- 真正的權限由資料庫函式把關（`cancel_booking`、`confirm_booking` 等），平台管理員不可代為操作。
-- 助教拒絕或取消預約時通知 Owner。
+- 預約管理清單與明細頁中，只有時段負責成員本人（或 Owner）看得到確認／拒絕／取消／代改期／處理請假按鈕與歷程；別人時段的預約只顯示說明。學員臨時取消只有 Owner。
+- 真正的權限由資料庫函式把關（`cancel_booking`、`confirm_booking`、`late_cancel_booking`、`resolve_leave_request`、`close_slot` 等），平台管理員不可代為操作。
+- 助教拒絕或取消預約、處理請假申請、關閉時段時通知 Owner。
+
+## 預約流程 v2 第 2 階段（預約立即成立、請假申請、成班）
+
+規格同上；計畫：[`docs/superpowers/plans/2026-11-26-booking-flow-v2-p2-cancel-reschedule-formation.md`](docs/superpowers/plans/2026-11-26-booking-flow-v2-p2-cancel-reschedule-formation.md)；資料庫：`20261203100000`～`20261203100400`（`bfv2_p2_*`；尚未在正式庫執行，上線時由 terry 執行）。
+
+- **預約立即成立**：用堂數預約一送出就是「已確認」。確認頁按鈕「確認預約」，頁首「確認資訊後送出，預約立即成立。」；取消政策「開始前 N 小時以上可自己取消或改期，堂數退回；之後要送請假申請，由教練決定。」。上課時間晚於那筆購買的到期日時不能用那筆預約（`PURCHASE_EXPIRES_BEFORE_CLASS`）。
+- **請假申請**（學員，`/my-bookings` 卡片與明細）：過了取消期限，或團班已成班、自己走會低於開班人數時，只能送請假申請。原因必填；可選「想改到哪個時段」（同課程、接下來 14 天還有名額）；不附時段時教練只能同意退回或不同意。審核中可撤回、撤回後可再送；被不同意過的預約不能再送；開課時仍未處理 → 系統視為不同意（`expire_leave_requests`，由 `checkin-reminder` 排程呼叫），到「課前提醒提前量」仍未處理會再提醒教練一次（`leave_requests_due_reminder`）。
+- **教練處理請假**（Owner 或該時段的助教）：預約管理「請假申請」篩選、卡片標記、「處理請假」連到明細頁；明細頁單選「同意改期／同意退回／不同意」＋處理說明（不同意時必填）＋「送出處理」。同意改期只能改到學員附的時段，同意當下重新檢查名額與到期日。
+- **學員臨時取消（教練代登）**：只有 Owner、只在預約明細頁、只在過了取消期限到開課前；原因必填、**不退回**、名額不再開放（`slot_taken_count` 照算）、學員收到通知並看到原因；被登記過的學員不能再預約同一個時段（`LATE_CANCEL_NO_REBOOK`）。
+- **教練代改期**：`/bookings/[bookingId]/reschedule`，入口有預約明細、清單卡片「代改期」、行事曆時段視窗學員名單「代改期」。開課前都可以，不受學員的取消期限與團班門檻限制；新時段要同服務、未開課、有名額（可含其他成員的時段）；原因必填；按「確認改期」。助教只能操作自己時段的預約。改到別的教練的時段時，新時段的教練也會收到通知。
+- **成班**：團班（開班人數 ≥ 2）有效人數第一次達開班人數記為已成班，之後不撤銷；成過班就不再自動取消。
+- **關閉時段**：行事曆時段視窗「關閉時段」（`close_slot`），Owner 或該時段的助教；有預約時原因必填；每筆待確認／已確認的預約做一次教練取消、各退回 1 堂並通知學員；開課後或已有學員簽到不可關閉。
+- **補堂**：退回時原購買已過期，改發 1 堂補堂（有到期日，`makeup_grace_days` 平台設定）。
+- **學員卡片**：已取消卡片只寫「取消類別・誰決定的」（例：請假・教練同意、教練取消・關閉時段、臨時取消・教練登記、人數不足・系統自動取消），不顯示原因；堂數結果「已退回 1 堂／不退回／已改期／已改發補堂 1 堂」。「我的預約」上方 KPI 的「待回覆」仍保留（P2 新預約不會再是待確認）。
+- **儀表板**：仍有「本週待確認」KPI 與「待確認預約」區塊，另多「待處理的請假申請」區塊（Owner 看全部，助教只看自己時段的）。
+- **通知**（`src/lib/notify-booking.ts`、`src/lib/notify-leave.ts`）：「新預約申請」改為「新預約」（已成立）；新增「已成班，確定開課」（學員與該時段教練）、「教練幫您改期了」（學員）、「有預約改到您的時段」（新時段的教練）、「預約已取消（不退回）」（學員臨時取消，給學員）、「助教關閉了時段」（給 Owner）、請假相關（教練收「請假申請」「請假申請尚未處理」；學員收「請假申請已同意（改期）／（退回）」「請假申請未獲同意」；助教處理時 Owner 收「助教同意了請假申請…」「助教不同意請假申請」）。推播設定頁學員端與教練端都多一列「請假申請」（`leave_request`）。
 
 ## 學員簽到機制（Student Check-in）
 
@@ -398,13 +430,13 @@ pg_cron 所需的 Vault secrets：`app_base_url`（應用 base URL）、`cron_se
 
 | 排程 | 頻率 | 做什麼 | Migration |
 |------|------|--------|-----------|
-| `checkin-reminder` | 每分鐘 | `public.checkin_reminder_due()` 回 true 才呼叫 `/api/cron/checkin-reminder` | `20260613100200_checkin_reminder_cron.sql`、`20261130160000_cron_gate_and_cleanup.sql` |
-| `auto-cancel-group-class` | 每 5 分鐘 | `public.group_auto_cancel_due()` 回 true 才呼叫 `/api/cron/auto-cancel-group-class` | `20261125100000_booking_guard_fixes.sql`、`20261130160000_cron_gate_and_cleanup.sql` |
+| `checkin-reminder` | 每分鐘 | `public.checkin_reminder_due()` 回 true 才呼叫 `/api/cron/checkin-reminder` | `20260613100200_checkin_reminder_cron.sql`、`20261130160000_cron_gate_and_cleanup.sql`、`20261203100100_bfv2_p2_cron_gates.sql` |
+| `auto-cancel-group-class` | 每 5 分鐘 | `public.group_auto_cancel_due()` 回 true 才呼叫 `/api/cron/auto-cancel-group-class` | `20261125100000_booking_guard_fixes.sql`、`20261130160000_cron_gate_and_cleanup.sql`、`20261203100100_bfv2_p2_cron_gates.sql` |
 | `cleanup-cron-history` | 每天 11:17（UTC+8） | 刪除 `cron.job_run_details` 超過 7 天的紀錄（這張表不清會無限長大） | `20261130160000_cron_gate_and_cleanup.sql` |
 
 **沒有要處理的就不打網站：** 兩個 `*_due()` 函式是「路由這一輪有沒有事要做」的摘要，條件刻意比路由寬（多抓 5 分鐘），函式內部出錯一律回 true（照舊呼叫）。
-- `checkin_reminder_due()`：有「已確認、未簽到、開課時間 ≤ 現在＋3 小時 5 分、下課時間 ≥ 現在－30 天 5 分」的預約（涵蓋課前提醒、開課後未簽到提醒、課後標未出席）。
-- `group_auto_cancel_due()`：有「未取消、團體課、48 小時內開課、已過取消期限」的時段；人數是否不足仍由路由判斷。
+- `checkin_reminder_due()`：有「已確認、未簽到、開課時間 ≤ 現在＋3 小時 5 分、下課時間 ≥ 現在－30 天 5 分」的預約（涵蓋課前提醒、開課後未簽到提醒、課後標未出席）；P2 起另加「有審核中的請假申請、而且那堂課已進入課前提醒提前量（含已開課）」（路由多做開課時自動不同意、第二次提醒教練）。
+- `group_auto_cancel_due()`：P2 起與 `auto_cancel_unformed_slots()` 挑時段的條件一致（時間各放寬 5 分鐘）：未關閉、還沒成過班、團體課（開班人數 ≥ 2）、還沒開課、已過「開課時間 − 取消期限時數」（拿掉原本的 48 小時限制）。
 - **這兩支路由多處理一種情況時（放寬時間窗、多一種掃描），對應的函式要一起改，否則那種情況不會被呼叫到。**
 
 **路由的保護（`checkin-reminder`、`auto-cancel-group-class`）：**
@@ -469,7 +501,7 @@ pg_cron 所需的 Vault secrets：`app_base_url`（應用 base URL）、`cron_se
 
 教練在 `/settings/profile` 可以維護：
 - **Hero 大頭照**（`tenants.avatar_url`）— 公開頁 hero 顯示成圓形 inset
-- **完整 Bio**：TipTap 編輯器（粗體 / 斜體 / 標題 / 清單 / 連結），儲存前 server-side 用 `sanitize-html` 過濾白名單以外的標籤
+- **完整 Bio**：TipTap 編輯器（粗體 / 斜體 / 標題 / 清單 / 連結），儲存前 server-side 用 `sanitize-html` 過濾白名單以外的標籤，公開頁輸出前再過濾一次（不信任資料庫內容）
 - **介紹影片**：貼 YouTube / Vimeo URL，公開頁以 iframe 嵌入；解析只接受 youtube.com、youtu.be、vimeo.com 三個 host
 - **照片 gallery**：最多 10 張（JPEG/PNG/WebP，單檔 ≤ 5 MB），存 `coach-media` Storage bucket，公開頁 grid 呈現
 
@@ -539,6 +571,7 @@ Storage RLS（policies on `storage.objects`）：
 - `<Badge variant>` — 5 variant（yellow / black / outline / mutedOutline / neutral）+ `<StatusBadge status>` 4 狀態（pending → yellow / confirmed → black / cancelled → outline / completed → mutedOutline）
 - `<QRMark>` — 自訂 logo SVG（鮮黃扇形 + 白圈）
 - `<ThemeToggle>` — 三態 pill toggle
+- `<Switch checked onCheckedChange>`（`src/components/ui/switch.tsx`）— 滑動開關（開＝黑底、關＝灰底），`role="switch"`；推播設定頁使用（2026-12-01）
 
 字型 className（globals.css 定義）：
 - `font-display` 大標 Anton + CJK fallback
@@ -547,7 +580,7 @@ Storage RLS（policies on `storage.objects`）：
 
 ## Design language — claudeDesign UI Alignment Plan 1（2026-05-27）
 
-對齊 `claudeDesign/` 17 頁 mockup 的 Phase 1 已完成基礎層（schema + primitives + seed）：
+對齊 `claudeDesign/` 17 頁 mockup 的 Phase 1 已做完基礎層（schema + primitives + seed）：
 
 **新增 schema:**
 - `tenants.years_exp / established_year / city` — 公開頁 hero meta
@@ -565,19 +598,19 @@ Storage RLS（policies on `storage.objects`）：
 - `<TimeChip>` — 4 state（open / full / group / selected,含 N/M badge）
 - `<RescheduleBanner>` — 改期模式黃 banner + 退出 link
 - `<DateStrip>` — my-bookings 時間群組 header（today/thisWeek/later/past）
-- `<NotificationMatrix>` — 事件 × {web_push, in_app} 矩陣
+- `<NotificationMatrix>` — 事件 × {web_push, in_app} 矩陣（2026-12-01 移除，改為 `<NotificationSettingsForm>` 的開關清單）
 - `<QuietHoursInput>` — 勿擾時段 time range + 啟用 toggle
 
 **Seed:** `supabase/seed.sql` 增加 demo tenant + services + packages（auth-dependent 部分由既有 `scripts/seed-test-data.mjs` 負責）。
 
-**Plan 2 已完成（Student 6 頁,2026-05-27）:**
+**Plan 2 已做完（Student 6 頁,2026-05-27）:**
 - `/<slug>` 公開頁:Hero EST/YRS/city meta + Reschedule banner + DateRibbon + TimeChip slot picker + 黑底 selected slot recap bar + QRMark footer
 - `/<slug>/packages`:按服務分組 + POPULAR yellow Pill + in-card 申請表單 + 付款狀態 segmented (claimed_paid / awaiting_payment)
 - `/book/<slotId>`:大 display time slot card + 剩餘堂數 radio cards 含進度條 + EmptyState 無剩餘堂數 + 取消政策框
 - `/login`、`/signup`:Kicker primitive + pill submit + signedup/invited banner
 - `/my-bookings`:4 KpiCard 列(本週/待回覆/已出席/已取消) + DateStrip 群組 header + 改期 link
 
-**Plan 3 已完成（Coach 後台 7 頁,2026-05-27）:**
+**Plan 3 已做完（Coach 後台 7 頁,2026-05-27）:**
 - `/dashboard`:黑底 hero card + 右上半透明黃圓 + 4 KpiCard + Today timeline (NEXT UP 高亮) + Pending column + 條件式 Quick action card + Empty state preview
 - `/calendar`:三視圖 tab (Week / List / Month) + 新 MonthView grid + Owner member filter chip(slot popover + conflict badge 既存,保留)
 - `/services`:Tab 分類 (ALL / 1-ON-1 / GROUP) + ServiceCard 含 CAP/MIN/CXL 群班參數 + dashed 新增服務 placeholder
@@ -586,7 +619,7 @@ Storage RLS（policies on `storage.objects`）：
 - `/packages/pending`:4 KpiCard 列(總待審/等待最久/本週新進/本月通過,column 名是 approval_status='pending_review') + 第一筆 accent ring 強調
 - `/notifications`:重寫為 notification_log inbox (取代 preferences wrapper) + 4 tabs + 24h 內 cosmetic 黃色側條(不持久化)
 
-**Plan 4 已完成（Settings 4 頁,2026-05-27）:**
+**Plan 4 已做完（Settings 4 頁,2026-05-27）:**
 - 4 頁共用 SubNav segmented (公開頁 / 通知 / 作息 / 重複)
 - `/settings/profile`:6 numbered sections + 新 Hero meta inputs (years_exp/established_year/city) + sticky 底部儲存列含 dirty 狀態指示
 - `/settings/notifications`:**新建租戶側** — Web Push 訂閱卡 + 已訂閱裝置列表 + 9 events × 2 channels NotificationMatrix + QuietHoursInput + 儲存 server action(僅 web_push / in_app,**無 email 通道**)
@@ -625,7 +658,7 @@ Storage RLS（policies on `storage.objects`）：
 | 4 | 那張 PR 合進 `master` | **會**：Vercel 部署正式站；部署成功後自動跑一輪 E2E（`.github/workflows/e2e.yml`） |
 
 - **只有 `master` 會部署**。`vercel.json` 的 `git.deploymentEnabled` 把其他分支與 PR 的部署全部關掉，**沒有預覽站（Preview）**。這個設定跟著分支走：從 `master` 或 `dev` 分出來的分支都會帶著。
-- **PR 的檢查只剩 CI**（`.github/workflows/ci.yml`：lint、格式、型別、單元測試、build）。以前 PR 上的「Vercel」建置檢查沒有了，所以 CI 的 build 步驟是唯一的建置檢查。對 `dev` 與對 `master` 的 PR 都會跑 CI。
+- **PR 的檢查只剩 CI**（`.github/workflows/ci.yml`：lint、格式、型別、單元測試、資料庫測試、build）。以前 PR 上的「Vercel」建置檢查沒有了，所以 CI 的 build 步驟是唯一的建置檢查。對 `dev` 與對 `master` 的 PR 都會跑 CI。
 - **要在合併前看畫面**：沒有預覽站，請在本機跑（`npm run dev`）。
 - **Dependabot** 的 PR 目標分支是 `dev`。
 - 緊急修正也走同一條路（功能分支 → `dev` → `master`）；`master` 不直接推。
@@ -637,6 +670,29 @@ Storage RLS（policies on `storage.objects`）：
 - `supabase/migrations/` 裡的 SQL **合進 `dev` 時不執行**，只在上線（`dev` → `master`）時由 terry 執行。
 - 每個 migration 都要**新舊程式相容**：SQL 先執行、程式還是舊版時不能壞；程式先上線、SQL 還沒執行時也不能壞。做不到時，PR 說明要寫清楚上線順序。
 - 一次上線可能累積好幾個 migration，`dev` → `master` 的 PR 說明要列出這次要執行哪些檔、順序如何。
+
+### 資料庫測試（`npm run test:db`）
+
+因為正式資料庫是共用的、SQL 只在上線時執行，新的 migration 平常沒辦法對真實資料庫測。`tests/db/` 用 **PGlite**（在 node 裡跑的 Postgres，資料只在記憶體）代替：每個測試檔開一個全新的資料庫，先跑 `tests/db/helpers/prelude.sql`（Supabase 的替身：角色、`auth`、`cron`、`net`、`vault`、`storage`），再依檔名順序跑 `supabase/migrations/` 全部檔，然後呼叫函式、檢查結果。
+
+- **怎麼跑**：`npm run test:db`（設定檔 `vitest.db.config.ts`，只跑 `tests/db`）。不連任何真實資料庫、不讀 `.env.local` 或任何環境變數檔、不需要金鑰。每張 PR 的 CI 會在單元測試之後自動跑。`npm run test` 不包含這組。
+- **現有的檢查**：
+  - `migrations.test.ts`：全部 migration 依序跑得過；檔頭寫「可重複執行」或「只做一次」的檔跑完立刻再跑一次也過；檔頭標「尚未執行」的那一批，全部跑完後依序再跑一遍也過。
+  - `event-signup.test.ts`：活動報名（`20261202100000`、`20261202100100`）的權限、防線與各函式。
+  - `bfv2-p2-*.test.ts`：預約流程改版 v2 第 2 階段的各函式、只跑資料表時舊函式照常、函式前後比對、排程判斷。
+- **共用工具**：
+  - `helpers/pglite.ts`：`bootDatabase({ stopBefore, skip })` 開資料庫並跑 migration（可停在某個檔之前、可跳過某些檔，給「跑前跑後比對」用）、`runMigrationFile` 單獨跑一個檔。PGlite 做不到的句子（例如 `create extension pg_cron`）集中在 `REWRITES` 換成空動作並註明原因，**不改 migration 檔本身**。
+  - `helpers/harness.ts`：切換身分（`SUPER`、`ANON`、`SERVICE`、`user(uid)`；`asWho` 照 Supabase 的做法換角色並設定登入資訊）、造資料（`createUser`、`createTenant`、`createMember`、`seedBookingBasics`、`createSlot`）、`Recorder`（流程一路往下跑、每條檢查記下結果）與 `registerChecks`（每條變成一個具名測試）。
+- **替新的 migration 加檢查**：
+  1. 新的 migration 放進 `supabase/migrations/` 後，`migrations.test.ts` 自動會跑它（檔頭寫「可重複執行」就會再跑一次）。PGlite 跑不過的句子，先確認是 PGlite 的限制，才加到 `REWRITES`。
+  2. 要測函式行為：新增 `tests/db/<功能>.test.ts`，`await bootDatabase()`（要比對前後就用 `stopBefore`／`skip` 再 `runMigrationFile`），用 `harness.ts` 造資料、切身分。
+  3. 依賴前面資料的一連串檢查：用 `new Recorder()` 搭配 `rec.run(async () => { … rec.ok(…)／rec.err(…)／rec.check(…) … })`，最後 `registerChecks(rec.results)`；獨立的檢查直接寫 `it(...)`。
+  4. 檔名要以 `.test.ts` 結尾才會被 `npm run test:db` 收進來。
+- **它驗不到什麼**（所以**不能取代上線前在真實資料庫的確認**）：
+  - PGlite 的 Postgres 版本與正式庫不同，少數語法或行為可能有差異。
+  - `pg_cron`、`pg_net`、`vault`、`storage` 都是替身：排程不會真的執行、不會真的打網址、密鑰與檔案儲存只是空殼。
+  - 同一時間多人搶同一列（併發、鎖）沒辦法測。
+  - 正式庫裡的既有資料長什麼樣子它看不到；資料轉換類的 migration 只驗得到測試自己造的資料。
 
 ---
 
@@ -672,8 +728,10 @@ UUID 可以在 Supabase Dashboard → Authentication → Users 找到。
   recurring_rules — 重複規則設定
   availability_slots — 物化的時段（GIST EXCLUDE 防重疊）
 
-預約（1 表）
+預約（2 表）
   bookings — 預約紀錄（pending/confirmed/completed/no_show/cancelled）
+  leave_requests — 請假申請（預約流程 v2 P2）；只能經由資料庫函式寫入
+  （P2 另加欄位：availability_slots.formed_at 成班時間、customer_purchases.source_booking_id 補堂來源）
 
 預約歷程與設定（3 表，預約流程 v2 P1）
   activity_log — 歷程：誰、何時、做了什麼、為什麼；只增不改，只由 security definer 函式寫入
@@ -687,11 +745,19 @@ UUID 可以在 Supabase Dashboard → Authentication → Users 找到。
 ```
 
 關鍵 RPC 函式：
-- `book_with_purchase(slot_id, customer_id, notes, purchase_id?)` — 原子性預約建立 + 扣一堂剩餘堂數。`purchase_id` 為 null 時 fallback 至 oldest-expiring;有值時驗證 ownership + service 一致 + 仍有效,失敗 raise `PURCHASE_INVALID`(P0001)。SECURITY DEFINER 內部第一道 guard 驗 `auth.uid() = customer_id`,擋 cross-customer 攻擊。
-- `confirm_booking(booking_id)` — 教練確認
-- `cancel_booking(booking_id, reason)` — **P1 起原因必填**（去除空白後不得為空、上限 500 字），並在同一交易寫入取消紀錄、`activity_log`、`class_ledger`;權限為學員本人、Owner、該時段的助教(平台管理員不可代操作)。學員取消:待確認一律退回、已確認在取消期限(預約上的 `cancel_deadline_at`)內退回、逾期不退回(P1 過渡行為);教練取消或拒絕一律退回;**重算 slot.status**(尚有未取消 booking → `pending`, else → `available`);拒絕重複取消終結狀態(`cancelled`/`completed`/`no_show`)
-- `reschedule_booking(old_booking_id, new_slot_id, reason?)` — **P1 起教練代改期必填原因**,學員自己改期可不填;同一 tenant 內 atomically cancel old + create new;接受 `available` 或 `pending` 目的 slot(後者支援改期進團班),帶過原 purchase_id 不重複扣堂
-- `auto_cancel_group_slot(slot_id)` — service_role only,團班 min_attendance 不足時 cron 用,refund 所有 bookings + 通知扇出
+- `book_with_purchase(slot_id, customer_id, notes, purchase_id?)` — 原子性預約建立 + 扣一堂剩餘堂數。`purchase_id` 為 null 時 fallback 至 oldest-expiring;有值時驗證 ownership + service 一致 + 仍有效,失敗 raise `PURCHASE_INVALID`(P0001)。SECURITY DEFINER 內部第一道 guard 驗 `auth.uid() = customer_id`,擋 cross-customer 攻擊。**P2 起**:預約一律建立為 `confirmed`(不再自動確認);上課時間晚於購買到期日 → `PURCHASE_EXPIRES_BEFORE_CLASS`;名額含學員臨時取消的預約;被登記學員臨時取消的學員不可再約同一時段(`LATE_CANCEL_NO_REBOOK`);團班第一次達開班人數記 `formed_at`;回傳 `(booking_id, booking_status, slot_formed)`
+- `confirm_booking(booking_id)` — 教練確認（P2 起只剩轉換前的待確認舊資料會用到）
+- `cancel_booking(booking_id, reason)` — **P1 起原因必填**（去除空白後不得為空、上限 500 字），並在同一交易寫入取消紀錄、`activity_log`、`class_ledger`;權限為學員本人、Owner、該時段的助教(平台管理員不可代操作)。**P2 起**:學員取消待確認 → 開課前都可、退回;學員取消已確認 → 過了取消期限(預約上的 `cancel_deadline_at`,剛好等於期限仍可)擋下 `PAST_CANCEL_DEADLINE`,團班已成班且取消後會低於開班人數擋下 `GROUP_MIN_LOCKED`(兩者都改送請假申請);教練取消或拒絕 → 開課後擋下 `SLOT_STARTED`,開課前一律退回;退回時原購買已過期改發 1 堂補堂;這筆預約有審核中的請假申請 → 申請失效;**重算 slot.status**(`refresh_slot_status`,依已佔名額);拒絕重複取消終結狀態(`cancelled`/`completed`/`no_show`)
+- `late_cancel_booking(booking_id, reason)` — **P2 新增**,學員臨時取消・教練代登:只限 Owner、只在取消期限之後到開課之前(`NOT_IN_LATE_WINDOW`)、原因必填;取消類別 `late_cancel`、**不退回**(`forfeited`)、名額繼續佔用;審核中的請假申請失效
+- `reschedule_booking(old_booking_id, new_slot_id, reason?)` — **P1 起教練代改期必填原因**,學員自己改期可不填;同一 tenant 內 atomically cancel old + create new;接受 `available` 或 `pending` 目的 slot(後者支援改期進團班),帶過原 purchase_id 不重複扣堂。**P2 起**:待確認的預約不可改期(`PENDING_CANNOT_RESCHEDULE`);學員自己改期受取消期限與團班門檻限制(同 `cancel_booking`),**教練代改期開課前都可以、不受這兩項限制**;新預約直接 `confirmed`,新時段達開班人數時記成班;新時段的上課時間不可晚於購買到期日。實際搬移在內部函式 `reschedule_booking_core`(同意請假改期也用它)
+- `submit_leave_request(booking_id, reason, requested_slot_id?)` — **P2 新增**,學員送出請假申請:預約已確認、尚未開課,且已過取消期限或團班已成班、自己取消會低於開班人數;原因必填;可附一個想改去的時段(同教練團隊、同服務、未開課、有名額);同一筆同時只能有一筆審核中、被不同意過不能再送、撤回後可再送
+- `withdraw_leave_request(request_id)` — **P2 新增**,學員在教練處理前撤回
+- `resolve_leave_request(request_id, decision, note?)` — **P2 新增**,Owner 或該時段的助教處理:`approve_reschedule`(只能改到學員附的時段,當下重查名額、到期日)／`approve_refund`(預約取消、類別「請假」、退回)／`reject`(預約維持已確認,處理說明必填)
+- `expire_leave_requests()`、`leave_requests_due_reminder()` — **P2 新增**,service_role only:開課時仍審核中 → 自動不同意;到課前提醒提前量仍未處理 → 回傳要再提醒教練一次的申請(由 `checkin-reminder` 路由呼叫)
+- `close_slot(slot_id, reason?)` — **P2 新增**,關閉時段:Owner 或該時段的助教;開課後、已有學員簽到不可;有預約時原因必填;每筆待確認／已確認預約做一次教練取消並退回,時段關閉
+- `auto_cancel_group_slot(slot_id)` — service_role only,團班 min_attendance 不足時 cron 用,refund 所有 bookings + 通知扇出;**P2 起**成過班的時段不取消,退回時原購買已過期改發補堂,審核中的請假申請失效
+- `auto_cancel_unformed_slots()` — **P2 新增**,service_role only:挑出「到了開課時間 − 取消期限仍未成班」的團班時段逐一呼叫 `auto_cancel_group_slot`,排程路由改呼叫它
+- `slot_formation_info(slot_id)` — **P2 新增**,回傳有效人數、開班人數、成班時間(畫面顯示「尚未成班（3/5）／已成班」用);只回給在這個時段有預約的學員、該租戶成員、平台管理員
 - `slot_taken_count(slot_id)` — 回傳時段已佔名額（只有數字）;anon 與登入者皆可呼叫,預約確認頁用它判斷是否額滿
 - `public_bookable_slots(tenant_id, service_id, from, to)` — 公開頁查詢用,回傳還能預約的時段與已佔名額,不含任何學員資料;anon 與登入者皆可呼叫
 - `mark_no_show_bookings()` — service_role only(P1 新增),把課程已結束仍未簽到的已確認預約標為 `no_show` 並寫入 `activity_log`;只標記、不動堂數。取代排程直接改 `bookings` 的做法
@@ -729,6 +795,11 @@ Production 環境的 error boundary 為了不洩漏 stack trace 給使用者，�
 |------|------|------|
 | Unit | 20 | errors, safe-action, recurrence, conflicts |
 | Integration（live Supabase） | 13 | RLS 隔離、EXCLUDE 約束、recurring rules、atomic booking、staff isolation |
+| 資料庫（PGlite 本機模擬，`npm run test:db`） | 7 檔 | 全部 migration 可執行與可重跑、活動報名、預約流程 v2 第 2 階段（見「資料庫測試」） |
+
+E2E（Playwright，`tests/e2e/`）：正式站部署後只跑 `.github/workflows/e2e.yml` 白名單裡的唯讀測試檔；會寫資料的檔不在白名單，要手動跑：
+- `tests/e2e/booking-flow-v2-p1.spec.ts`（第 1 階段）＋ `tests/e2e/bfv2-fixture.ts`（測試資料的建立與清除）。
+- `tests/e2e/booking-flow-v2-p2.spec.ts`（第 2 階段：請假、代改期、學員臨時取消、成班、關閉時段等 9 個案例）＋ `tests/e2e/bfv2-p2-fixture.ts`。**會寫正式資料庫**（建立／刪除 `bfv2e2e-p2-` 開頭的測試團隊與帳號，跑完斷言殘留為 0）；已寫好、**尚未執行**，要等第 2 階段 SQL 在正式庫執行並部署後才能跑，跑之前要先經 terry 同意，不可加進正式站白名單。
 
 ---
 

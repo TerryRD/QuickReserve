@@ -25,6 +25,10 @@ import {
  * 關於「學員沒有允許推播」：fixture 建立的學員從未在瀏覽器允許推播（沒有任何推播訂閱），
  * 所以情境 1 本身就是「沒有允許推播」的情況——站內通知照樣要出現。因此把「教練取消 → 學員看到通知」
  * 與「沒有允許推播時一樣成立」合併成同一個測試，並在測試開頭確認瀏覽器沒有推播權限。
+ *
+ * 關於「學員關掉某個事件的推播」：同一個測試一開始先讓學員在通知設定頁關掉「預約取消」並儲存，
+ * 之後教練取消預約，鈴鐺仍要有數字——關掉的事件只是不推播，站內照樣有（fixture 只有這一筆可取消的預約，
+ * 所以併在同一案）。
  */
 
 const DESKTOP = { width: 1280, height: 800 }
@@ -70,12 +74,26 @@ function tenantCard(page: Page, serviceName: string): Locator {
 test.describe('學員端', () => {
   test.use({ viewport: DESKTOP })
 
-  test('1+2. 教練取消預約（學員沒有允許推播）→ 鈴鐺數字 → 小視窗 → 通知頁看到原因 → 點進明細 → 數字歸零', async ({
+  test('1+2. 學員關掉「預約取消」推播 → 教練取消預約（學員沒有允許推播）→ 鈴鐺數字 → 小視窗 → 通知頁看到原因 → 點進明細 → 數字歸零', async ({
     page,
     context,
   }) => {
-    // 這一案步驟多（兩次登入、多次換頁），在剛啟動的 dev server 上會超過預設的 30 秒
-    test.setTimeout(90_000)
+    // 這一案步驟多（三次登入、多次換頁），在剛啟動的 dev server 上會超過預設的 30 秒
+    test.setTimeout(120_000)
+
+    // 學員在通知設定頁關掉「預約取消」的推播並儲存（關掉的事件仍要出現在站內）
+    await login(page, ctx.customer.email)
+    await page.goto('/account/notifications')
+    const cancelSwitch = page.getByRole('switch', { name: '預約取消', exact: true })
+    await expect(cancelSwitch).toBeChecked()
+    await cancelSwitch.click()
+    await expect(cancelSwitch).not.toBeChecked()
+    await page.getByRole('button', { name: /儲存設定/ }).click()
+    await expect(page.getByText('已儲存通知偏好')).toBeVisible()
+    // 重新整理後仍是關的（真的存進去了）
+    await page.reload()
+    await expect(page.getByRole('switch', { name: '預約取消', exact: true })).not.toBeChecked()
+    await logout(page)
 
     // 教練在畫面上取消學員已確認的預約
     await login(page, ctx.owner.email)

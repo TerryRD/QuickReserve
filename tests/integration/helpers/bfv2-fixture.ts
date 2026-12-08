@@ -369,19 +369,46 @@ export async function makePurchase(
   return data.id
 }
 
-/** 用學員自己登入的 client 透過 book_with_purchase 預約，回傳預約 id */
+/** book_with_purchase 的回傳（第 2 階段：20261203100200 起為預約 id、預約狀態、這次是否剛好成班） */
+export type BookResult = { bookingId: string; bookingStatus: string; slotFormed: boolean }
+
+/**
+ * 解析 book_with_purchase 回傳的第一列。
+ * 第 2 階段把回傳欄位從 auto_confirmed 換成 booking_status、slot_formed；
+ * 讀不到新欄位時直接丟錯（多半是 20261203100200 還沒執行），不拿預設值頂替。
+ */
+export function readBookRow(data: unknown): BookResult {
+  const row = (
+    data as Array<{ booking_id: string; booking_status?: string; slot_formed?: boolean }> | null
+  )?.[0]
+  if (!row) throw new Error('book_with_purchase 沒有回傳任何列')
+  if (row.booking_status === undefined || row.slot_formed === undefined) {
+    throw new Error(
+      'book_with_purchase 的回傳沒有 booking_status／slot_formed：第 2 階段的 SQL（20261203100200）可能還沒執行',
+    )
+  }
+  return {
+    bookingId: row.booking_id,
+    bookingStatus: row.booking_status,
+    slotFormed: row.slot_formed,
+  }
+}
+
+/**
+ * 透過 book_with_purchase 預約，回傳預約 id、狀態、是否剛好成班。
+ * client 用學員自己登入的 client；要替沒有登入的學員預約時可傳 admin（service role，函式允許）。
+ */
 export async function book(
   client: SupabaseClient<Database>,
   o: { slotId: string; customerId: string; purchaseId?: string },
-): Promise<{ bookingId: string; autoConfirmed: boolean }> {
+): Promise<BookResult> {
   const { data, error } = await client.rpc('book_with_purchase', {
     p_slot_id: o.slotId,
     p_customer_id: o.customerId,
     ...(o.purchaseId ? { p_purchase_id: o.purchaseId } : {}),
   })
   if (error) throw new Error(`book_with_purchase: ${error.message}`)
-  const row = (data as Array<{ booking_id: string; auto_confirmed: boolean }>)[0]!
-  return { bookingId: row.booking_id, autoConfirmed: row.auto_confirmed }
+  return readBookRow(data)
 }
 
 export async function getBooking(bookingId: string) {
@@ -433,4 +460,317 @@ export async function activityFor(bookingId: string): Promise<ActivityRow[]> {
     .order('created_at')
   if (error) throw new Error(`activityFor: ${error.message}`)
   return data.map((r) => ({ ...r, detail: (r.detail ?? {}) as Record<string, unknown> }))
+}
+
+// ---------------------------------------------------------------------------
+// 第 2 階段（20261203100000～100300）用的輔助
+// ---------------------------------------------------------------------------
+
+/** 某個主體（時段、請假申請、購買）自己的歷程，例如 slot.formed、slot.closed、leave_request.*、purchase.makeup_issued */
+export async function activityForSubject(
+  subjectType: 'slot' | 'leave_request' | 'purchase',
+  subjectId: string,
+): Promise<ActivityRow[]> {
+  const { data, error } = await admin
+    .from('activity_log')
+    .select('id, event, actor_role, actor_user_id, reason, subject_type, created_at, detail')
+    .eq('subject_type', subjectType)
+    .eq('subject_id', subjectId)
+    .order('created_at')
+  if (error) throw new Error(`activityForSubject: ${error.message}`)
+  return data.map((r) => ({ ...r, detail: (r.detail ?? {}) as Record<string, unknown> }))
+}
+
+export async function getSlot(slotId: string) {
+  const { data, error } = await admin
+    .from('availability_slots')
+    .select('*')
+    .eq('id', slotId)
+    .single()
+  if (error) throw new Error(`getSlot: ${error.message}`)
+  return data
+}
+
+export async function getLeave(requestId: string) {
+  const { data, error } = await admin
+    .from('leave_requests')
+    .select('*')
+    .eq('id', requestId)
+    .single()
+  if (error) throw new Error(`getLeave: ${error.message}`)
+  return data
+}
+
+export async function getPurchase(purchaseId: string) {
+  const { data, error } = await admin
+    .from('customer_purchases')
+    .select('*')
+    .eq('id', purchaseId)
+    .single()
+  if (error) throw new Error(`getPurchase: ${error.message}`)
+  return data
+}
+
+/** 讀平台設定的整數值（例如 makeup_grace_days、reminder_lead_hours）；讀不到直接丟錯，不用預設值 */
+export async function platformSettingInt(key: string): Promise<number> {
+  const { data, error } = await admin
+    .from('platform_settings')
+    .select('value')
+    .eq('key', key)
+    .single()
+  if (error) throw new Error(`platform_settings ${key}: ${error.message}`)
+  const n = Number(data.value)
+  if (!Number.isInteger(n))
+    throw new Error(`platform_settings ${key} 不是整數：${JSON.stringify(data.value)}`)
+  return n
+}
+
+type RawRpcResult = { data: unknown; error: { message: string; code: string } | null }
+/** 呼叫型別檔沒有列出的函式（輔助函式、排程判斷函式刻意不開放，型別檔也沒有） */
+export function untypedRpc(client: SupabaseClient<Database>) {
+  return client.rpc.bind(client) as unknown as (
+    fn: string,
+    args?: Record<string, unknown>,
+  ) => Promise<RawRpcResult>
+}
+
+/**
+ * 建立一位學員（auth 使用者＋customers 列），**不登入**。
+ * 給「只需要有人佔名額」的情況用：預約改由 admin（service role）呼叫 book_with_purchase，省下登入次數。
+ */
+export async function makeExtraCustomer(ctx: Bfv2Ctx, role: string): Promise<{ userId: string }> {
+  const { userId } = await makeUser(ctx, role)
+  const { error } = await admin.from('customers').insert({ id: userId, display_name: role })
+  if (error) throw new Error(`customers ${role}: ${error.message}`)
+  return { userId }
+}
+
+/** 建立一筆已核准的購買，可指定到期日（null＝沒有到期日）與服務 */
+export async function makePurchaseWithExpiry(
+  ctx: Bfv2Ctx,
+  o: { customerId: string; serviceId: string; total?: number; expiresAt: Date | null },
+): Promise<string> {
+  const { data, error } = await admin
+    .from('customer_purchases')
+    .insert({
+      tenant_id: ctx.tenantId,
+      customer_id: o.customerId,
+      service_id: o.serviceId,
+      classes_total: o.total ?? 10,
+      classes_used: 0,
+      approval_status: 'confirmed',
+      approved_at: new Date().toISOString(),
+      payment_self_reported: 'claimed_paid',
+      expires_at: o.expiresAt ? o.expiresAt.toISOString() : null,
+    })
+    .select('id')
+    .single()
+  if (error) throw new Error(`makePurchaseWithExpiry: ${error.message}`)
+  return data.id
+}
+
+/** 直接改購買的到期日（模擬「退回時原購買已過期」等狀態） */
+export async function setPurchaseExpiry(purchaseId: string, at: Date | null): Promise<void> {
+  const { error } = await admin
+    .from('customer_purchases')
+    .update({ expires_at: at ? at.toISOString() : null })
+    .eq('id', purchaseId)
+  if (error) throw new Error(`setPurchaseExpiry: ${error.message}`)
+}
+
+/**
+ * 依「已佔名額」重算時段狀態（與 refresh_slot_status 同一套算法：0 → available、未滿 → pending、滿 → booked；已關閉不動）。
+ * 只給 makePendingBooking 這種「用 service role 直接造資料」的情況用。
+ */
+async function recomputeSlotStatus(slotId: string): Promise<void> {
+  const slot = await getSlot(slotId)
+  if (slot.status === 'cancelled') return
+  const { data: svc, error: svcErr } = await admin
+    .from('services')
+    .select('max_capacity')
+    .eq('id', slot.service_id)
+    .single()
+  if (svcErr) throw new Error(`recomputeSlotStatus services: ${svcErr.message}`)
+  const { count, error } = await admin
+    .from('bookings')
+    .select('id', { count: 'exact', head: true })
+    .eq('slot_id', slotId)
+    .or('status.neq.cancelled,cancel_category.eq.late_cancel')
+  if (error || count === null) throw new Error(`recomputeSlotStatus count: ${error?.message}`)
+  const status = count >= svc.max_capacity ? 'booked' : count > 0 ? 'pending' : 'available'
+  const { error: upErr } = await admin
+    .from('availability_slots')
+    .update({ status })
+    .eq('id', slotId)
+  if (upErr) throw new Error(`recomputeSlotStatus update: ${upErr.message}`)
+}
+
+/**
+ * 用 service role 直接建立一筆「待確認」預約並手動扣 1 堂（同時寫明細，維持「已用堂數＝−明細加總」）。
+ * 第 2 階段起用堂數預約一律直接成立，待確認只會在第 3 階段（單堂預約、一律需要教練確認）出現；
+ * 這裡模擬那種狀態，給「教練確認／拒絕」「待確認不可改期」「學員取消待確認」等案例當前置。
+ * 不寫 booking.created 歷程（真正的建立流程不經過這裡）。取消期限照 book_with_purchase 的算法存在預約上。
+ */
+export async function makePendingBooking(o: {
+  tenantId: string
+  slotId: string
+  customerId: string
+  purchaseId: string
+}): Promise<string> {
+  const slot = await getSlot(o.slotId)
+  const { data: svc, error: svcErr } = await admin
+    .from('services')
+    .select('cancel_deadline_hours')
+    .eq('id', slot.service_id)
+    .single()
+  if (svcErr) throw new Error(`makePendingBooking services: ${svcErr.message}`)
+  const deadline = new Date(
+    new Date(slot.start_at).getTime() - svc.cancel_deadline_hours * 3600_000,
+  )
+
+  const { data: b, error: bErr } = await admin
+    .from('bookings')
+    .insert({
+      tenant_id: o.tenantId,
+      slot_id: o.slotId,
+      customer_id: o.customerId,
+      service_id: slot.service_id,
+      purchase_id: o.purchaseId,
+      status: 'pending',
+      cancel_deadline_at: deadline.toISOString(),
+    })
+    .select('id')
+    .single()
+  if (bErr) throw new Error(`makePendingBooking bookings: ${bErr.message}`)
+
+  const p = await getPurchase(o.purchaseId)
+  const { data: upd, error: pErr } = await admin
+    .from('customer_purchases')
+    .update({ classes_used: p.classes_used + 1 })
+    .eq('id', o.purchaseId)
+    .eq('classes_used', p.classes_used)
+    .select('id')
+  if (pErr) throw new Error(`makePendingBooking 扣堂: ${pErr.message}`)
+  if (!upd || upd.length !== 1)
+    throw new Error('makePendingBooking 扣堂：已用堂數同時被改動，請重跑')
+  const { error: lErr } = await admin.from('class_ledger').insert({
+    purchase_id: o.purchaseId,
+    booking_id: b.id,
+    delta: -1,
+    reason_code: 'booking',
+  })
+  if (lErr) throw new Error(`makePendingBooking 明細: ${lErr.message}`)
+
+  await recomputeSlotStatus(o.slotId)
+  return b.id
+}
+
+/**
+ * 資料庫時鐘與本機時鐘的差（毫秒，資料庫 − 本機）。
+ * 做法：把指定時段的狀態原值寫回一次，讀觸發器寫入的 updated_at（資料庫的 now()）。
+ * 「剛好在期限前／後幾秒」這類案例用它校正，避免本機時鐘偏差讓結果顛倒。
+ */
+export async function dbClockSkewMs(slotId: string): Promise<number> {
+  const slot = await getSlot(slotId)
+  const before = Date.now()
+  const { data, error } = await admin
+    .from('availability_slots')
+    .update({ status: slot.status })
+    .eq('id', slotId)
+    .select('updated_at')
+    .single()
+  const after = Date.now()
+  if (error) throw new Error(`dbClockSkewMs: ${error.message}`)
+  return new Date(data.updated_at).getTime() - (before + after) / 2
+}
+
+/** 這支測試檔建立的所有購買都滿足「已用堂數＝−明細加總」；回傳不滿足的清單（應為空陣列） */
+export async function purchaseInvariantViolations(ctx: Bfv2Ctx) {
+  const { data, error } = await admin
+    .from('customer_purchases')
+    .select('id, classes_used')
+    .eq('tenant_id', ctx.tenantId)
+  if (error) throw new Error(`purchaseInvariantViolations: ${error.message}`)
+  const bad: Array<{ id: string; used: number; ledger: number }> = []
+  for (const p of data) {
+    const ledger = -(await ledgerSum(p.id))
+    if (ledger !== p.classes_used) bad.push({ id: p.id, used: p.classes_used, ledger })
+  }
+  return bad
+}
+
+// ---------------------------------------------------------------------------
+// 會動到「整個資料庫」的系統函式的安全檢查
+//   auto_cancel_unformed_slots、expire_leave_requests、leave_requests_due_reminder 不分租戶，
+//   在共用的正式庫呼叫時，會一併處理到真實學員（以及同時在跑的其他測試檔）的資料，
+//   而且不會發通知（通知是排程路由發的）。所以呼叫前先查：除了本檔租戶以外，現在有沒有任何會被處理到的資料。
+//   有的話該案例改成 skip，不呼叫。查完到呼叫之間仍有極短的空窗，回報與檔頭已註明。
+// ---------------------------------------------------------------------------
+
+/** 本檔租戶以外、現在會被 auto_cancel_unformed_slots 處理到的時段 id */
+export async function foreignAutoCancelCandidates(ctx: Bfv2Ctx): Promise<string[]> {
+  const now = Date.now()
+  const { data, error } = await admin
+    .from('availability_slots')
+    .select('id, tenant_id, start_at, services(min_attendance, cancel_deadline_hours)')
+    .neq('status', 'cancelled')
+    .is('formed_at', null)
+    .gt('start_at', new Date(now - 10 * 60_000).toISOString())
+    .lt('start_at', new Date(now + 60 * 24 * 3600_000).toISOString())
+  if (error) throw new Error(`foreignAutoCancelCandidates: ${error.message}`)
+  const own = new Set([ctx.tenantId, ...ctx.extraTenantIds])
+  return data
+    .filter((s) => {
+      if (own.has(s.tenant_id)) return false
+      const svc = s.services as { min_attendance: number; cancel_deadline_hours: number } | null
+      if (!svc || svc.min_attendance < 2) return false
+      const start = new Date(s.start_at).getTime()
+      // 前後各放寬 10 分鐘，寧可多 skip 也不要誤處理
+      return start - svc.cancel_deadline_hours * 3600_000 <= now + 10 * 60_000
+    })
+    .map((s) => s.id)
+}
+
+type PendingLeaveRow = {
+  id: string
+  tenant_id: string
+  created_at: string
+  bookings: { availability_slots: { start_at: string } | null } | null
+}
+
+async function foreignPendingLeaves(ctx: Bfv2Ctx): Promise<PendingLeaveRow[]> {
+  const { data, error } = await admin
+    .from('leave_requests')
+    .select('id, tenant_id, created_at, bookings(availability_slots(start_at))')
+    .eq('status', 'pending')
+  if (error) throw new Error(`foreignPendingLeaves: ${error.message}`)
+  const own = new Set([ctx.tenantId, ...ctx.extraTenantIds])
+  return (data as unknown as PendingLeaveRow[]).filter((r) => !own.has(r.tenant_id))
+}
+
+/** 本檔租戶以外、現在會被 expire_leave_requests 處理到的請假申請 id（含即將開課的，放寬 10 分鐘） */
+export async function foreignLeaveExpiryCandidates(ctx: Bfv2Ctx): Promise<string[]> {
+  const limit = Date.now() + 10 * 60_000
+  return (await foreignPendingLeaves(ctx))
+    .filter((r) => {
+      const start = r.bookings?.availability_slots?.start_at
+      return !start || new Date(start).getTime() <= limit
+    })
+    .map((r) => r.id)
+}
+
+/** 本檔租戶以外、現在可能被 leave_requests_due_reminder 處理到的請假申請 id（提醒提前量內、還沒開課；放寬 10 分鐘） */
+export async function foreignLeaveReminderCandidates(
+  ctx: Bfv2Ctx,
+  leadHours: number,
+): Promise<string[]> {
+  const now = Date.now()
+  return (await foreignPendingLeaves(ctx))
+    .filter((r) => {
+      const start = r.bookings?.availability_slots?.start_at
+      if (!start) return true
+      const s = new Date(start).getTime()
+      return s > now - 10 * 60_000 && s - leadHours * 3600_000 <= now + 10 * 60_000
+    })
+    .map((r) => r.id)
 }

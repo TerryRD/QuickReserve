@@ -1,0 +1,2562 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>第 2 階段示意圖 M1–M6（學員端）</title>
+    <style>
+      /* 一欄直讀的審閱文件。紫色虛線＝這次新增或改動的地方；其餘照現有畫面的程式版面重畫。 */
+      :root {
+        --bg: #f6f5f8;
+        --surface: #ffffff;
+        --fg: #17151c;
+        --muted: #625d6e;
+        --line: #dcd8e4;
+        --purple: #7c3aed;
+        --purple-soft: #efe7ff;
+        --purple-ink: #5b21b6;
+        --pick: #0f7a4d;
+        --pick-soft: #e2f5ec;
+        /* 示意畫面是「產品畫面的圖」，固定用產品的淺色配色 */
+        --m-bg: #fafafa;
+        --m-card: #ffffff;
+        --m-fg: #0a0a0a;
+        --m-muted: #5f5f5f;
+        --m-line: #d6d6d6;
+        --m-side: #0a0a0a;
+        --m-side-fg: #d9d9d9;
+        --m-side-card: #1c1c1c;
+        --m-yellow: #f2e400;
+        --m-badge: #e11d48;
+        --m-soft: #f1f5f9;
+        --m-soft-fg: #475569;
+        --m-ok-bg: #d1fae5;
+        --m-ok-fg: #065f46;
+        --m-warn-bg: #fef3c7;
+        --m-warn-fg: #92400e;
+        --m-danger: #c8321e;
+        --sans: 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', system-ui, sans-serif;
+        --mono: 'Space Mono', 'JetBrains Mono', Consolas, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) {
+          --bg: #121016;
+          --surface: #1b1821;
+          --fg: #ece9f2;
+          --muted: #a59fb3;
+          --line: #34303d;
+          --purple: #a78bfa;
+          --purple-soft: #2a2140;
+          --purple-ink: #c9b8ff;
+          --pick: #4ad295;
+          --pick-soft: #12301f;
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme='dark'] {
+        --bg: #121016;
+        --surface: #1b1821;
+        --fg: #ece9f2;
+        --muted: #a59fb3;
+        --line: #34303d;
+        --purple: #a78bfa;
+        --purple-soft: #2a2140;
+        --purple-ink: #c9b8ff;
+        --pick: #4ad295;
+        --pick-soft: #12301f;
+        color-scheme: dark;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--sans);
+        font-size: 15px;
+        line-height: 1.7;
+        padding: 28px 16px 64px;
+      }
+      .doc {
+        max-width: 980px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+      }
+      h1 {
+        font-size: 28px;
+        font-weight: 900;
+        line-height: 1.25;
+        margin: 0;
+      }
+      h2 {
+        font-size: 21px;
+        font-weight: 800;
+        margin: 0;
+        line-height: 1.35;
+      }
+      h3 {
+        font-size: 15px;
+        font-weight: 700;
+        margin: 0;
+      }
+      p {
+        margin: 0;
+      }
+      .eyebrow {
+        font-family: var(--mono);
+        font-size: 12px;
+        letter-spacing: 0.12em;
+        color: var(--muted);
+        text-transform: uppercase;
+      }
+      .lead {
+        color: var(--muted);
+        max-width: 66ch;
+      }
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-width: 0;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        font-size: 13px;
+        color: var(--muted);
+        align-items: center;
+      }
+      .swatch {
+        display: inline-block;
+        width: 26px;
+        height: 14px;
+        border: 2px dashed var(--purple);
+        border-radius: 4px;
+        vertical-align: -2px;
+        margin-right: 6px;
+      }
+      .swatch.gray {
+        border-color: #9ca3af;
+      }
+      .note {
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      .note b {
+        color: var(--fg);
+      }
+      ul.pts {
+        margin: 0;
+        padding-left: 1.2em;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      .scroll {
+        overflow-x: auto;
+        max-width: 100%;
+        border-radius: 10px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+        gap: 18px;
+        align-items: start;
+      }
+      .pair > * {
+        min-width: 0;
+      }
+      .cap {
+        font-size: 13px;
+        font-weight: 700;
+        margin-bottom: 6px;
+      }
+      .steps {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 13px;
+      }
+      .steps span {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 2px 12px;
+        background: var(--surface);
+      }
+      .steps b {
+        color: var(--purple-ink);
+      }
+      table.q {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 13.5px;
+      }
+      table.q th,
+      table.q td {
+        border: 1px solid var(--line);
+        padding: 6px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      table.q th {
+        background: var(--purple-soft);
+        color: var(--purple-ink);
+        white-space: nowrap;
+      }
+
+      /* ===== 示意畫面（產品淺色外觀） ===== */
+      .m {
+        background: var(--m-bg);
+        color: var(--m-fg);
+        border: 1px solid var(--m-line);
+        border-radius: 10px;
+        font-size: 14px;
+        line-height: 1.5;
+        overflow: hidden;
+      }
+      .m.wide {
+        width: 900px;
+      }
+      .m.phone {
+        width: 390px;
+        max-width: 100%;
+      }
+      .new {
+        outline: 2px dashed var(--purple);
+        outline-offset: 3px;
+        border-radius: 8px;
+        position: relative;
+      }
+      .p2 {
+        outline: 2px dashed #9ca3af;
+        outline-offset: 3px;
+        border-radius: 8px;
+        position: relative;
+      }
+      .flag {
+        font-family: var(--sans);
+        font-size: 11px;
+        font-weight: 700;
+        color: #fff;
+        background: #7c3aed;
+        border-radius: 4px;
+        padding: 0 6px;
+        line-height: 18px;
+        white-space: nowrap;
+        position: absolute;
+        top: -12px;
+        right: 6px;
+        z-index: 2;
+      }
+      .flag.gray {
+        background: #6b7280;
+      }
+      .m svg {
+        width: 16px;
+        height: 16px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+      }
+
+      /* 教練端外框 */
+      .coach {
+        display: grid;
+        grid-template-columns: 200px 1fr;
+      }
+      .side {
+        background: var(--m-side);
+        color: var(--m-side-fg);
+        padding: 14px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        font-size: 13px;
+      }
+      .side .shop {
+        background: var(--m-side-card);
+        border-radius: 12px;
+        padding: 10px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: #fff;
+        font-weight: 700;
+        margin-bottom: 8px;
+      }
+      .side .shop small {
+        display: block;
+        font-family: var(--mono);
+        font-size: 9px;
+        letter-spacing: 0.1em;
+        opacity: 0.7;
+        font-weight: 400;
+      }
+      .side .dot {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--m-yellow);
+        color: #000;
+        display: grid;
+        place-items: center;
+        font-size: 14px;
+        flex: none;
+      }
+      .nav {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 10px;
+      }
+      .nav.on {
+        background: var(--m-yellow);
+        color: #000;
+        font-weight: 700;
+      }
+      .nav .pill {
+        margin-left: auto;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: var(--m-badge);
+        color: #fff;
+        font-size: 11.5px;
+        font-weight: 700;
+        line-height: 20px;
+        text-align: center;
+      }
+      .main {
+        padding: 28px 32px 32px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        min-width: 0;
+      }
+      .back {
+        font-size: 13px;
+        color: var(--m-muted);
+      }
+      .h1row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .h1 {
+        font-size: 23px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .sub {
+        font-size: 13.5px;
+        color: var(--m-muted);
+        margin-top: 2px;
+      }
+      .st {
+        border-radius: 999px;
+        padding: 2px 8px;
+        font-size: 10.5px;
+        font-weight: 600;
+      }
+      .st.ok {
+        background: var(--m-ok-bg);
+        color: var(--m-ok-fg);
+      }
+      .st.gray {
+        background: var(--m-soft);
+        color: var(--m-soft-fg);
+      }
+      .st.warn {
+        background: var(--m-warn-bg);
+        color: var(--m-warn-fg);
+      }
+      .card {
+        background: var(--m-card);
+        border: 1px solid var(--m-line);
+        border-radius: 12px;
+        padding: 18px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .card h4 {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 700;
+      }
+      dl.rows {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        font-size: 13.5px;
+      }
+      dl.rows div {
+        display: flex;
+        gap: 12px;
+      }
+      dl.rows dt {
+        width: 64px;
+        flex: none;
+        color: var(--m-muted);
+      }
+      dl.rows dd {
+        margin: 0;
+        min-width: 0;
+      }
+      .btns {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        border: 1px solid var(--m-line);
+        background: var(--m-bg);
+        border-radius: 9px;
+        height: 28px;
+        padding: 0 10px;
+        font-size: 12.8px;
+        font-weight: 500;
+        white-space: nowrap;
+        color: var(--m-fg);
+      }
+      .btn.pri {
+        background: #171717;
+        color: #fafafa;
+        border-color: #171717;
+      }
+      .btn.lg {
+        height: 34px;
+        padding: 0 14px;
+        font-size: 13.5px;
+      }
+      .btn.danger {
+        background: var(--m-danger);
+        color: #fff;
+        border-color: var(--m-danger);
+      }
+      .tl {
+        display: flex;
+        flex-direction: column;
+        font-size: 13.5px;
+      }
+      .tl > div {
+        display: grid;
+        grid-template-columns: 5.2rem 1fr;
+        gap: 12px;
+        padding: 7px 0;
+        border-top: 1px solid var(--m-line);
+      }
+      .tl > div:first-child {
+        border-top: 0;
+      }
+      .tl time {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        color: var(--m-muted);
+        padding-top: 2px;
+      }
+      .tl small {
+        display: block;
+        font-size: 12px;
+        color: var(--m-muted);
+      }
+      .hint {
+        background: var(--m-soft);
+        color: var(--m-soft-fg);
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 12.5px;
+      }
+      .hint.warn {
+        background: var(--m-warn-bg);
+        color: var(--m-warn-fg);
+      }
+      .subbox {
+        border: 1px solid var(--m-line);
+        border-left: 4px solid var(--m-yellow);
+        background: var(--m-card);
+        border-radius: 12px;
+        padding: 14px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .subbox .t {
+        font-weight: 700;
+        font-size: 14px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .subbox p {
+        font-size: 13.5px;
+      }
+      .subbox .meta {
+        font-size: 12.5px;
+        color: var(--m-muted);
+      }
+      .prog {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        font-size: 12px;
+        align-items: center;
+      }
+      .prog span {
+        border-radius: 999px;
+        padding: 1px 10px;
+        border: 1px solid var(--m-line);
+        color: var(--m-muted);
+      }
+      .prog span.done {
+        background: #171717;
+        color: #fff;
+        border-color: #171717;
+      }
+      .prog span.now {
+        background: var(--m-yellow);
+        color: #000;
+        border-color: var(--m-yellow);
+        font-weight: 700;
+      }
+      .prog i {
+        color: var(--m-muted);
+        font-style: normal;
+      }
+
+      /* 對話框 */
+      .backdrop {
+        background: rgba(0, 0, 0, 0.12);
+        padding: 28px 16px;
+        display: grid;
+        place-items: center;
+      }
+      .dlg {
+        width: 380px;
+        max-width: 100%;
+        background: var(--m-card);
+        border-radius: 12px;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .dlg .ttl {
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .dlg .desc {
+        font-size: 13.5px;
+        color: var(--m-muted);
+      }
+      .dlg .lbl {
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+      .dlg .lbl span {
+        font-weight: 400;
+        color: var(--m-muted);
+      }
+      .opt {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border: 1px solid var(--m-line);
+        border-radius: 12px;
+        padding: 9px 12px;
+        font-size: 13.5px;
+      }
+      .opt.sel {
+        border-color: #171717;
+        box-shadow: inset 0 0 0 1px #171717;
+      }
+      .opt .radio {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        border: 2px solid #9ca3af;
+        flex: none;
+      }
+      .opt.sel .radio {
+        border-color: #171717;
+        background: radial-gradient(#171717 45%, transparent 50%);
+      }
+      .opt small {
+        color: var(--m-muted);
+        font-size: 12px;
+        margin-left: auto;
+        white-space: nowrap;
+      }
+      .ta {
+        border: 1px solid var(--m-line);
+        border-radius: 12px;
+        min-height: 56px;
+        padding: 8px 12px;
+        font-size: 13px;
+        color: var(--m-muted);
+        background: var(--m-card);
+      }
+      .dlg .foot {
+        margin: 0 -16px -16px;
+        padding: 14px 16px;
+        border-top: 1px solid var(--m-line);
+        background: #f5f5f5;
+        border-radius: 0 0 12px 12px;
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+      .dlg .foot .btn {
+        height: 32px;
+      }
+
+      /* 預約管理清單 */
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .chip {
+        border: 1px solid #e2e8f0;
+        background: #fff;
+        color: #475569;
+        border-radius: 999px;
+        padding: 5px 12px;
+        font-size: 12px;
+      }
+      .chip.on {
+        background: #171717;
+        color: #fff;
+        border-color: #171717;
+        font-weight: 600;
+      }
+      .chip b {
+        display: inline-block;
+        min-width: 16px;
+        height: 16px;
+        line-height: 16px;
+        border-radius: 999px;
+        background: var(--m-badge);
+        color: #fff;
+        font-size: 10.5px;
+        text-align: center;
+        margin-left: 4px;
+      }
+      .bcard {
+        background: var(--m-card);
+        border: 1px solid var(--m-line);
+        border-radius: 12px;
+        padding: 18px 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .bcard .nm {
+        font-size: 15.5px;
+        font-weight: 600;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .bcard .inf {
+        margin-top: 6px;
+        font-size: 13.5px;
+        color: var(--m-muted);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+      }
+      .bcard a {
+        font-size: 12px;
+        color: #64748b;
+        text-decoration: underline;
+      }
+
+      /* 通知列 */
+      .titlebar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 10px;
+      }
+      .m-eyebrow {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        color: var(--m-muted);
+      }
+      .m-title {
+        font-size: 34px;
+        font-weight: 500;
+        line-height: 1.1;
+      }
+      .m-title b {
+        font-family: Impact, 'Arial Narrow Bold', sans-serif;
+        font-weight: 400;
+        letter-spacing: 0.02em;
+        border-bottom: 5px solid var(--m-yellow);
+        margin-left: 10px;
+      }
+      .tabs {
+        display: inline-flex;
+        gap: 2px;
+        border: 1px solid var(--m-line);
+        background: var(--m-card);
+        border-radius: 999px;
+        padding: 4px;
+        align-self: flex-start;
+        font-size: 13.5px;
+      }
+      .tabs span {
+        padding: 5px 16px;
+        border-radius: 999px;
+        color: var(--m-muted);
+      }
+      .tabs span.on {
+        background: #171717;
+        color: #fff;
+      }
+      .list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 12px;
+        align-items: start;
+        background: var(--m-card);
+        border: 1px solid var(--m-line);
+        border-radius: 18px;
+        padding: 14px 16px 14px 20px;
+        position: relative;
+      }
+      .row svg {
+        margin-top: 3px;
+      }
+      .row.unread::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 12px;
+        bottom: 12px;
+        width: 4px;
+        background: var(--m-yellow);
+        border-radius: 0 4px 4px 0;
+      }
+      .row.read {
+        opacity: 0.7;
+      }
+      .row .t {
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .row.read .t {
+        font-weight: 400;
+        color: var(--m-muted);
+      }
+      .row .b {
+        font-size: 13.5px;
+        color: var(--m-muted);
+        margin-top: 2px;
+      }
+      .row .when {
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--m-muted);
+        white-space: nowrap;
+      }
+      .row > div {
+        min-width: 0;
+      }
+      .m.phone .row {
+        grid-template-columns: auto 1fr;
+      }
+      .m.phone .row .when {
+        grid-column: 2;
+      }
+
+      /* 學員端 */
+      .chead {
+        background: rgba(255, 255, 255, 0.9);
+        border-bottom: 1px solid #e5e7eb;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px 16px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+        font-size: 15px;
+      }
+      .logo {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: linear-gradient(135deg, #3b82f6, #4f46e5);
+        color: #fff;
+        display: grid;
+        place-items: center;
+      }
+      .logo svg {
+        width: 14px;
+        height: 14px;
+        stroke-width: 2.5;
+      }
+      .chead .r {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: #475569;
+        font-size: 12px;
+      }
+      .bell {
+        position: relative;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: 1px solid #e5e7eb;
+        background: #fff;
+        display: grid;
+        place-items: center;
+        color: #0a0a0a;
+      }
+      .bell i {
+        position: absolute;
+        top: -5px;
+        right: -6px;
+        min-width: 17px;
+        height: 17px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: var(--m-badge);
+        color: #fff;
+        font-size: 10.5px;
+        font-weight: 700;
+        line-height: 17px;
+        text-align: center;
+        font-style: normal;
+      }
+      .cpage {
+        padding: 22px 16px 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .cbox {
+        border: 1px solid var(--m-line);
+        background: var(--m-card);
+        border-radius: 18px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+      .chd {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .kick {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.12em;
+        color: var(--m-muted);
+        text-transform: uppercase;
+        margin-bottom: 3px;
+      }
+      .svc {
+        font-size: 22px;
+        font-weight: 900;
+        line-height: 1.2;
+      }
+      .badge {
+        border-radius: 999px;
+        padding: 4px 12px;
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 600;
+        background: #171717;
+        color: #fff;
+        white-space: nowrap;
+      }
+      .sec h5 {
+        margin: 0 0 8px;
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        color: var(--m-muted);
+      }
+      dl.grid {
+        margin: 0;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 5px 16px;
+        font-size: 14px;
+      }
+      dl.grid dt {
+        color: var(--m-muted);
+      }
+      dl.grid dd {
+        margin: 0;
+        min-width: 0;
+      }
+      .cfoot {
+        border-top: 1px solid var(--m-line);
+        padding-top: 18px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .ask {
+        border: 2px solid #171717;
+        background: #fffdf0;
+        border-radius: 16px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .ask .t {
+        font-size: 16px;
+        font-weight: 800;
+      }
+      .ask p {
+        font-size: 14px;
+      }
+      .ask .fine {
+        font-size: 12.5px;
+        color: var(--m-muted);
+      }
+      .ask .btns .btn {
+        flex: 1;
+        height: 40px;
+        font-size: 14.5px;
+        border-radius: 999px;
+      }
+      @media (max-width: 520px) {
+        .panel {
+          padding: 14px;
+        }
+        h1 {
+          font-size: 23px;
+        }
+      }
+      /* 行事曆週檢視：照 (tenant)/calendar/week-grid.tsx 與 slot-popover.tsx 重畫 */
+      .cal {
+        display: grid;
+        grid-template-columns: 60px repeat(3, 1fr);
+        gap: 1px;
+        background: var(--m-line);
+        border: 1px solid var(--m-line);
+        border-radius: 12px;
+        overflow: hidden;
+        font-size: 12px;
+      }
+      .cal > div {
+        background: var(--m-card);
+        padding: 6px;
+        min-height: 48px;
+      }
+      .cal .hd {
+        min-height: 0;
+        text-align: center;
+        font-weight: 600;
+      }
+      .cal .hd small {
+        display: block;
+        color: var(--m-muted);
+        font-weight: 400;
+      }
+      .cal .hr {
+        text-align: right;
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--m-muted);
+      }
+      .slot {
+        border-left: 2px solid;
+        border-radius: 2px;
+        padding: 2px 5px;
+        font-size: 11px;
+        margin-bottom: 3px;
+      }
+      .slot small {
+        display: block;
+        opacity: 0.7;
+        font-size: 10px;
+      }
+      .slot.available {
+        background: #eff6ff;
+        border-left-color: #3b82f6;
+        color: #1e3a8a;
+      }
+      .slot.booked {
+        background: #ecfdf5;
+        border-left-color: #10b981;
+        color: #064e3b;
+      }
+      .slot.cancelled {
+        background: #f1f5f9;
+        border-left-color: #94a3b8;
+        color: #475569;
+        opacity: 0.6;
+      }
+      .slot.held {
+        background: #f5f3ff;
+        border-left-color: #8b5cf6;
+        color: #4c1d95;
+      }
+      .kv {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: #f4f4f5;
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 13.5px;
+      }
+      .kv span:first-child {
+        color: var(--m-muted);
+      }
+      .kv .tag {
+        border-radius: 999px;
+        padding: 1px 8px;
+        font-size: 12px;
+        font-weight: 600;
+        background: #ede9fe;
+        color: #4c1d95;
+      }
+      .tabs3 {
+        display: inline-flex;
+        gap: 2px;
+        border: 1px solid var(--m-line);
+        border-radius: 999px;
+        padding: 3px;
+        background: var(--m-card);
+        font-size: 12px;
+      }
+      .tabs3 span {
+        border-radius: 999px;
+        padding: 4px 12px;
+        color: var(--m-muted);
+      }
+      .tabs3 span.on {
+        background: var(--m-fg);
+        color: #fff;
+        font-weight: 600;
+      }
+      /* ===== 第 2 階段學員端示意圖追加的樣式（照現有畫面的程式換算） ===== */
+      .burden {
+        margin: 6px 0 0;
+        padding: 8px 12px;
+        border-left: 3px solid var(--pick);
+        background: var(--pick-soft);
+        border-radius: 0 8px 8px 0;
+        font-size: 13.5px;
+        color: var(--fg);
+      }
+      .burden b {
+        color: var(--pick);
+      }
+      .noshot {
+        display: inline-block;
+        font-size: 11.5px;
+        font-weight: 700;
+        border-radius: 4px;
+        padding: 0 6px;
+        line-height: 18px;
+        background: #fde68a;
+        color: #713f12;
+        vertical-align: 1px;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+        padding: 18px;
+      }
+      .stack .cap {
+        margin-bottom: 6px;
+      }
+      /* 我的預約卡片：my-bookings-content.tsx 的 BookingCard */
+      .bk {
+        display: flex;
+        border: 1px solid var(--m-line);
+        border-radius: 16px;
+        background: var(--m-card);
+        overflow: hidden;
+      }
+      .bk .dt {
+        width: 132px;
+        flex-shrink: 0;
+        background: #f4f4f5;
+        border-right: 1px solid var(--m-line);
+        padding: 22px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .bk .dt .d {
+        font-size: 42px;
+        font-weight: 800;
+        line-height: 1;
+        letter-spacing: -0.02em;
+      }
+      .bk .dt .d small {
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--m-muted);
+        margin-left: 5px;
+      }
+      .bk .dt .y {
+        font-size: 11px;
+        color: var(--m-muted);
+      }
+      .bk .dt .t {
+        margin-top: auto;
+        font-size: 21px;
+        font-weight: 800;
+      }
+      .bk .bd {
+        flex: 1;
+        min-width: 0;
+        padding: 18px 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .bk .top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+      }
+      .bk .kick {
+        margin-bottom: 3px;
+      }
+      .bk .svc {
+        font-size: 21px;
+        font-weight: 900;
+        line-height: 1.2;
+      }
+      .obadge {
+        border: 1px solid var(--m-line);
+        border-radius: 999px;
+        padding: 3px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+        background: var(--m-card);
+      }
+      .obadge.on {
+        background: #171717;
+        color: #fff;
+        border-color: #171717;
+      }
+      .bk .line {
+        background: #f4f4f5;
+        border-radius: 12px;
+        padding: 7px 12px;
+        font-size: 12.5px;
+        color: var(--m-muted);
+      }
+      .bk .acts {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-top: 4px;
+      }
+      .bk .acts .more {
+        margin-left: auto;
+        font-size: 13px;
+        color: var(--m-muted);
+      }
+      .btn.sec {
+        background: #f4f4f5;
+        border-color: #f4f4f5;
+      }
+      /* 取消原因的選項（cancel-reason-dialog.tsx） */
+      .pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .pills span {
+        border: 1px solid var(--m-line);
+        border-radius: 999px;
+        padding: 5px 14px;
+        font-size: 12.5px;
+        background: var(--m-card);
+      }
+      .pills span.on {
+        background: #171717;
+        color: #fff;
+        border-color: #171717;
+      }
+      .pills span.off {
+        color: #a1a1aa;
+        background: #f4f4f5;
+        text-decoration: line-through;
+      }
+      .dlg .cnt {
+        text-align: right;
+        font-size: 12px;
+        color: var(--m-muted);
+        margin-top: -4px;
+      }
+      .dlg .day {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        color: var(--m-muted);
+        margin: 4px 0 -2px;
+      }
+      .btn.dng {
+        background: var(--m-danger);
+        border-color: var(--m-danger);
+        color: #fff;
+      }
+      .strike {
+        text-decoration: line-through;
+        color: var(--m-danger);
+      }
+      /* 請假申請區塊（新元件 leave-request-panel） */
+      .lv {
+        border: 1px solid var(--m-line);
+        border-radius: 12px;
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 13.5px;
+        background: var(--m-card);
+      }
+      .lv .h {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-weight: 700;
+      }
+      .lv dl {
+        margin: 0;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 3px 12px;
+      }
+      .lv dt {
+        color: var(--m-muted);
+      }
+      .lv dd {
+        margin: 0;
+      }
+      .lv .fine {
+        font-size: 12.5px;
+        color: var(--m-muted);
+      }
+      /* 預約確認頁（book/[slotId]/page.tsx、book-form.tsx） */
+      .bpage {
+        padding: 22px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .bpage .bk0 {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.16em;
+        color: var(--m-muted);
+      }
+      .bpage .ttl {
+        font-size: 30px;
+        font-weight: 900;
+        line-height: 1.1;
+      }
+      .bpage .ttl b {
+        background: var(--m-yellow);
+        padding: 0 6px;
+        margin-left: 8px;
+        font-size: 24px;
+      }
+      .bpage .hintline {
+        font-size: 13px;
+        color: var(--m-muted);
+      }
+      .slotcard {
+        border: 1px solid var(--m-line);
+        border-radius: 16px;
+        background: var(--m-card);
+        padding: 22px;
+      }
+      .slotcard .when {
+        font-size: 40px;
+        font-weight: 900;
+        line-height: 1;
+      }
+      .slotcard .when small {
+        font-size: 20px;
+        color: #a1a1aa;
+        margin-left: 8px;
+      }
+      .policy {
+        border: 1px solid var(--m-line);
+        border-radius: 16px;
+        background: #f7f7f8;
+        padding: 16px 18px;
+        font-size: 12.5px;
+        color: var(--m-muted);
+      }
+      .policy .k {
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.16em;
+        margin-bottom: 6px;
+      }
+      .info {
+        border-radius: 16px;
+        background: var(--m-yellow);
+        padding: 10px 14px;
+        font-size: 12.5px;
+      }
+      .pk {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        border: 1px solid var(--m-line);
+        border-radius: 16px;
+        background: var(--m-card);
+        padding: 16px 18px;
+      }
+      .pk.sel {
+        border-color: #171717;
+        background: var(--m-yellow);
+      }
+      .pk.dis {
+        opacity: 0.55;
+        background: #f4f4f5;
+      }
+      .pk .rd {
+        width: 15px;
+        height: 15px;
+        border-radius: 50%;
+        border: 2px solid #171717;
+        flex-shrink: 0;
+      }
+      .pk.sel .rd {
+        box-shadow: inset 0 0 0 3px var(--m-yellow);
+        background: #171717;
+      }
+      .pk.dis .rd {
+        border-color: #a1a1aa;
+      }
+      .pk .nm {
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .pk .mt {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--m-muted);
+      }
+      .pk .why {
+        font-size: 12.5px;
+        color: var(--m-danger);
+        font-weight: 600;
+      }
+      .pk .n {
+        margin-left: auto;
+        font-size: 22px;
+        font-weight: 900;
+      }
+      .cta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: #171717;
+        color: #fff;
+        border-radius: 999px;
+        padding: 14px 22px;
+        font-weight: 700;
+      }
+      .under {
+        text-align: center;
+        font-size: 12px;
+        color: var(--m-muted);
+      }
+      .empty {
+        border: 1px dashed var(--m-line);
+        border-radius: 16px;
+        padding: 28px 18px;
+        text-align: center;
+        background: #f7f7f8;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        align-items: center;
+      }
+      /* 購課紀錄（[tenantSlug]/purchases/page.tsx） */
+      .pc {
+        border: 1px solid var(--m-line);
+        border-radius: 16px;
+        background: var(--m-card);
+        padding: 18px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 13.5px;
+      }
+      .pc .h {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .pc .h b {
+        font-size: 17px;
+        font-style: italic;
+      }
+      .pc .h small {
+        display: block;
+        font-size: 12px;
+        color: var(--m-muted);
+        font-style: normal;
+        font-weight: 400;
+      }
+      .pc .okb {
+        border-radius: 999px;
+        padding: 1px 8px;
+        font-size: 10.5px;
+        font-weight: 600;
+        background: var(--m-ok-bg);
+        color: var(--m-ok-fg);
+      }
+      .pc .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+      }
+      .pc .two span,
+      .pc .ft {
+        color: var(--m-muted);
+      }
+      .pc .ft {
+        font-size: 11px;
+      }
+      /* 教練端學員抽屜（customers 的抽屜，截圖 T9） */
+      .drawer {
+        padding: 18px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        background: var(--m-card);
+      }
+      .drawer .k {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        color: var(--m-muted);
+        margin-top: 8px;
+      }
+      .drawer .nm {
+        font-size: 24px;
+        font-weight: 900;
+      }
+      .drawer .pkg {
+        border: 1px solid var(--m-line);
+        border-radius: 14px;
+        padding: 12px 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .drawer .pkg b {
+        font-size: 14.5px;
+      }
+      .drawer .pkg small {
+        display: block;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        color: var(--m-muted);
+        letter-spacing: 0.08em;
+        margin-top: 3px;
+      }
+      .drawer .pkg .n {
+        font-size: 19px;
+        font-weight: 900;
+        white-space: nowrap;
+      }
+      .drawer .pkg .n small {
+        display: inline;
+        font-size: 11px;
+        font-weight: 400;
+      }
+      table.q td,
+      table.q th {
+        vertical-align: top;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-bell" viewBox="0 0 24 24">
+        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      </symbol>
+      <symbol id="i-cal" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="18" rx="2" />
+        <path d="M16 2v4M8 2v4M3 10h18" />
+      </symbol>
+      <symbol id="i-user" viewBox="0 0 24 24">
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21a8 8 0 0 1 16 0" />
+      </symbol>
+      <symbol id="i-list" viewBox="0 0 24 24">
+        <rect x="5" y="4" width="14" height="17" rx="2" />
+        <path d="M9 9h6M9 13h6M9 17h4" />
+      </symbol>
+      <symbol id="i-box" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="16" rx="2" />
+      </symbol>
+      <symbol id="i-swap" viewBox="0 0 24 24">
+        <path d="M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16" />
+      </symbol>
+    </svg>
+
+    <div class="doc">
+      <header>
+        <div class="eyebrow">QuickReserve · 派工 W44 · 2026-11-30 · 尚未實作</div>
+        <h1>預約流程第 2 階段示意圖 M1–M6（學員端）</h1>
+        <p class="lead">
+          第 2
+          階段要做的是：過了取消期限不能自己取消、改成送<b>請假申請</b>由教練決定；團體課<b>成班</b>；堂數過期時的<b>補堂</b>。這份是學員會看到的
+          6 組畫面，給 terry 看過同意後才實作。教練端的 M7–M12 在同一個資料夾的
+          <code>p2-coach-M7-M12.html</code>（QR-B）。
+        </p>
+      </header>
+
+      <section class="panel">
+        <h3>怎麼看這份</h3>
+        <div class="legend">
+          <span><span class="swatch"></span>紫色虛線＝這次新增或改動</span>
+          <span
+            ><span class="noshot">沒有實機截圖</span
+            >＝這個狀態正式站目前沒有資料可截，版面是依現有程式重畫的</span
+          >
+        </div>
+        <p class="note">
+          <b>依據：</b>2026-11-30
+          用示範帳號在正式站截的現有畫面（<code>D:\terry\VSProject\dispatch\audits\2026-11-30-QR-P2-shots\</code>），加上現有程式的版面——我的預約卡片（<code>my-bookings-content.tsx</code>）、預約明細頁（<code>my-bookings/[bookingId]/page.tsx</code>）、取消對話框（<code>cancel-reason-dialog.tsx</code>）、預約確認頁（<code>book/[slotId]/page.tsx</code>、<code>book-form.tsx</code>）、購課紀錄（<code>[tenantSlug]/purchases/page.tsx</code>）。
+        </p>
+        <p class="note">
+          <b>截圖怎麼來的：</b>示範帳號的資料停在 6 月，所以 terry 同意後，11/30
+          用現有的測試工具在正式站建了一個測試店家來截「已確認的卡片與按鈕」「取消對話框」「明細頁」等畫面，截完已整個刪掉（查過殘留
+          0
+          筆）。<b>還是沒截到的只有預約確認頁（M5）</b>：測試工具做不出「還沒預約、但有堂數」的狀態，那一頁是照程式畫的，顏色與字型是近似值。
+        </p>
+        <p class="note">
+          <b>示意用的資料：</b>租戶「動能體適能」；學員 張小安；「一對一重訓」60
+          分；「核心團課」開班 2 人、上限 4 人；取消期限＝開課前 24 小時。
+        </p>
+        <p class="note">
+          每一組下面有一行綠色的<b>「使用者多做幾步、多懂什麼」</b>，對照 terry
+          的原則：系統一定要操作簡單，不要因為有系統造成使用者的負擔。
+        </p>
+      </section>
+
+      <!-- ============ M1 ============ -->
+      <section class="panel">
+        <div class="eyebrow">M1 · 學員 ·「我的預約」卡片</div>
+        <h2>卡片上只出現「現在能做的事」，不能做的直接寫原因</h2>
+        <p class="note">
+          卡片的版型不變（左邊日期、右邊內容、最下面一排按鈕）。改的只有三處：團體課多一行成班資訊；不能自己取消時，「改期」「取消預約」換成「請假申請」加一句原因；送過請假申請的顯示進度。（現有卡片的樣子見截圖
+          <code>p2-C1-測試店家…png</code>）
+        </p>
+        <div class="scroll">
+          <div class="m" style="width: 720px">
+            <div class="stack">
+              <div>
+                <div class="cap">① 一對一 · 已確認 · 還在取消期限內（按鈕與現在相同）</div>
+                <div class="bk">
+                  <div class="dt">
+                    <div class="d">3<small>/12</small></div>
+                    <div class="y">2026 · 週四</div>
+                    <div class="t">19:00</div>
+                  </div>
+                  <div class="bd">
+                    <div class="top">
+                      <div>
+                        <div class="kick"><u>動能體適能</u> · 60 MIN</div>
+                        <div class="svc">一對一重訓</div>
+                      </div>
+                      <span class="obadge on">已確認</span>
+                    </div>
+                    <div class="acts">
+                      <span class="btn sec">改期</span><span class="btn">取消預約</span>
+                      <span class="more">查看明細</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div class="cap">② 團體課 · 已確認 · 還沒成班</div>
+                <div class="bk">
+                  <div class="dt">
+                    <div class="d">5<small>/12</small></div>
+                    <div class="y">2026 · 週六</div>
+                    <div class="t">10:00</div>
+                  </div>
+                  <div class="bd">
+                    <div class="top">
+                      <div>
+                        <div class="kick"><u>動能體適能</u> · 60 MIN</div>
+                        <div class="svc">核心團課</div>
+                      </div>
+                      <span class="obadge on">已確認</span>
+                    </div>
+                    <div class="line new">
+                      <span class="flag">新增</span>尚未成班（1/2）。12/4（五）10:00 前未達 2
+                      人，這堂課會自動取消並退回 1 堂。
+                    </div>
+                    <div class="acts">
+                      <span class="btn sec">改期</span><span class="btn">取消預約</span>
+                      <span class="more">查看明細</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div class="cap">③ 團體課 · 已成班（人數比開班人數多，還可以自己取消）</div>
+                <div class="bk">
+                  <div class="dt">
+                    <div class="d">5<small>/12</small></div>
+                    <div class="y">2026 · 週六</div>
+                    <div class="t">10:00</div>
+                  </div>
+                  <div class="bd">
+                    <div class="top">
+                      <div>
+                        <div class="kick"><u>動能體適能</u> · 60 MIN</div>
+                        <div class="svc">核心團課</div>
+                      </div>
+                      <span class="obadge on">已確認</span>
+                    </div>
+                    <div class="line new" style="color: var(--m-ok-fg); background: var(--m-ok-bg)">
+                      <span class="flag">新增</span>已成班，確定開課。
+                    </div>
+                    <div class="acts">
+                      <span class="btn sec">改期</span><span class="btn">取消預約</span>
+                      <span class="more">查看明細</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div class="cap">④ 已過取消期限（一對一或團體課都一樣）</div>
+                <div class="bk">
+                  <div class="dt">
+                    <div class="d">3<small>/12</small></div>
+                    <div class="y">2026 · 週四</div>
+                    <div class="t">19:00</div>
+                  </div>
+                  <div class="bd">
+                    <div class="top">
+                      <div>
+                        <div class="kick"><u>動能體適能</u> · 60 MIN</div>
+                        <div class="svc">一對一重訓</div>
+                      </div>
+                      <span class="obadge on">已確認</span>
+                    </div>
+                    <div class="line new">
+                      <span class="flag">新增</span>已過取消期限，取消或改期需要教練同意。
+                    </div>
+                    <div class="acts">
+                      <span class="btn new"><span class="flag">新增</span>請假申請</span>
+                      <span class="more">查看明細</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div class="cap">⑤ 團體課 · 已成班 · 人數剛好等於開班人數（還在取消期限內）</div>
+                <div class="bk">
+                  <div class="dt">
+                    <div class="d">5<small>/12</small></div>
+                    <div class="y">2026 · 週六</div>
+                    <div class="t">10:00</div>
+                  </div>
+                  <div class="bd">
+                    <div class="top">
+                      <div>
+                        <div class="kick"><u>動能體適能</u> · 60 MIN</div>
+                        <div class="svc">核心團課</div>
+                      </div>
+                      <span class="obadge on">已確認</span>
+                    </div>
+                    <div class="line new">
+                      <span class="flag">新增</span
+                      >已成班。這堂課目前剛好達到開班人數，取消或改期需要教練同意。
+                    </div>
+                    <div class="acts">
+                      <span class="btn new"><span class="flag">新增</span>請假申請</span>
+                      <span class="more">查看明細</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div class="cap">⑥ 請假申請審核中</div>
+                <div class="bk">
+                  <div class="dt">
+                    <div class="d">3<small>/12</small></div>
+                    <div class="y">2026 · 週四</div>
+                    <div class="t">19:00</div>
+                  </div>
+                  <div class="bd">
+                    <div class="top">
+                      <div>
+                        <div class="kick"><u>動能體適能</u> · 60 MIN</div>
+                        <div class="svc">一對一重訓</div>
+                      </div>
+                      <span style="display: flex; gap: 6px; align-items: center"
+                        ><span class="st warn new" style="outline-offset: 2px">請假申請審核中</span
+                        ><span class="obadge on">已確認</span></span
+                      >
+                    </div>
+                    <div class="line new">
+                      <span class="flag">新增</span
+                      >已送出請假申請，等教練回覆。教練在開課前沒處理，就視為不同意。
+                    </div>
+                    <div class="acts">
+                      <span class="btn new"><span class="flag">新增</span>撤回</span>
+                      <span class="more">查看明細</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div class="cap">⑦ 請假申請被不同意（不能再送）</div>
+                <div class="bk">
+                  <div class="dt">
+                    <div class="d">3<small>/12</small></div>
+                    <div class="y">2026 · 週四</div>
+                    <div class="t">19:00</div>
+                  </div>
+                  <div class="bd">
+                    <div class="top">
+                      <div>
+                        <div class="kick"><u>動能體適能</u> · 60 MIN</div>
+                        <div class="svc">一對一重訓</div>
+                      </div>
+                      <span class="obadge on">已確認</span>
+                    </div>
+                    <div class="line new">
+                      <span class="flag">新增</span
+                      >教練不同意這次請假，這堂課照常上課。教練的說明請看明細。
+                    </div>
+                    <div class="acts"><span class="more">查看明細</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <ul class="pts">
+          <li>
+            同意改期、同意退回之後，這張卡片就變成一般的「已取消」卡片（摘要寫「請假・教練同意，已退回
+            1 堂」或「已改期到 12/6 14:00」），改期出來的新預約是另一張「已確認」卡片。
+          </li>
+          <li>撤回之後回到 ④ 或 ⑤，可以再送一次。</li>
+          <li>
+            上方四張統計卡的「待回覆 · 等教練確認」：第 2
+            階段用堂數預約會直接成立，這個數字幾乎永遠是 0。這次不動它，等第 3
+            階段有單堂付款（需要教練確認）時再一起看。
+          </li>
+          <li>
+            判斷依據讀不到時（例如人數查不到），卡片不顯示任何按鈕，寫「目前無法操作，請稍後再試」。
+          </li>
+        </ul>
+        <p class="burden">
+          <b>使用者多做幾步、多懂什麼：</b
+          >不多按任何東西。要多懂一件事——「過了取消期限、或團體課人數剛好時，取消要教練同意」，這句話直接寫在卡片上，按鈕也只剩一顆。團體課學員多看到一行成班資訊。
+        </p>
+      </section>
+
+      <!-- ============ M2 ============ -->
+      <section class="panel">
+        <div class="eyebrow">M2 · 學員 · 預約明細頁</div>
+        <h2>明細頁多一個「請假申請」區塊，進度與教練的回覆都在這裡</h2>
+        <p class="note">
+          版型照現有明細頁（預約資料 → 聯絡教練 → 歷程 →
+          最下面的按鈕）。「請假申請」區塊只有送過申請才出現，放在「預約資料」下面。按鈕的規則與卡片完全相同（同一段程式）。
+        </p>
+        <div class="pair">
+          <div>
+            <div class="cap">① 已確認、可以自己取消與改期（依截圖 p2-C4-已確認明細）</div>
+            <div class="m phone">
+              <div class="cpage">
+                <div class="back">← 我的預約</div>
+                <div class="cbox">
+                  <div class="chd">
+                    <div>
+                      <div class="kick">動能體適能 · 60 MIN</div>
+                      <div class="svc">核心團課</div>
+                    </div>
+                    <span class="obadge on">已確認</span>
+                  </div>
+                  <div class="sec">
+                    <h5>預約資料</h5>
+                    <dl class="grid">
+                      <dt>上課時間</dt>
+                      <dd>2026/12/05（六）10:00–11:00</dd>
+                      <dt>教練</dt>
+                      <dd><u>動能體適能</u></dd>
+                      <dt class="new" style="outline-offset: 1px">成班</dt>
+                      <dd>尚未成班（1/2）。12/4（五）10:00 前未達 2 人會自動取消並退回 1 堂</dd>
+                      <dt>使用堂數</dt>
+                      <dd>10 堂課的其中 1 堂</dd>
+                      <dt>取消期限</dt>
+                      <dd>2026/12/04（五）10:00 前可自行取消</dd>
+                    </dl>
+                  </div>
+                  <div class="sec">
+                    <h5>歷程</h5>
+                    <div class="tl">
+                      <div>
+                        <time>11/28 21:14</time>
+                        <div>建立預約，使用 1 堂<small>您</small></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="cfoot">
+                    <span class="btn sec">改期</span><span class="btn">取消預約</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="cap">② 只能送請假申請（已過取消期限）</div>
+            <div class="m phone">
+              <div class="cpage">
+                <div class="back">← 我的預約</div>
+                <div class="cbox">
+                  <div class="chd">
+                    <div>
+                      <div class="kick">動能體適能 · 60 MIN</div>
+                      <div class="svc">一對一重訓</div>
+                    </div>
+                    <span class="obadge on">已確認</span>
+                  </div>
+                  <div class="sec">
+                    <h5>預約資料</h5>
+                    <dl class="grid">
+                      <dt>上課時間</dt>
+                      <dd>2026/12/03（四）19:00–20:00</dd>
+                      <dt>教練</dt>
+                      <dd><u>動能體適能</u></dd>
+                      <dt>使用堂數</dt>
+                      <dd>10 堂課的其中 1 堂</dd>
+                      <dt>取消期限</dt>
+                      <dd class="new" style="outline-offset: 1px">2026/12/02（三）19:00（已過）</dd>
+                    </dl>
+                  </div>
+                  <div class="cfoot" style="flex-direction: column; align-items: stretch">
+                    <div class="hint new">
+                      <span class="flag">新增</span>已過取消期限，取消或改期需要教練同意。
+                    </div>
+                    <div class="btns">
+                      <span class="btn new"><span class="flag">新增</span>請假申請</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="note">
+          <b>③ 請假申請區塊的六種樣子</b
+          >（同一個元件，教練端明細頁也用它，字一樣）。同一筆預約送過不只一次時，新的在上面。
+        </p>
+        <div class="scroll">
+          <div class="m" style="width: 720px">
+            <div class="stack">
+              <div class="lv new">
+                <span class="flag">新增</span>
+                <div class="h">請假申請 <span class="st warn">審核中</span></div>
+                <dl>
+                  <dt>原因</dt>
+                  <dd>臨時要加班，趕不過去</dd>
+                  <dt>想改去</dt>
+                  <dd>2026/12/06（日）14:00–15:00</dd>
+                  <dt>送出時間</dt>
+                  <dd>12/2 21:40</dd>
+                </dl>
+                <div class="fine">教練在開課前沒處理，就視為不同意。</div>
+                <div class="btns"><span class="btn">撤回</span></div>
+              </div>
+              <div class="lv">
+                <div class="h">請假申請 <span class="st ok">同意改期</span></div>
+                <dl>
+                  <dt>原因</dt>
+                  <dd>臨時要加班，趕不過去</dd>
+                  <dt>結果</dt>
+                  <dd><u>已改期到 2026/12/06（日）14:00</u>，這堂的堂數轉到新的預約</dd>
+                  <dt>教練的說明</dt>
+                  <dd>沒問題，週六見</dd>
+                  <dt>處理時間</dt>
+                  <dd>12/2 22:05</dd>
+                </dl>
+              </div>
+              <div class="lv">
+                <div class="h">請假申請 <span class="st ok">同意退回</span></div>
+                <dl>
+                  <dt>原因</dt>
+                  <dd>發燒</dd>
+                  <dt>結果</dt>
+                  <dd>這堂課已取消，退回 1 堂</dd>
+                  <dt>處理時間</dt>
+                  <dd>12/2 22:05</dd>
+                </dl>
+              </div>
+              <div class="lv">
+                <div class="h">請假申請 <span class="st gray">不同意</span></div>
+                <dl>
+                  <dt>原因</dt>
+                  <dd>想改到別天</dd>
+                  <dt>結果</dt>
+                  <dd>這堂課照常上課</dd>
+                  <dt>教練的說明</dt>
+                  <dd>這週已經排滿，沒辦法再調，請準時來上課</dd>
+                  <dt>處理時間</dt>
+                  <dd>12/2 22:05</dd>
+                </dl>
+                <div class="fine">這筆預約不能再送請假申請。有問題請直接聯絡教練。</div>
+              </div>
+              <div class="lv">
+                <div class="h">請假申請 <span class="st gray">不同意</span></div>
+                <dl>
+                  <dt>原因</dt>
+                  <dd>臨時有事</dd>
+                  <dt>結果</dt>
+                  <dd>教練在開課前沒有處理，視為不同意。這堂課照常上課</dd>
+                  <dt>處理時間</dt>
+                  <dd>12/3 19:00（系統）</dd>
+                </dl>
+              </div>
+              <div class="lv">
+                <div class="h">請假申請 <span class="st gray">已撤回</span></div>
+                <dl>
+                  <dt>原因</dt>
+                  <dd>臨時要加班，趕不過去</dd>
+                  <dt>結果</dt>
+                  <dd>您在 12/2 21:55 撤回了這次申請</dd>
+                </dl>
+              </div>
+              <div class="lv">
+                <div class="h">請假申請 <span class="st gray">已失效</span></div>
+                <dl>
+                  <dt>原因</dt>
+                  <dd>臨時要加班，趕不過去</dd>
+                  <dt>結果</dt>
+                  <dd>這堂課後來有別的變動（教練已取消這堂課），這次申請不用處理了</dd>
+                </dl>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="note"><b>④ 歷程</b>多幾種事件，寫法如下（學員看到的）：</p>
+        <div class="scroll">
+          <div class="m" style="width: 460px">
+            <div class="cpage">
+              <div class="cbox">
+                <div class="sec">
+                  <h5>歷程</h5>
+                  <div class="tl">
+                    <div class="new" style="outline-offset: -1px">
+                      <time>12/2 22:05</time>
+                      <div>教練同意改期，已改到 12/6 14:00<small>教練</small></div>
+                    </div>
+                    <div class="new" style="outline-offset: -1px">
+                      <time>12/2 21:40</time>
+                      <div>送出請假申請（想改到 12/6 14:00）<small>您</small></div>
+                    </div>
+                    <div class="new" style="outline-offset: -1px">
+                      <time>12/1 18:20</time>
+                      <div>已成班，確定開課<small>系統</small></div>
+                    </div>
+                    <div>
+                      <time>11/28 21:14</time>
+                      <div>建立預約，使用 1 堂<small>您</small></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="burden">
+          <b>使用者多做幾步、多懂什麼：</b
+          >不多按。進度、教練的回覆、說明都在同一頁，學員不用另外問教練「有沒有看到」。學員端只寫「教練」，不出現是哪一位成員處理的。
+        </p>
+      </section>
+
+      <!-- ============ M3 ============ -->
+      <section class="panel">
+        <div class="eyebrow">M3 · 學員 · 請假申請對話框（新）· terry 11/30 選定版本 A</div>
+        <h2>填原因；想改到哪個時段可以順便選，不選也可以</h2>
+        <p class="note">
+          沿用現有取消對話框的版型（標題、說明、輸入、左邊「返回」）。兩版共同的：原因必填（最多 500
+          字）；不附時段也可以送；固定提示「教練在開課前沒處理，就視為不同意。」<br />兩版的差別只在<b>「想改去的時段」怎麼選</b>。
+        </p>
+        <div class="pair">
+          <div>
+            <div class="cap">版本 A（terry 11/30 選定）：對話框裡直接列出可以選的時段</div>
+            <div class="m">
+              <div class="backdrop">
+                <div class="dlg new">
+                  <span class="flag">新增</span>
+                  <div>
+                    <div class="ttl">請假申請</div>
+                    <div class="desc">
+                      12/3（四）19:00
+                      一對一重訓。已過取消期限，要請教練同意。教練可以幫您改期，或取消並退回 1 堂。
+                    </div>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 6px">
+                    <div class="lbl">請假原因＊</div>
+                    <div class="ta">臨時要加班，趕不過去</div>
+                    <div class="cnt">11 / 500</div>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 8px">
+                    <div class="lbl">想改到哪個時段<span>（選填）</span></div>
+                    <div class="day">12/04（五）</div>
+                    <div class="pills"><span>18:00</span><span>20:00</span></div>
+                    <div class="day">12/06（日）</div>
+                    <div class="pills">
+                      <span>10:00</span><span class="on">✓ 14:00</span><span>15:00</span>
+                    </div>
+                    <div class="day">12/08（二）</div>
+                    <div class="pills"><span>19:00</span></div>
+                    <div class="desc" style="font-size: 12px">
+                      只列出同一個課程、接下來 14
+                      天還有名額的時段。不選的話，教練只能同意取消並退回，或不同意。
+                    </div>
+                  </div>
+                  <div class="hint">教練在開課前沒處理，就視為不同意。</div>
+                  <div class="foot">
+                    <span class="btn">返回</span><span class="btn pri">送出請假申請</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="cap">
+              版本 B（未採用，留作對照）：對話框只填原因，選時段要跳到公開頁再回來
+            </div>
+            <div class="m">
+              <div class="backdrop" style="gap: 14px">
+                <div class="dlg new">
+                  <span class="flag">新增</span>
+                  <div>
+                    <div class="ttl">請假申請</div>
+                    <div class="desc">
+                      12/3（四）19:00
+                      一對一重訓。已過取消期限，要請教練同意。教練可以幫您改期，或取消並退回 1 堂。
+                    </div>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 6px">
+                    <div class="lbl">請假原因＊</div>
+                    <div class="ta">臨時要加班，趕不過去</div>
+                    <div class="cnt">11 / 500</div>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 8px">
+                    <div class="lbl">想改到哪個時段<span>（選填）</span></div>
+                    <div class="btns"><span class="btn">選一個想改去的時段 →</span></div>
+                    <div class="desc" style="font-size: 12px">
+                      會離開這個畫面，到教練的預約頁用月曆選時段，選完再回來。
+                    </div>
+                  </div>
+                  <div class="hint">教練在開課前沒處理，就視為不同意。</div>
+                  <div class="foot">
+                    <span class="btn">返回</span><span class="btn pri">送出請假申請</span>
+                  </div>
+                </div>
+                <div class="dlg" style="font-size: 12.5px; color: var(--m-muted)">
+                  選完回來後，那一格變成：
+                  <div class="pills" style="margin-top: 6px">
+                    <span class="on">12/06（日）14:00–15:00</span><span>重選</span
+                    ><span>不附時段</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <table class="q">
+          <tr>
+            <th></th>
+            <th>版本 A（選定）</th>
+            <th>版本 B（未採用）</th>
+          </tr>
+          <tr>
+            <td>學員要做的</td>
+            <td>打原因 → 點一個時段 → 送出。全程在同一個對話框</td>
+            <td>打原因 → 按「選時段」→ 換到公開頁 → 選日期 → 選時段 → 回來 → 送出。換兩次畫面</td>
+          </tr>
+          <tr>
+            <td>看得到多遠的時段</td>
+            <td>接下來 14 天（天數可調）。時段很多的教練，清單會比較長</td>
+            <td>公開頁月曆能翻到的都可以選</td>
+          </tr>
+          <tr>
+            <td>要多做的東西</td>
+            <td>對話框裡的時段清單</td>
+            <td>
+              公開頁多一種「請假選時段」模式（目前有一般、改期兩種），原因要先暫存起來，回來才不會不見
+            </td>
+          </tr>
+          <tr>
+            <td>出錯的機會</td>
+            <td>少</td>
+            <td>多：學員跳出去之後沒回來、原因不見、在公開頁誤以為已經改期成功</td>
+          </tr>
+        </table>
+        <p class="burden">
+          <b>使用者多做幾步、多懂什麼：</b
+          >這是新增的步驟——以前過了期限也能自己按取消（但不退回）。現在要打一句原因並等教練回覆，換來的是有機會退回或改期。版本
+          A 最少 2 下加打字；版本 B 多 4
+          下、多換兩次畫面。要懂的只有一句：「教練在開課前沒處理，就視為不同意」。
+        </p>
+      </section>
+
+      <!-- ============ M4 ============ -->
+      <section class="panel">
+        <div class="eyebrow">M4 · 學員 · 取消預約對話框</div>
+        <h2>拿掉「已超過取消期限，不會退回」那個紅字版本</h2>
+        <p class="note">
+          現在這個對話框有兩種說明：期限內寫「會退回 1 堂」，過了期限寫紅字「現在取消不會退回」。第
+          2
+          階段過了期限就不能自己取消（改送請假申請），所以紅字版本不會再出現，只剩下面這一種。其餘（原因選項、補充說明、按鈕）都不動。（依截圖
+          <code>p2-C6-取消對話框(期限內)…png</code>）
+        </p>
+        <div class="pair">
+          <div>
+            <div class="cap">之後：只會有這一種</div>
+            <div class="m">
+              <div class="backdrop">
+                <div class="dlg">
+                  <div>
+                    <div class="ttl">確定要取消此預約嗎？</div>
+                    <div class="desc">取消後這個時段會開放給其他學員預約，並退回 1 堂。</div>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 8px">
+                    <div class="lbl">取消原因＊</div>
+                    <div class="pills">
+                      <span class="on">✓ 生病</span><span>工作</span><span>交通</span
+                      ><span>天氣</span><span>其他</span>
+                    </div>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 6px">
+                    <div class="lbl">補充說明<span>（選填）</span></div>
+                    <div class="ta">&nbsp;</div>
+                    <div class="cnt">0 / 480</div>
+                  </div>
+                  <div class="desc" style="font-size: 12px">教練會看到您選的原因。</div>
+                  <div class="foot">
+                    <span class="btn">返回</span><span class="btn dng">取消預約</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="cap">拿掉的：過期限時的說明（現有畫面的文字）</div>
+            <div class="m">
+              <div class="backdrop">
+                <div class="dlg">
+                  <div>
+                    <div class="ttl">確定要取消此預約嗎？</div>
+                    <div class="desc strike">
+                      已超過取消期限，現在取消不會退回這 1 堂。仍要取消嗎？
+                    </div>
+                  </div>
+                  <div class="hint new">
+                    <span class="flag">改</span>過了取消期限，卡片上根本沒有「取消預約」這顆按鈕（見
+                    M1 ④），所以不會走到這裡。
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <ul class="pts">
+          <li>
+            取消原因的五個選項與字數上限，是 11/30
+            正式站截圖上的實際內容（選項存在資料庫的設定裡）。
+          </li>
+          <li>
+            團體課「人數剛好等於開班人數」時也一樣：卡片上沒有「取消預約」。萬一學員開著舊畫面按了，會看到「這堂課目前剛好達到開班人數，取消或改期需要教練同意。請改送請假申請」，對話框留著不關。
+          </li>
+          <li>取消成功後的提示只剩「已取消預約，已退回 1 堂」，「不退回」那一句拿掉。</li>
+        </ul>
+        <p class="burden">
+          <b>使用者多做幾步、多懂什麼：</b>沒有增加。少了一個「按了才發現不退回」的情況。
+        </p>
+      </section>
+
+      <!-- ============ M5 ============ -->
+      <section class="panel">
+        <div class="eyebrow">M5 · 學員 · 預約確認頁</div>
+        <h2>送出就成立，不用再等教練確認；堂數到期日不夠的不能選</h2>
+        <p class="note">
+          版面不變，改的是文字與堂數選單的一種新狀態。<span class="noshot">沒有實機截圖</span
+          >（示範帳號沒有可用的堂數，整頁是照程式畫的）
+        </p>
+        <div class="pair">
+          <div>
+            <div class="cap">①② 新的文字；有一筆堂數的到期日早於上課時間</div>
+            <div class="m phone">
+              <div class="bpage">
+                <div class="bk0">← 動能體適能</div>
+                <div>
+                  <div class="bk0">/BOOK · DONGNENG</div>
+                  <div class="ttl">預約確認<b>CONFIRM</b></div>
+                  <div class="hintline new" style="margin-top: 6px">
+                    <span class="flag">改</span>確認資訊後送出，預約立即成立。
+                  </div>
+                </div>
+                <div class="slotcard">
+                  <div class="bk0">SATURDAY, DEC 12</div>
+                  <div class="when">19:00<small>–20:00</small></div>
+                  <div style="margin-top: 10px">一對一重訓 · 60 分鐘</div>
+                </div>
+                <div class="policy new">
+                  <span class="flag">改</span>
+                  <div class="k">POLICY · 取消政策</div>
+                  開始前 <b style="color: var(--m-fg)">24 小時</b>
+                  以上可自己取消或改期，堂數退回；之後要送請假申請，由教練決定。
+                </div>
+                <div>
+                  <div class="bk0">PACKAGE · 剩餘堂數</div>
+                  <div class="ttl" style="font-size: 22px; margin: 2px 0 4px">
+                    本次將扣除<b style="font-size: 18px">DEDUCT</b>
+                  </div>
+                  <div class="hintline">預設使用最快到期的；可以改選其他可用的堂數。</div>
+                </div>
+                <div class="pk dis new">
+                  <span class="flag">新增的狀態</span>
+                  <span class="rd"></span>
+                  <div>
+                    <div class="nm">5 堂課</div>
+                    <div class="mt">1/5 堂 · 期限 2026/12/10</div>
+                    <div class="why">到期日早於上課時間，這堂課不能用</div>
+                  </div>
+                  <span class="n">1</span>
+                </div>
+                <div class="pk sel">
+                  <span class="rd"></span>
+                  <div>
+                    <div class="nm">10 堂課</div>
+                    <div class="mt">6/10 堂 · 期限 2027/03/31</div>
+                  </div>
+                  <span class="n">6</span>
+                </div>
+                <div class="cta new">
+                  <span class="flag">改</span><span>確認預約</span><span>→</span>
+                </div>
+                <div class="under new"><span class="flag">改</span>送出後預約立即成立。</div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="cap">③ 每一筆堂數的到期日都早於上課時間</div>
+            <div class="m phone">
+              <div class="bpage">
+                <div class="bk0">← 動能體適能</div>
+                <div>
+                  <div class="bk0">/BOOK · DONGNENG</div>
+                  <div class="ttl">預約確認<b>CONFIRM</b></div>
+                </div>
+                <div class="slotcard">
+                  <div class="bk0">SATURDAY, DEC 12</div>
+                  <div class="when">19:00<small>–20:00</small></div>
+                  <div style="margin-top: 10px">一對一重訓 · 60 分鐘</div>
+                </div>
+                <div class="pk dis">
+                  <span class="rd"></span>
+                  <div>
+                    <div class="nm">5 堂課</div>
+                    <div class="mt">1/5 堂 · 期限 2026/12/10</div>
+                    <div class="why">到期日早於上課時間，這堂課不能用</div>
+                  </div>
+                  <span class="n">1</span>
+                </div>
+                <div class="empty new">
+                  <span class="flag">新增</span>
+                  <b>您的堂數在這堂課之前就到期了</b>
+                  <span class="hintline">可以改選 12/10 以前的時段，或先購買新的堂數。</span>
+                  <div class="btns">
+                    <span class="btn">改選其他時段</span><span class="btn pri">去購買堂數</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="cap" style="margin-top: 16px">④ 改期確認的新提示</div>
+            <div class="m phone">
+              <div class="bpage">
+                <div>
+                  <div class="ttl">改期確認<b>CONFIRM</b></div>
+                  <div class="hintline new" style="margin-top: 6px">
+                    <span class="flag">改</span>送出後原預約會取消，新預約立即成立。
+                  </div>
+                </div>
+                <div class="info new">
+                  <span class="flag">改</span>ⓘ
+                  您正在改期。原預約會取消，新預約立即成立，堂數不會多扣。
+                </div>
+                <div class="cta"><span>確認改期</span><span>→</span></div>
+                <div class="under new">
+                  <span class="flag">改</span>原預約會取消，新預約立即成立。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <ul class="pts">
+          <li>
+            預設選的那一筆，改成「最快到期、而且到期日不早於上課時間」的。學員通常不用自己改選。
+          </li>
+          <li>完全沒有堂數時，照現有畫面（「沒有可用的剩餘堂數」＋「去購買堂數」），不變。</li>
+          <li>
+            改期時如果原預約已經不能自己改期（過了取消期限，或團體課人數剛好），一進改期模式就先說明並帶回明細頁，不讓學員白選時段。
+          </li>
+          <li>
+            公開頁上方那句「送出後狀態為『待確認』，教練確認後即正式成立」（現有畫面的文字，見截圖
+            <code>p2-C7-公開頁-…png</code
+            >）也要一起改成「選好時段送出，預約立即成立」。這一句原本計畫沒有列到，是這次截圖看到的，已補進計畫任務
+            21。
+          </li>
+        </ul>
+        <p class="burden">
+          <b>使用者多做幾步、多懂什麼：</b
+          >少一步等待——送出就成立，不用再回來看教練確認了沒。堂數到期的問題在送出前就看得到，不會按了才被擋。
+        </p>
+      </section>
+
+      <!-- ============ M6 ============ -->
+      <section class="panel">
+        <div class="eyebrow">M6 · 補堂的顯示 · 學員的購課紀錄 ＋ 教練看的學員資料</div>
+        <h2>清單多一種列：「補堂 1 堂・到期日」</h2>
+        <p class="note">
+          什麼時候會有補堂：一堂課被退回，但當初用的那筆堂數已經過期。這時不退回原本那筆，改發 1
+          堂補堂，要在 30
+          天內用掉。平常開課前的退回不會遇到，主要發生在教練事後補登請假、以及改版前的舊預約。版面沿用現有的列，不新增頁面。
+        </p>
+        <div class="pair">
+          <div>
+            <div class="cap">學員 · 購課紀錄（依截圖 p2-C11）</div>
+            <div class="m phone">
+              <div class="cpage">
+                <div class="back">← 回 動能體適能</div>
+                <div style="font-size: 26px; font-style: italic">購課紀錄</div>
+                <div class="pc new">
+                  <span class="flag">新增的列</span>
+                  <div class="h">
+                    <b>補堂 1 堂<small>一對一重訓</small></b>
+                    <span class="okb">可使用</span>
+                  </div>
+                  <div class="two">
+                    <div><span>剩餘堂數：</span><b>1 / 1 堂</b></div>
+                    <div><span>到期：</span>2026/12/30</div>
+                  </div>
+                  <div>
+                    <span style="color: var(--m-muted)">來源：</span
+                    ><u>11/20（五）19:00 一對一重訓 的退回</u>
+                  </div>
+                  <div class="ft">發放於 2026/11/30 10:12</div>
+                </div>
+                <div class="pc">
+                  <div class="h">
+                    <b>10 堂課<small>一對一重訓</small></b>
+                    <span class="okb">已核准</span>
+                  </div>
+                  <div class="two">
+                    <div><span>剩餘堂數：</span><b>0 / 10 堂</b></div>
+                    <div><span>到期：</span>2026/11/25</div>
+                  </div>
+                  <div class="ft">申請於 2026/08/25 12:35</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="cap">教練 · 學員資料的抽屜（依截圖 p2-T9-學員抽屜）</div>
+            <div class="m" style="width: 380px; max-width: 100%">
+              <div class="drawer">
+                <div class="k">CUSTOMER · 學員資訊</div>
+                <div class="nm">張小安</div>
+                <div class="pills"><span>12 次預約</span><span>1 堂可用</span></div>
+                <div class="k">PACKAGES · 剩餘堂數</div>
+                <div class="pkg new">
+                  <span class="flag">新增的列</span>
+                  <div>
+                    <b>補堂 1 堂</b>
+                    <small>一對一重訓 · EXP · 2026/12/30</small>
+                    <small>來源：11/20 19:00 的退回</small>
+                  </div>
+                  <span class="n">1<small>/1</small></span>
+                </div>
+                <div class="pkg">
+                  <div>
+                    <b>一對一重訓 · 10 堂</b>
+                    <small>EXP · 2026/11/25（已過期）</small>
+                  </div>
+                  <span class="n">0<small>/10</small></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <ul class="pts">
+          <li>學員點「來源」那一行，會到那筆被退回的預約的明細頁。</li>
+          <li>
+            補堂在預約確認頁的堂數選單裡（M5）跟一般堂數一樣可以選，名稱寫「補堂 1
+            堂」，一樣受到期日限制。
+          </li>
+          <li>學員收到的通知會加一句：「原本的堂數已過期，改發補堂 1 堂，請在 12/30 前使用。」</li>
+          <li>每一堂怎麼扣、怎麼退的完整明細畫面排在第 3 階段，這次只多這一種列。</li>
+        </ul>
+        <p class="burden">
+          <b>使用者多做幾步、多懂什麼：</b
+          >不多按。要多懂一個詞「補堂」——就是「還你的那一堂，但有新的到期日」，旁邊直接寫來源與到期日。
+        </p>
+      </section>
+
+      <!-- ============ 要 terry 決定的 ============ -->
+      <section class="panel">
+        <h3>terry 的決定（2026-11-30，看板回覆）</h3>
+        <table class="q">
+          <tr>
+            <th>#</th>
+            <th>題目</th>
+            <th>決定</th>
+          </tr>
+          <tr>
+            <td>1</td>
+            <td>M3 請假申請怎麼選「想改去的時段」</td>
+            <td><b>選 A</b>：對話框裡直接列出接下來 14 天的時段，全程不換畫面。</td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <td>M5 送出按鈕的字（現在是「送出預約申請」，但之後送出就成立，不再是「申請」）</td>
+            <td><b>選 A</b>：按鈕改成「確認預約」。</td>
+          </tr>
+          <tr>
+            <td>3</td>
+            <td>M1、M2 團體課還沒成班時，要不要寫出「什麼時候前沒滿會自動取消」</td>
+            <td>
+              <b>選 A</b>：寫出時間點，例「12/4（五）10:00 前未達 2 人，這堂課會自動取消並退回 1
+              堂」。
+            </td>
+          </tr>
+        </table>
+        <p class="note">另外有三處是我照最新決定畫的，不是選擇題，列出依據讓 terry 知道：</p>
+        <ul class="pts">
+          <li>
+            M1 原本規劃的「系統改版調整」卡片提示<b>沒有畫</b>：terry 11/26
+            決定改成站內通知（鈴鐺），已經上線。
+          </li>
+          <li>
+            M2 請假申請的狀態畫了<b>六種</b>（清單寫五種，少了「已撤回」）：terry 11/26
+            決定撤回後可以再送，所以撤回的那一次也要看得到。
+          </li>
+          <li>M4 只畫「之後的樣子」與拿掉的那句：依主規格 §7，過了取消期限學員不能自己取消。</li>
+        </ul>
+      </section>
+
+      <section class="panel">
+        <h3>每一組：學員多做幾步</h3>
+        <table class="q">
+          <tr>
+            <th>畫面</th>
+            <th>多按幾下</th>
+            <th>多懂什麼</th>
+          </tr>
+          <tr>
+            <td>M1 卡片</td>
+            <td>0</td>
+            <td>過了期限或人數剛好時，取消要教練同意（卡片上直接寫）</td>
+          </tr>
+          <tr>
+            <td>M2 明細頁</td>
+            <td>0</td>
+            <td>無</td>
+          </tr>
+          <tr>
+            <td>M3 請假申請</td>
+            <td>版本 A：2 下＋打一句原因。版本 B：6 下＋打一句原因</td>
+            <td>教練在開課前沒處理，就視為不同意</td>
+          </tr>
+          <tr>
+            <td>M4 取消對話框</td>
+            <td>0（少一種情況）</td>
+            <td>無</td>
+          </tr>
+          <tr>
+            <td>M5 預約確認頁</td>
+            <td>0（少一次等待）</td>
+            <td>堂數的到期日要晚於上課時間</td>
+          </tr>
+          <tr>
+            <td>M6 補堂</td>
+            <td>0</td>
+            <td>「補堂」是什麼</td>
+          </tr>
+        </table>
+      </section>
+    </div>
+  </body>
+</html>

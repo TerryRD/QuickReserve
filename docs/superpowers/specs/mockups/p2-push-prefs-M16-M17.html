@@ -1,0 +1,700 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>第 2 階段示意圖 M16、M17（推播偏好）</title>
+    <style>
+      :root {
+        --bg: #fafafa;
+        --card: #fff;
+        --line: #e5e5e5;
+        --ink: #0a0a0a;
+        --mute: #737373;
+        --yellow: #ffe600;
+        --new: #2563eb;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 28px 16px 80px;
+        background: #efefec;
+        color: var(--ink);
+        font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+        line-height: 1.55;
+        font-size: 14px;
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 24px;
+        margin: 0 0 6px;
+      }
+      h2 {
+        font-size: 19px;
+        margin: 0;
+      }
+      .lead {
+        color: #444;
+        margin: 0 0 6px;
+        max-width: 860px;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        font-size: 12.5px;
+        color: #444;
+        margin: 10px 0 0;
+      }
+      .mock,
+      .q {
+        background: #fff;
+        border: 1px solid #d6d6d2;
+        border-radius: 16px;
+        padding: 20px;
+        margin-top: 28px;
+      }
+      .mock > header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 8px 12px;
+        margin-bottom: 6px;
+      }
+      .num {
+        font:
+          700 12px/1 ui-monospace,
+          monospace;
+        background: var(--ink);
+        color: #fff;
+        border-radius: 6px;
+        padding: 5px 8px;
+        letter-spacing: 0.06em;
+      }
+      .src {
+        font-size: 12.5px;
+        color: #555;
+        margin: 2px 0;
+      }
+      code {
+        font-size: 12px;
+        background: #f1f1ee;
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
+      .noshot {
+        display: inline-block;
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #92400e;
+        background: #fef3c7;
+        border: 1px solid #fcd34d;
+        border-radius: 5px;
+        padding: 1px 7px;
+      }
+      .burden {
+        margin: 14px 0 0;
+        padding: 10px 14px;
+        border-left: 4px solid var(--yellow);
+        background: #fffbe0;
+        border-radius: 0 8px 8px 0;
+        font-size: 13.5px;
+      }
+      .burden b {
+        display: block;
+        font-size: 12px;
+        color: #6b5a00;
+        margin-bottom: 2px;
+      }
+      .grid {
+        display: grid;
+        gap: 16px;
+        margin-top: 14px;
+      }
+      .g2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      @media (max-width: 860px) {
+        .g2 {
+          grid-template-columns: 1fr;
+        }
+      }
+      .state {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #333;
+        margin: 0 0 6px;
+      }
+      .state small {
+        font-weight: 400;
+        color: #666;
+      }
+      .screen {
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .phone {
+        max-width: 390px;
+      }
+      .kick {
+        font:
+          11px ui-monospace,
+          monospace;
+        letter-spacing: 0.18em;
+        color: var(--mute);
+      }
+      .ptitle {
+        font-size: 26px;
+        font-weight: 900;
+        margin: 4px 0 0;
+      }
+      .psub {
+        color: var(--mute);
+        font-size: 13px;
+        margin: 6px 0 14px;
+      }
+      .tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-bottom: 16px;
+      }
+      .tab {
+        border: 1px solid #e2e8f0;
+        background: #fff;
+        color: #475569;
+        border-radius: 99px;
+        padding: 5px 12px;
+        font-size: 12px;
+      }
+      .tab.on {
+        background: var(--ink);
+        color: #fff;
+        border-color: var(--ink);
+        font-weight: 600;
+      }
+      .sh {
+        margin: 18px 0 8px;
+      }
+      .sh b {
+        font-size: 16px;
+      }
+      .sh p {
+        margin: 2px 0 0;
+        font-size: 12.5px;
+        color: var(--mute);
+      }
+      .box {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        overflow: hidden;
+      }
+      .box.pad {
+        padding: 16px 18px;
+      }
+      .fold {
+        border: 1px dashed #d4d4d4;
+        border-radius: 12px;
+        padding: 10px 14px;
+        color: #737373;
+        font-size: 12.5px;
+        background: #fafafa;
+        margin-top: 8px;
+      }
+      .mrow {
+        display: grid;
+        grid-template-columns: 1fr 80px;
+        align-items: center;
+        padding: 11px 18px;
+        border-bottom: 1px solid var(--line);
+        font-size: 14px;
+      }
+      .mrow:last-child {
+        border-bottom: 0;
+      }
+      .mrow.head {
+        font:
+          10px ui-monospace,
+          monospace;
+        letter-spacing: 0.18em;
+        color: var(--mute);
+      }
+      .mrow.head span:last-child {
+        text-align: center;
+        font:
+          600 12px 'Noto Sans TC',
+          sans-serif;
+        letter-spacing: 0;
+        color: var(--ink);
+      }
+      .ck {
+        justify-self: center;
+        width: 16px;
+        height: 16px;
+        border: 1.5px solid #a3a3a3;
+        border-radius: 3px;
+        background: #fff;
+      }
+      .ck.on {
+        background: var(--ink);
+        border-color: var(--ink);
+        position: relative;
+      }
+      .ck.on::after {
+        content: '';
+        position: absolute;
+        left: 4px;
+        top: 1px;
+        width: 4px;
+        height: 8px;
+        border: solid #fff;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
+      .sw {
+        justify-self: end;
+        flex: none;
+        position: relative;
+        width: 44px;
+        height: 24px;
+        border-radius: 99px;
+        background: #b8b8b8;
+      }
+      .sw::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      }
+      .sw.on {
+        background: var(--ink);
+      }
+      .sw.on::after {
+        left: 22px;
+      }
+      .srow {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 18px;
+        border-bottom: 1px solid var(--line);
+        font-size: 14px;
+      }
+      .srow:last-child {
+        border-bottom: 0;
+      }
+      .inl {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+      }
+      .inl .ck {
+        justify-self: auto;
+      }
+      .time {
+        display: inline-block;
+        font:
+          13px ui-monospace,
+          monospace;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 7px 12px;
+        background: var(--bg);
+      }
+      .hint {
+        font-size: 12px;
+        color: var(--mute);
+        margin: 10px 0 0;
+      }
+      .save {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 16px;
+      }
+      .btn {
+        display: inline-block;
+        background: var(--ink);
+        color: #fff;
+        border-radius: 99px;
+        padding: 8px 18px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .new {
+        outline: 2px solid var(--new);
+        outline-offset: 2px;
+        border-radius: 8px;
+      }
+      .newtxt {
+        color: var(--new);
+        font-weight: 700;
+        font-size: 11.5px;
+      }
+      .gone {
+        text-decoration: line-through;
+        color: #a3a3a3;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+        margin-top: 8px;
+      }
+      th,
+      td {
+        border-top: 1px solid var(--line);
+        padding: 9px 8px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        font-size: 12px;
+        color: #666;
+      }
+      .rec {
+        color: #166534;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>預約流程第 2 階段示意圖：推播偏好 M16、M17</h1>
+      <p class="lead">
+        教練端與學員端的推播設定頁，整合成同一套表單之後的樣子。版面、文字依現有畫面的程式繪製；藍色外框是這次新增或改動的東西。
+      </p>
+      <p class="lead">
+        <b>目前狀態：已依 terry 2026/12/01 的回覆更新</b
+        >（決定列在最下方）。兩端都改成滑動開關、共用同一個元件；「請假申請」那一列等請假功能上線才出現。<br />
+        和原計畫不同的地方：原本這兩張要放「每日提醒時間」「課前提醒幾分鐘前」，但這兩種提醒已經在
+        PR #45 移除，所以這裡都不畫。
+      </p>
+      <div class="legend">
+        <span><span class="newtxt">藍框</span>＝新增或改動</span
+        ><span><span class="gone">刪除線</span>＝拿掉的東西</span
+        ><span
+          ><span class="noshot">沒有實機截圖</span
+          >＝依程式的實際版面與文字畫的（這兩頁還沒截過圖）</span
+        >
+      </div>
+
+      <!-- ===== M16 ===== -->
+      <section class="mock">
+        <header>
+          <span class="num">M16</span>
+          <h2>教練端：通知偏好頁</h2>
+        </header>
+        <p class="src">
+          依據：<span class="noshot">沒有實機截圖</span>
+          <code>src/app/(tenant)/settings/notifications/page.tsx</code
+          >、<code>notification-prefs-form.tsx</code>、<code>src/components/settings/notification-matrix.tsx</code>、<code
+            >quiet-hours-input.tsx</code
+          >
+        </p>
+
+        <div class="grid g2">
+          <div>
+            <p class="state">現在的樣子 <small>（對照用）</small></p>
+            <div class="screen">
+              <div class="kick">SETTINGS · 教練設定</div>
+              <p class="ptitle">通知偏好</p>
+              <p class="psub">選擇哪些事件要透過推播 / 站內通知,並設定勿擾時段</p>
+              <div class="tabs">
+                <span class="tab">公開頁</span><span class="tab on">通知</span
+                ><span class="tab">作息</span><span class="tab">重複</span>
+              </div>
+              <div class="fold">「此裝置訂閱」「所有裝置」兩區（不動，這裡省略）</div>
+              <div class="sh">
+                <b>事件 × 通道</b>
+                <p>每個事件可獨立勾選要透過哪個通道通知 (Email 不在 Phase 1 範圍)</p>
+              </div>
+              <div class="box">
+                <div class="mrow head" style="grid-template-columns: 1fr 80px 80px">
+                  <span>EVENT</span><span>推播</span><span>站內</span>
+                </div>
+                <div class="mrow" style="grid-template-columns: 1fr 80px 80px">
+                  <span>新預約</span><span class="ck on"></span><span class="ck on"></span>
+                </div>
+                <div class="mrow" style="grid-template-columns: 1fr 80px 80px">
+                  <span>預約已確認</span><span class="ck on"></span><span class="ck on"></span>
+                </div>
+                <div class="mrow" style="grid-template-columns: 1fr 80px 80px">
+                  <span>預約取消</span><span class="ck on"></span><span class="ck on"></span>
+                </div>
+                <div class="mrow" style="grid-template-columns: 1fr 80px 80px">
+                  <span>預約改期</span><span class="ck on"></span><span class="ck on"></span>
+                </div>
+                <div class="mrow" style="grid-template-columns: 1fr 80px 80px">
+                  <span>購買申請</span><span class="ck on"></span><span class="ck on"></span>
+                </div>
+                <div class="mrow" style="grid-template-columns: 1fr 80px 80px">
+                  <span>購買已核准</span><span class="ck on"></span><span class="ck on"></span>
+                </div>
+                <div class="mrow" style="grid-template-columns: 1fr 80px 80px">
+                  <span>每週摘要</span><span class="ck on"></span><span class="ck on"></span>
+                </div>
+              </div>
+              <div class="sh">
+                <b>勿擾時段</b>
+                <p>勿擾時段內推播會延後到結束時段後發送</p>
+              </div>
+              <div class="box pad">
+                <div class="inl"><span class="ck on"></span>勿擾時段</div>
+                <p style="margin: 12px 0 0">
+                  <span class="time">22:00</span> 至 <span class="time">07:00</span>
+                </p>
+                <p class="hint">
+                  勿擾時段內推播會延後到結束時段後發送。跨午夜時段(例: 22:00 → 07:00)會正確處理。
+                </p>
+              </div>
+              <div class="sh">
+                <b>課前簽到提醒</b>
+                <p>開課前提醒學員完成簽到，適用於整個工作室（只有 Owner 看得到）</p>
+              </div>
+              <div class="box pad">
+                <div class="inl"><span class="ck on"></span>課前提醒學員簽到</div>
+                <p style="margin: 12px 0 0"><span class="time">15</span> 分鐘前</p>
+                <p class="hint">預設 15 分鐘；關閉則不提醒。</p>
+              </div>
+              <div class="save"><span class="btn">儲存設定 →</span></div>
+            </div>
+          </div>
+
+          <div>
+            <p class="state">
+              改完之後　① 頁首說明　② 勾選表改成一排滑動開關（只管推播），列換成教練會收到的事件　③
+              勿擾時段也改成開關、說明文字更新　④ 最下面「課前簽到提醒」的勾選框也改成開關
+            </p>
+            <div class="screen">
+              <div class="kick">SETTINGS · 教練設定</div>
+              <p class="ptitle">通知偏好</p>
+              <p class="psub new">
+                選擇哪些事件要推播到裝置，並設定勿擾時段。事件類的通知都會留在站內的通知清單。
+              </p>
+              <div class="tabs">
+                <span class="tab">公開頁</span><span class="tab on">通知</span
+                ><span class="tab">作息</span><span class="tab">重複</span>
+              </div>
+              <div class="fold">「此裝置訂閱」「所有裝置」兩區（不動）</div>
+              <div class="sh new">
+                <b>推播的事件</b>
+                <p>打開的事件會推播到裝置；關掉的只會出現在站內的通知清單。</p>
+              </div>
+              <div class="box new">
+                <div class="srow"><span>新預約</span><span class="sw on"></span></div>
+                <div class="srow"><span>預約已確認／已成班</span><span class="sw on"></span></div>
+                <div class="srow"><span>預約取消</span><span class="sw"></span></div>
+                <div class="srow"><span>預約改期</span><span class="sw on"></span></div>
+                <div class="srow"><span>購買申請</span><span class="sw on"></span></div>
+                <div class="srow"><span>每週摘要</span><span class="sw on"></span></div>
+              </div>
+              <p class="hint">
+                拿掉的東西：<span class="gone">「站內」那一欄</span
+                >（從來沒有作用，站內一律會留）、<span class="gone">「購買已核准」那一列</span
+                >（這則通知只發給學員，教練不會收到）。
+              </p>
+              <div class="sh">
+                <b>勿擾時段</b>
+                <p class="new">勿擾時段內不推播，通知仍會出現在站內的通知清單。</p>
+              </div>
+              <div class="box pad">
+                <div class="srow new" style="padding: 0; border: 0; font-weight: 600">
+                  <span>勿擾時段</span><span class="sw on"></span>
+                </div>
+                <p style="margin: 12px 0 0">
+                  <span class="time">22:00</span> 至 <span class="time">07:00</span>
+                </p>
+                <p class="hint new">
+                  勿擾時段內不推播，通知仍會出現在站內的通知清單。可以跨午夜（例：22:00 到隔天
+                  07:00）。
+                </p>
+              </div>
+              <div class="sh">
+                <b>課前簽到提醒</b>
+                <p>開課前提醒學員完成簽到，適用於整個工作室（只有 Owner 看得到）</p>
+              </div>
+              <div class="box pad">
+                <div class="srow new" style="padding: 0; border: 0; font-weight: 600">
+                  <span>課前提醒學員簽到</span><span class="sw on"></span>
+                </div>
+                <p style="margin: 12px 0 0"><span class="time">15</span> 分鐘前</p>
+                <p class="hint">預設 15 分鐘；關閉則不提醒。</p>
+              </div>
+              <div class="save"><span class="btn">儲存設定 →</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b
+          >不用多做任何事，畫面還少一欄。要知道的只有一件：以前在這一頁關掉的勾選、設過的勿擾時段，其實一直沒有作用；這次更新之後會真的生效。
+        </div>
+      </section>
+
+      <!-- ===== M17 ===== -->
+      <section class="mock">
+        <header>
+          <span class="num">M17</span>
+          <h2>學員端：通知設定頁</h2>
+        </header>
+        <p class="src">
+          依據：<span class="noshot">沒有實機截圖</span>
+          <code>src/components/settings/notification-preferences.tsx</code>、<code
+            >src/app/(customer)/account/notifications/preferences-form.tsx</code
+          >
+        </p>
+
+        <div class="grid g2">
+          <div>
+            <p class="state">現在的樣子 <small>（對照用，手機寬度）</small></p>
+            <div class="screen phone">
+              <div class="kick">SETTINGS · 通知</div>
+              <p class="ptitle">通知設定</p>
+              <div class="fold">「允許這個裝置接收推播」那一塊（不動，這裡省略）</div>
+              <div style="margin-top: 16px">
+                <div class="srow" style="padding: 0 0 14px; align-items: flex-start">
+                  <div>
+                    <div style="font-weight: 500">每週日 20:00 收到下週預覽</div>
+                    <div style="font-size: 12px; color: #64748b">看到下週所有預約安排</div>
+                  </div>
+                  <span class="sw on" style="background: #10b981"></span>
+                </div>
+                <div
+                  class="srow"
+                  style="
+                    padding: 14px 0;
+                    align-items: flex-start;
+                    border-bottom: 1px solid var(--line);
+                  "
+                >
+                  <div>
+                    <div style="font-weight: 500">預約狀態變更立即通知</div>
+                    <div style="font-size: 12px; color: #64748b">新預約、確認、取消</div>
+                  </div>
+                  <span class="sw on" style="background: #10b981"></span>
+                </div>
+              </div>
+              <div style="margin-top: 16px">
+                <span class="btn" style="border-radius: 8px">儲存設定</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <p class="state">
+              改完之後　① 一個開關變成依事件分開　② 新增勿擾時段　③ 和教練端是同一個元件
+            </p>
+            <div class="screen phone">
+              <div class="kick">SETTINGS · 通知</div>
+              <p class="ptitle">通知設定</p>
+              <p class="psub new">
+                選擇哪些事件要推播到裝置，並設定勿擾時段。事件類的通知都會留在站內的通知清單。
+              </p>
+              <div class="fold">「允許這個裝置接收推播」那一塊（不動）</div>
+              <div class="sh new">
+                <b>推播的事件</b>
+                <p>打開的事件會推播到裝置；關掉的只會出現在站內的通知清單。</p>
+              </div>
+              <div class="box new">
+                <div class="srow"><span>預約已確認／已成班</span><span class="sw on"></span></div>
+                <div class="srow"><span>預約取消</span><span class="sw on"></span></div>
+                <div class="srow"><span>預約改期</span><span class="sw on"></span></div>
+                <div class="srow"><span>購買申請結果</span><span class="sw on"></span></div>
+                <div class="srow"><span>每週摘要</span><span class="sw"></span></div>
+              </div>
+              <div class="sh new">
+                <b>勿擾時段</b>
+                <p>勿擾時段內不推播，通知仍會出現在站內的通知清單。</p>
+              </div>
+              <div class="box pad new">
+                <div class="srow" style="padding: 0; border: 0; font-weight: 600">
+                  <span>勿擾時段</span><span class="sw"></span>
+                </div>
+                <p style="margin: 12px 0 0; opacity: 0.4">
+                  <span class="time">--:--</span> 至 <span class="time">--:--</span>
+                </p>
+                <p class="hint">
+                  勿擾時段內不推播，通知仍會出現在站內的通知清單。可以跨午夜（例：22:00 到隔天
+                  07:00）。
+                </p>
+              </div>
+              <div class="save"><span class="btn">儲存設定 →</span></div>
+            </div>
+            <p class="hint">
+              學員不會看到「新預約」「購買申請」——那兩則只發給教練。簽到相關的提醒不能關，所以兩端都不列。
+            </p>
+          </div>
+        </div>
+
+        <div class="burden">
+          <b>使用者多做幾步、多懂什麼</b
+          >不用多做。原本「預約狀態變更」一個開關管全部，現在可以只關其中幾種（例如只留取消通知）。以前關掉「預約狀態變更」的學員，更新後預約類的通知都會是關的，不會被偷偷打開。
+        </div>
+      </section>
+
+      <!-- ===== terry 的決定 ===== -->
+      <section class="q">
+        <h2>terry 的決定（2026/12/01）</h2>
+        <table>
+          <tr>
+            <th style="width: 34%">題目</th>
+            <th>決定</th>
+            <th style="width: 22%">畫在哪裡</th>
+          </tr>
+          <tr>
+            <td>1. 「請假申請」這一列什麼時候出現</td>
+            <td><span class="rec">等請假功能上線時再出現</span>，現在兩端都不列。</td>
+            <td>M16、M17 的開關清單</td>
+          </tr>
+          <tr>
+            <td>2. 開關長什麼樣</td>
+            <td>
+              <span class="rec">兩端都用滑動開關</span>，同一個元件（我原本建議勾選表，terry
+              選開關：「都是 switch button 好像更符合使用者習慣」）。教練端現在的勾選表也改成開關。
+            </td>
+            <td>M16、M17 右側</td>
+          </tr>
+          <tr>
+            <td>3. 上線前要不要公告教練</td>
+            <td>
+              <span class="rec">不用</span>。正式資料庫目前沒有任何人存過推播設定（0
+              筆），這次更新不會讓現有使用者的推播突然改變。
+            </td>
+            <td>—</td>
+          </tr>
+          <tr>
+            <td>4. 開關的顏色</td>
+            <td>
+              <span class="rec">黑色</span
+              >，和教練端「重複」規則頁的啟用開關同一種；學員端原本的綠色開關改成同一種。
+            </td>
+            <td>M16、M17 右側</td>
+          </tr>
+          <tr>
+            <td>5. 教練端最下面「課前簽到提醒」的勾選框</td>
+            <td>
+              <span class="rec">一起改成滑動開關</span
+              >，整頁一致。只換外觀：它還是另一個設定，改了就立刻存，不跟著「儲存設定」。
+            </td>
+            <td>M16 右側最下面</td>
+          </tr>
+        </table>
+      </section>
+    </div>
+  </body>
+</html>

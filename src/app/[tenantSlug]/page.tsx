@@ -12,13 +12,20 @@ import { getCoachMediaPublicUrl } from '@/lib/storage'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { sanitizeBioHtml } from '@/lib/sanitize'
 import { formatTaipeiTime, taipeiDateKey } from '@/lib/taipei-time'
 import { PrimaryCtaLink } from '@/components/ui/primary-cta'
 import { SectionHead } from '@/components/ui/section-head'
 import { VideoEmbed } from '@/components/public-page/video-embed'
-import { RescheduleBanner } from '@/components/booking/reschedule-banner'
+import { RescheduleBanner, RescheduleBlockedNotice } from '@/components/booking/reschedule-banner'
+import { loadOwnBookingActionView } from '@/app/(customer)/my-bookings/customer-booking-data'
+import { rescheduleGuardNotice } from '@/app/(customer)/my-bookings/customer-booking-rules'
+import { tenantPageHref } from './tenant-page-href'
+import { PUBLIC_PAGE_DEFAULT_INTRO } from '@/app/book/[slotId]/book-text'
 import { QRMark } from '@/components/brand/qr-mark'
 import SlotPicker from './slot-picker'
+import { EVENTS_ENABLED } from '@/lib/events/flags'
+import PublicEventsSection from './events/_components/public-events-section'
 
 type RescheduleBookingRow = {
   id: string
@@ -26,6 +33,8 @@ type RescheduleBookingRow = {
   services: { name: string } | null
   availability_slots: { start_at: string } | null
 }
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function deriveEngTitle(slug: string): string {
   // Use the slug as the English display title — uppercase, hyphens to spaces
@@ -47,6 +56,8 @@ export default async function TenantPublicPage({
   } = await searchParams
   const tenant = await getTenantBySlug(tenantSlug)
   if (!tenant) notFound()
+  // 自我介紹在輸出前一律再過濾一次：資料庫的內容不一定經過設定頁（Owner 可以直接寫入）
+  const bioHtml = tenant.bio_html ? sanitizeBioHtml(tenant.bio_html) : ''
 
   if (tenant.status === 'suspended') {
     return (
@@ -91,12 +102,29 @@ export default async function TenantPublicPage({
     ])
 
   const rescheduleBooking = rescheduleBookingRaw as RescheduleBookingRow | null
+
+  // 改期模式：原預約不能自己改期時（過了取消期限、團班人數剛好…），一進來就說明並帶回明細頁，
+  // 不讓學員白選時段（計畫任務 21 Step 3）。未登入時讀不到預約，照原本不顯示改期提示。
+  if (rescheduleFrom && session) {
+    const guard = rescheduleGuardNotice(
+      rescheduleFrom,
+      UUID_PATTERN.test(rescheduleFrom)
+        ? await loadOwnBookingActionView(supabase, session.userId, rescheduleFrom, new Date())
+        : 'not_found',
+    )
+    if (guard) return <RescheduleBlockedNotice {...guard} />
+  }
   const photos = (photoRows ?? []).map((p) => ({
     id: p.id,
     public_url: getCoachMediaPublicUrl(p.storage_path),
     caption: p.caption,
   }))
-  const returnPath = `/${tenantSlug}`
+  // 登入／註冊後回到同一個畫面（含改期模式），不可只回 /{tenantSlug}
+  const returnPath = tenantPageHref(tenantSlug, {
+    service: selectedServiceId,
+    date: selectedDate,
+    reschedule: rescheduleFrom,
+  })
   const activeServiceId = selectedServiceId ?? services?.[0]?.id ?? null
   const activeService = services?.find((s) => s.id === activeServiceId) ?? services?.[0] ?? null
   const dateStr = selectedDate ?? taipeiDateKey(new Date())
@@ -158,8 +186,7 @@ export default async function TenantPublicPage({
               </div>
             )}
             <p className="font-cjk text-base font-medium leading-relaxed sm:text-lg">
-              {tenant.description?.trim() ||
-                '在下方選擇您想預訂的服務、日期與時段。送出後狀態為「待確認」，教練確認後即正式成立。'}
+              {tenant.description?.trim() || PUBLIC_PAGE_DEFAULT_INTRO}
             </p>
           </div>
 
@@ -236,13 +263,13 @@ export default async function TenantPublicPage({
         )}
 
         {/* BIO */}
-        {tenant.bio_html && tenant.bio_html.trim() && (
+        {bioHtml.trim() && (
           <section className="border-t border-border px-5 py-12 sm:px-10 sm:py-16 lg:px-[72px]">
             <div className="grid items-start gap-8 lg:grid-cols-[280px_1fr] lg:gap-12">
               <SectionHead kicker="ABOUT · 關於" title="關於我" eng="ABOUT" />
               <article
                 className="font-cjk prose prose-sm max-w-[640px] prose-headings:font-display prose-a:text-foreground prose-strong:font-bold"
-                dangerouslySetInnerHTML={{ __html: tenant.bio_html }}
+                dangerouslySetInnerHTML={{ __html: bioHtml }}
               />
             </div>
           </section>
@@ -292,6 +319,13 @@ export default async function TenantPublicPage({
           </section>
         )}
 
+        {/* EVENTS：活動功能沒開時不顯示、也不查活動 */}
+        {EVENTS_ENABLED && (
+          <Suspense fallback={null}>
+            <PublicEventsSection tenantId={tenant.id} tenantSlug={tenant.slug} />
+          </Suspense>
+        )}
+
         {/* SERVICES */}
         {services && services.length > 0 && (
           <section
@@ -315,7 +349,11 @@ export default async function TenantPublicPage({
                 return (
                   <Link
                     key={s.id}
-                    href={`/${tenantSlug}?service=${s.id}${selectedDate ? `&date=${selectedDate}` : ''}`}
+                    href={tenantPageHref(tenantSlug, {
+                      service: s.id,
+                      date: selectedDate,
+                      reschedule: rescheduleFrom,
+                    })}
                     className={`group relative flex flex-col gap-3 rounded-2xl border bg-card p-6 transition-shadow ${
                       isActive
                         ? 'border-foreground ring-2 ring-foreground/10'

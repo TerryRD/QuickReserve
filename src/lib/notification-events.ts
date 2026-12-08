@@ -98,9 +98,62 @@ export const NOTIFICATION_EVENTS = [
     kind: 'event',
     latestUnreadOnly: false,
   },
+  // 活動報名（規格 §10.2）：一律發給帶活動的教練與 Owner，不在推播設定頁出現。
+  // 「新的活動報名」的開關在每場活動上（events.notify_new_signup），不在這裡。
+  {
+    key: 'event_transfer_reported',
+    label: '活動報名待核對',
+    audience: ['tenant'],
+    configurable: false,
+    kind: 'event',
+    latestUnreadOnly: false,
+  },
+  {
+    key: 'event_full',
+    label: '活動額滿',
+    audience: ['tenant'],
+    configurable: false,
+    kind: 'event',
+    latestUnreadOnly: false,
+  },
+  {
+    key: 'event_seat_freed',
+    label: '活動有空位',
+    audience: ['tenant'],
+    configurable: false,
+    kind: 'event',
+    latestUnreadOnly: false,
+  },
+  {
+    key: 'event_new_signup',
+    label: '新的活動報名',
+    audience: ['tenant'],
+    configurable: false,
+    kind: 'event',
+    latestUnreadOnly: false,
+  },
 ] as const
 
 export type NotificationEventKey = (typeof NOTIFICATION_EVENTS)[number]['key']
+
+/**
+ * 已列在清單、但功能還沒上線的事件：設定頁先不顯示這一列。
+ * 目前沒有：請假申請（leave_request）隨預約流程 v2 第 2 階段上線，已從這裡拿掉（包 6，司令決定 D-9），
+ * 學員端與教練端的推播設定頁都會出現「請假申請」這一列。之後有新事件要先藏起來時再加進來。
+ */
+const NOT_YET_LAUNCHED: ReadonlySet<NotificationEventKey> = new Set<NotificationEventKey>([])
+
+/** 推播設定頁要畫的列：這個身分會收到、可以關、而且已經上線的事件 */
+export function configurableEventsFor(
+  audience: 'customer' | 'tenant',
+): { key: NotificationEventKey; label: string }[] {
+  return NOTIFICATION_EVENTS.filter(
+    (e) =>
+      e.configurable &&
+      (e.audience as readonly string[]).includes(audience) &&
+      !NOT_YET_LAUNCHED.has(e.key),
+  ).map((e) => ({ key: e.key, label: e.label }))
+}
 
 /** 頁首通知小視窗列出最近幾則 */
 export const RECENT_NOTIFICATION_LIMIT = 5

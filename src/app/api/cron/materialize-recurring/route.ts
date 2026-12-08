@@ -7,6 +7,7 @@ import { publicSlotsTag } from '@/lib/cache-tags'
 import { fetchActiveTemplate, fetchUnavailableEvents } from '@/lib/availability-server'
 import { effectiveAvailability } from '@/lib/availability'
 import { rejectUnauthorizedCron } from '@/lib/cron-auth'
+import { readAllPages } from '@/lib/supabase/read-all'
 
 const MATERIALIZE_DAYS = 90
 
@@ -26,21 +27,25 @@ export async function GET(request: Request) {
   const windowStart = now
   const windowEnd = new Date(now.getTime() + MATERIALIZE_DAYS * 24 * 3600 * 1000)
 
-  const { data: rules, error } = await admin
-    .from('recurring_rules')
-    .select(
-      'id, tenant_id, member_id, service_id, freq, interval_n, by_weekday, by_month_day, start_date, start_time, end_time, end_condition, end_count, end_until',
-    )
-    .eq('is_active', true)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // 資料庫一次最多回 1000 筆，超過時不報錯、只回前 1000 筆，所以分頁讀到底（依 id 排序才穩定）。
+  // 任何一頁失敗就停，不產生任何時段（不拿部分規則去產生）。
+  let rules: Awaited<ReturnType<typeof readActiveRules>>
+  try {
+    rules = await readActiveRules(admin)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
 
   let totalCreated = 0
   let totalSkipped = 0
   let totalConsidered = 0
   let totalOutOfAvailability = 0
+  /** 讀既有時段失敗、整條跳過的規則數 */
+  let totalReadFailed = 0
   const affectedTenants = new Set<string>()
 
-  for (const rule of rules ?? []) {
+  for (const rule of rules) {
     const ruleInput: RecurringRuleInput = {
       freq: rule.freq as RecurringRuleInput['freq'],
       interval_n: rule.interval_n,
@@ -58,16 +63,29 @@ export async function GET(request: Request) {
     totalConsidered += occurrences.length
     if (occurrences.length === 0) continue
 
-    // Existing slots from THIS rule in the window
-    const { data: existing } = await admin
+    // 這條規則在窗口內已有的時段（不分狀態：教練關閉的時段也算已存在，不可重建成可預約）。
+    // 用時間值比對：資料庫回「+00:00」結尾、computeOccurrences 產生「.000Z」結尾，字串永遠對不到。
+    // 讀取失敗就跳過這條規則：不知道哪些已存在時不能照常新增（會把關閉的時段重建回來）。
+    const { data: existing, error: existingErr } = await admin
       .from('availability_slots')
       .select('start_at')
       .eq('recurring_rule_id', rule.id)
       .gte('start_at', windowStart.toISOString())
       .lte('start_at', windowEnd.toISOString())
-    const existingSet = new Set((existing ?? []).map((e) => e.start_at))
+    if (existingErr) {
+      console.error(
+        '[cron/materialize-recurring] 讀取既有時段失敗，跳過這條規則',
+        existingErr.message,
+        {
+          ruleId: rule.id,
+        },
+      )
+      totalReadFailed++
+      continue
+    }
+    const existingTimes = new Set((existing ?? []).map((e) => Date.parse(e.start_at)))
 
-    const toTry = occurrences.filter((o) => !existingSet.has(o.startAt))
+    const toTry = occurrences.filter((o) => !existingTimes.has(Date.parse(o.startAt)))
     if (toTry.length === 0) continue
 
     // S3: filter out occurrences outside the member's active template / inside events
@@ -126,11 +144,28 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json({
-    rules: rules?.length ?? 0,
+    rules: rules.length,
     considered: totalConsidered,
     created: totalCreated,
     skipped: totalSkipped,
     out_of_availability: totalOutOfAvailability,
+    read_failed: totalReadFailed,
     timestamp: now.toISOString(),
   })
+}
+
+/** 所有啟用中的重複規則（分頁讀到底）。任何一頁失敗丟錯，訊息沿用資料庫的錯誤訊息。 */
+function readActiveRules(admin: ReturnType<typeof createSupabaseAdminClient>) {
+  return readAllPages(
+    (from, to) =>
+      admin
+        .from('recurring_rules')
+        .select(
+          'id, tenant_id, member_id, service_id, freq, interval_n, by_weekday, by_month_day, start_date, start_time, end_time, end_condition, end_count, end_until',
+        )
+        .eq('is_active', true)
+        .order('id')
+        .range(from, to),
+    (error) => new Error((error as { message?: string } | null)?.message ?? '讀取重複規則失敗'),
+  )
 }

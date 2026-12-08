@@ -2,8 +2,8 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { X } from 'lucide-react'
 import { requireTenantMember } from '@/lib/auth/get-session'
-import { memberDisplayName } from '@/lib/auth/display-name'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { loadPendingLeaveBookingIds } from '@/lib/leave-request-server'
 import { buttonVariants } from '@/components/ui/button'
 import { SectionHead } from '@/components/ui/section-head'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +13,17 @@ import RecurringRuleDialog from './recurring-rule-dialog'
 import MemberFilter from './member-filter'
 import CalendarPanel from './calendar-panel'
 import { calendarRange } from './calendar-range'
+import {
+  emptySlotBookingSummary,
+  summarizeSlotBookings,
+  type SlotBookingSummary,
+} from './slot-roster'
+import type { ViewerRole } from './slot-popover-rules'
+import { loadCalendarEvents } from './load-calendar-events'
+import { loadCalendarSlots, loadSlotBookingRows } from './load-calendar-slots'
+import { slotBlockingEventTitle } from './calendar-events'
+import { loadCalendarMembers, resolveMemberSelection } from './calendar-members'
+import { loadCalendarUnavailable } from './load-calendar-unavailable'
 
 type View = 'week' | 'list' | 'month'
 
@@ -44,76 +55,49 @@ export default async function CalendarPage({
 
   const supabase = await createSupabaseServerClient()
 
-  let allMembers: Array<{
-    id: string
-    role: string
-    label: string
-    isSelf: boolean
-  }> = []
-  if (session.role === 'tenant_owner') {
-    const { data } = await supabase
-      .from('tenant_members')
-      .select('id, role, display_name, invited_email, user_id')
-      .eq('tenant_id', session.tenantId)
-      .eq('status', 'active')
-      .order('role', { ascending: false })
-    allMembers = (data ?? []).map((m) => ({
-      id: m.id,
-      role: m.role,
-      label:
-        m.role === 'owner'
-          ? '我'
-          : (memberDisplayName({ displayName: m.display_name, invitedEmail: m.invited_email }) ??
-            'Staff'),
-      isSelf: m.id === session.memberId,
-    }))
-  } else {
-    allMembers = [{ id: session.memberId, role: 'staff', label: '我', isSelf: true }]
-  }
-
-  const isAll = !params.members || params.members === 'all'
-  const selectedIds = isAll
-    ? allMembers.map((m) => m.id)
-    : params.members!.split(',').filter((id) => allMembers.some((m) => m.id === id))
-  const effectiveIds = selectedIds.length > 0 ? selectedIds : [session.memberId]
+  // 「檢視」下拉的成員：Owner 讀成員表；助教另用資料庫函式取得同一教練團隊其他成員的名字（見 calendar-members.ts）。
+  // 助教預設只看自己，要看別人從下拉勾選（別人的時段只能看）；Owner 預設看全部。
+  const allMembers = await loadCalendarMembers(supabase, session)
+  const defaultSelfOnly = session.role !== 'tenant_owner'
+  const {
+    selectedIds,
+    effectiveIds,
+    isFiltered: hasMemberFilter,
+  } = resolveMemberSelection({
+    membersParam: params.members,
+    members: allMembers,
+    selfId: session.memberId,
+    defaultSelfOnly,
+  })
   const viewingSelfOnly = effectiveIds.length === 1 && effectiveIds[0] === session.memberId
-  const hasMemberFilter = !isAll && allMembers.length > 1
   const filterSummary = hasMemberFilter
     ? selectedIds.length === 1
       ? (allMembers.find((m) => m.id === selectedIds[0])?.label ?? '1 位')
       : `${selectedIds.length} 位成員`
     : null
 
-  const { data: slots } = await supabase
-    .from('availability_slots')
-    .select('id, start_at, end_at, status, member_id, service_id, services(name, max_capacity)')
-    .in('member_id', effectiveIds)
-    .gte('start_at', fetchStart.toISOString())
-    .lt('start_at', fetchEndExclusive.toISOString())
-    .order('start_at')
+  // 時段與預約都分頁讀到底（資料庫一次最多回 1000 筆，月檢視 42 天很容易超過；見 load-calendar-slots.ts），
+  // 讀取失敗就丟錯，不顯示少了資料的行事曆。
+  const slots = await loadCalendarSlots({
+    supabase,
+    memberIds: effectiveIds,
+    from: fetchStart,
+    to: fetchEndExclusive,
+  })
 
-  const slotIds = (slots ?? []).map((s) => s.id)
-  const bookingsBySlot: Record<
-    string,
-    { id: string; status: string; customerName: string | null } | undefined
-  > = {}
-  const slotBookingCounts: Record<string, number> = {}
+  // 時段的預約全部查完（所有狀態，含已取消的），人數與名單在 summarizeSlotBookings 算：
+  // 已佔名額＝ slot_taken_count、有效人數＝ slot_active_count 的算法（見 slot-roster.ts）。
+  const slotIds = slots.map((s) => s.id)
+  let bookingSummaries = new Map<string, SlotBookingSummary>()
   if (slotIds.length) {
-    const { data: bks } = await supabase
-      .from('bookings')
-      .select('id, slot_id, status, customers(display_name)')
-      .in('slot_id', slotIds)
-      .neq('status', 'cancelled')
-    for (const b of bks ?? []) {
-      slotBookingCounts[b.slot_id] = (slotBookingCounts[b.slot_id] ?? 0) + 1
-      const c = b.customers as { display_name: string | null } | null
-      bookingsBySlot[b.slot_id] = {
-        id: b.id,
-        status: b.status,
-        customerName: c?.display_name ?? null,
-      }
-    }
+    const [rows, pendingLeaveIds] = await Promise.all([
+      loadSlotBookingRows({ supabase, slotIds }),
+      // 審核中請假申請的預約 id（只有標記，不含原因與處理說明；讀取失敗就丟錯，不當成沒有請假申請）
+      loadPendingLeaveBookingIds(supabase, session.tenantId),
+    ])
+    bookingSummaries = summarizeSlotBookings(rows, pendingLeaveIds)
   }
+  const viewerRole: ViewerRole = session.role === 'tenant_owner' ? 'tenant_owner' : 'tenant_staff'
 
   const { data: services } = await supabase
     .from('services')
@@ -121,20 +105,15 @@ export default async function CalendarPage({
     .eq('is_active', true)
     .order('name')
 
-  // Fetch unavailable events for the active range (per effective member set)
-  const { data: rawEvents } = await supabase
-    .from('unavailable_events')
-    .select('id, member_id, start_at, end_at, reason')
-    .in('member_id', effectiveIds)
-    .gte('end_at', fetchStart.toISOString())
-    .lt('start_at', fetchEndExclusive.toISOString())
-  const unavailableEvents = (rawEvents ?? []).map((e) => ({
-    id: e.id,
-    memberId: e.member_id,
-    startAt: e.start_at,
-    endAt: e.end_at,
-    reason: e.reason,
-  }))
+  // 檢視成員這段期間的不可用時段（撞到的時段標 ⚠）。助教看別的教練的只有時間、沒有原因；
+  // 讀取失敗就丟錯（見 load-calendar-unavailable.ts）
+  const unavailableEvents = await loadCalendarUnavailable({
+    supabase,
+    session,
+    memberIds: effectiveIds,
+    from: fetchStart,
+    to: fetchEndExclusive,
+  })
 
   // Week navigation (week view only). For month view we still preserve query
   // params; the user navigates by week even when month-viewing.
@@ -165,9 +144,30 @@ export default async function CalendarPage({
     return `/calendar${s ? `?${s}` : ''}`
   })()
 
-  const slotDisplays = (slots ?? []).map((s) => {
+  const now = new Date()
+  // 活動（開放報名、停止報名）與報名統計：只看「檢視成員」篩選到的教練所帶的；
+  // 開關沒開時不查，讀取失敗時時段照常顯示、上方另外提示。
+  // 時段要用它標出被活動擋住的（slotBlockingEventTitle），所以先查；兩處用同一個「現在」
+  const { events: calendarEvents, loadFailed: eventsLoadFailed } = await loadCalendarEvents({
+    supabase,
+    tenantId: session.tenantId,
+    from: fetchStart,
+    to: fetchEndExclusive,
+    memberIds: effectiveIds,
+    selfMemberId: session.memberId,
+    memberLabels: new Map(allMembers.map((m) => [m.id, m.label])),
+    now,
+  })
+
+  const slotDisplays = slots.map((s) => {
     const member = allMembers.find((m) => m.id === s.member_id)
-    const booking = bookingsBySlot[s.id]
+    const summary = bookingSummaries.get(s.id) ?? emptySlotBookingSummary()
+    const service = s.services as {
+      name: string
+      max_capacity: number
+      min_attendance: number
+      cancel_deadline_hours: number
+    } | null
     const conflict = unavailableEvents.find(
       (e) => e.memberId === s.member_id && e.startAt < s.end_at && e.endAt > s.start_at,
     )
@@ -176,15 +176,38 @@ export default async function CalendarPage({
       startAt: s.start_at,
       endAt: s.end_at,
       status: s.status as 'available' | 'pending' | 'booked' | 'cancelled',
-      serviceName: (s.services as { name: string; max_capacity: number } | null)?.name ?? null,
+      serviceName: service?.name ?? null,
       memberLabel: member?.label ?? '',
       memberId: s.member_id,
       isOwn: s.member_id === session.memberId,
-      customerName: booking?.customerName ?? null,
-      bookingId: booking?.id ?? null,
-      conflictReason: conflict?.reason ?? (conflict ? '不可用事件' : null),
-      bookingCount: slotBookingCounts[s.id] ?? 0,
-      maxCapacity: (s.services as { name: string; max_capacity: number } | null)?.max_capacity ?? 1,
+      customerName: summary.lastCustomerName,
+      bookingId: summary.lastBookingId,
+      // 撞到不可用時段：有值就標 ⚠。助教看別的教練的不帶原因（時段視窗另有文字，見 conflictShowsReason）
+      conflictReason: conflict
+        ? conflict.reasonHidden
+          ? '不可用時間'
+          : (conflict.reason ?? '不可用事件')
+        : null,
+      // 擋住這個時段的活動名稱（週檢視標「不開放預約」）；已取消的時段不標
+      blockedByEventTitle:
+        s.status === 'cancelled'
+          ? null
+          : slotBlockingEventTitle(
+              { memberId: s.member_id, startAt: s.start_at, endAt: s.end_at },
+              calendarEvents,
+              now,
+            ),
+      // 欄位名稱沿用（三個檢視都讀它），內容是已佔名額（含學員臨時取消），與 slot_taken_count 相同
+      bookingCount: summary.takenCount,
+      maxCapacity: service?.max_capacity ?? 1,
+      // 以下只有時段視窗（slot-popover.tsx）讀
+      viewerRole,
+      roster: summary.roster,
+      activeCount: summary.activeCount,
+      minAttendance: service?.min_attendance,
+      formedAt: s.formed_at,
+      hasBookingHistory: summary.hasBookingHistory,
+      cancelDeadlineHours: service?.cancel_deadline_hours,
     }
   })
 
@@ -200,7 +223,12 @@ export default async function CalendarPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {allMembers.length > 1 && (
-            <MemberFilter members={allMembers} selectedIds={selectedIds} week={params.week} />
+            <MemberFilter
+              members={allMembers}
+              selectedIds={selectedIds}
+              week={params.week}
+              defaultSelfOnly={defaultSelfOnly}
+            />
           )}
           {hasMemberFilter && filterSummary && (
             <Link
@@ -258,6 +286,8 @@ export default async function CalendarPage({
           monthAnchor={monthStartKey}
           slots={slotDisplays}
           showMemberLabel={!viewingSelfOnly}
+          events={calendarEvents}
+          eventsLoadFailed={eventsLoadFailed}
         />
       </Suspense>
     </div>

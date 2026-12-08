@@ -2,12 +2,15 @@
 // 任務 10：取消紀錄與取消必填原因（T10-1 ～ T10-13）
 // 對應 supabase/migrations/20261126100300_bfv2_p1_functions.sql（cancel_booking、auto_cancel_group_slot）
 // 與 20261126100400_bfv2_p1_guards.sql（bookings_cancel_record_check、移除 bookings_insert／update 政策）
+// 第 2 階段（20261203100200）之後：用堂數預約一律直接已確認、學員逾期取消改為擋下（PAST_CANCEL_DEADLINE）。
+// 需要「待確認」當前置的案例改用 makePendingBooking（service role 造資料，模擬第 3 階段才會有的狀態）。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   admin,
   book,
   getBooking,
   ledgerRows,
+  makePendingBooking,
   makePurchase,
   makeService,
   makeSlot,
@@ -30,35 +33,39 @@ let soloPurchase: string
 let groupPurchase: string
 let otherCustGroupPurchase: string
 
-/** 學員預約一堂一對一（自動確認），回傳預約 id */
+/** 學員預約一堂一對一（第 2 階段起直接已確認），回傳預約 id */
 async function bookSolo(startBaseMin = WEEK_MIN) {
   const slotId = await makeSlot(ctx, {
     memberId: ctx.owner.memberId,
     serviceId: ctx.soloServiceId,
     startOffsetMin: uniqueOffset(startBaseMin),
   })
-  const { bookingId, autoConfirmed } = await book(ctx.customer.client, {
+  const { bookingId, bookingStatus } = await book(ctx.customer.client, {
     slotId,
     customerId: ctx.customer.userId,
     purchaseId: soloPurchase,
   })
-  expect(autoConfirmed).toBe(true)
+  expect(bookingStatus).toBe('confirmed')
   return { slotId, bookingId }
 }
 
-/** 學員成為團班第一位報名者（待確認），回傳預約 id */
+/**
+ * 學員在團班時段有一筆「待確認」預約，回傳預約 id。
+ * 第 2 階段起 book_with_purchase 不再產生待確認，改用 makePendingBooking 以 service role 造資料（已扣 1 堂、寫明細）。
+ */
 async function bookGroupFirst() {
   const slotId = await makeSlot(ctx, {
     memberId: ctx.owner.memberId,
     serviceId: ctx.groupServiceId,
     startOffsetMin: uniqueOffset(WEEK_MIN),
   })
-  const { bookingId, autoConfirmed } = await book(ctx.customer.client, {
+  const bookingId = await makePendingBooking({
+    tenantId: ctx.tenantId,
     slotId,
     customerId: ctx.customer.userId,
     purchaseId: groupPurchase,
   })
-  expect(autoConfirmed).toBe(false)
+  expect((await getBooking(bookingId)).status).toBe('pending')
   return { slotId, bookingId }
 }
 
@@ -114,7 +121,7 @@ describe('bfv2 P1：取消紀錄與取消必填原因', () => {
     expect(await usedCount(soloPurchase)).toBe(before)
   })
 
-  it('T10-2 學員逾期取消已確認預約（P1 過渡）：customer／forfeited，已用堂數不退', async () => {
+  it('T10-2 學員逾期取消已確認預約（第 2 階段改為擋下）：PAST_CANCEL_DEADLINE，預約與已用堂數不變', async () => {
     const { slotId, bookingId } = await bookSolo()
     await moveSlotPastDeadline(slotId, bookingId)
     const before = await usedCount(soloPurchase)
@@ -123,18 +130,20 @@ describe('bfv2 P1：取消紀錄與取消必填原因', () => {
       p_booking_id: bookingId,
       p_reason: '工作',
     })
-    expect(error).toBeNull()
+    expect(error?.message).toContain('PAST_CANCEL_DEADLINE')
 
     const b = await getBooking(bookingId)
-    expect(b.status).toBe('cancelled')
-    expect(b.cancel_category).toBe('customer')
-    expect(b.class_disposition).toBe('forfeited')
+    expect(b.status).toBe('confirmed')
+    expect(b.cancel_category).toBeNull()
+    expect(b.class_disposition).toBeNull()
     expect(await usedCount(soloPurchase)).toBe(before)
   })
 
   it('T10-3 學員取消待確認預約且已過期限（團班第一位）：refunded', async () => {
-    const { slotId, bookingId } = await bookGroupFirst()
-    await moveSlotPastDeadline(slotId, bookingId)
+    // 第 2 階段：未成班的團班時段一過「開課－取消期限」就會被排程自動取消，
+    // 所以這裡不搬時段，只把預約上存的期限改到過去（cancel_booking 讀的是預約上的期限）。
+    const { bookingId } = await bookGroupFirst()
+    await setBookingDeadline(bookingId, new Date(Date.now() - 3600_000))
     const before = await usedCount(groupPurchase)
 
     const { error } = await ctx.customer.client.rpc('cancel_booking', {
@@ -234,7 +243,7 @@ describe('bfv2 P1：取消紀錄與取消必填原因', () => {
     expect(await usedCount(groupPurchase)).toBe(before)
   })
 
-  it('T10-8 取消期限讀預約上的值：服務時數事後改為 1 小時，距開課 12 小時取消仍為 forfeited', async () => {
+  it('T10-8 取消期限讀預約上的值：服務時數事後改為 1 小時，距開課 12 小時學員取消仍被擋（PAST_CANCEL_DEADLINE）', async () => {
     // 專用服務，避免改到其他案例共用的服務
     const svc = await makeService(ctx, {
       name: 'Deadline snapshot',
@@ -270,15 +279,15 @@ describe('bfv2 P1：取消紀錄與取消必填原因', () => {
     expect(svcErr).toBeNull()
     expect((await getBooking(bookingId)).cancel_deadline_at).toBe(stored)
 
-    // 距開課 12 小時：照預約上的 24 小時期限 → 已逾期；若讀服務當下的 1 小時 → 期限內
+    // 距開課 12 小時：照預約上的 24 小時期限 → 已逾期（第 2 階段擋下）；若讀服務當下的 1 小時 → 期限內（會成功取消）
     await moveSlotPastDeadline(slotId, bookingId)
     const { error } = await ctx.customer.client.rpc('cancel_booking', {
       p_booking_id: bookingId,
       p_reason: '天氣',
     })
-    expect(error).toBeNull()
+    expect(error?.message).toContain('PAST_CANCEL_DEADLINE')
     const b = await getBooking(bookingId)
-    expect(b.class_disposition).toBe('forfeited')
+    expect(b.status).toBe('confirmed')
     expect(await usedCount(purchase)).toBe(1)
   })
 

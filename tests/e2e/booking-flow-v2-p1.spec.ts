@@ -16,6 +16,10 @@ import {
  *
  * 會寫入資料庫：測試資料全部由 bfv2-fixture.ts 在 beforeAll 建立（獨立的 bfv2e2e- 租戶與帳號），
  * afterAll 清掉；不使用、也不修改 demo 帳號的資料。每個測試只依賴 beforeAll 準備好的狀態，彼此不相依。
+ *
+ * ★ 第 2 階段（預約立即成立）已改好、尚未執行：要等第 2 階段的 SQL 在正式庫執行並部署後才能跑，
+ *   跑之前先向司令登記 e2e 席位並經 terry 同意；不可加進 .github/workflows/e2e.yml 的白名單。
+ *   「確認／拒絕」「助教操作範圍」用的待確認預約，由 bfv2-fixture.ts 用 service role 直接改成待確認（司令決定 D-2）。
  */
 
 /** 畫面上不得出現的舊用語（設計文件 §2、計畫 H1） */
@@ -144,9 +148,11 @@ test.describe('1. 學員取消預約（取消原因對話框）', () => {
     await confirmBtn.click()
     await expect(dialog).toBeHidden()
 
-    // 卡片變成已取消：你取消、原因、已退回 1 堂；沒有改期／取消按鈕
+    // 卡片變成已取消：摘要只寫「您取消」（學員端稱呼 terry 2026-12-03 定為「您」；第 2 階段起卡片不放原因，完整原因在明細頁；
+    // 依 src/app/(customer)/my-bookings/booking-display.ts 的 cancelSummaryLine）、已退回 1 堂；沒有改期／取消按鈕
     await expect(card.getByText('已取消', { exact: true })).toBeVisible()
-    await expect(card.getByText('你取消 · 原因：生病', { exact: true })).toBeVisible()
+    await expect(card.getByText('您取消', { exact: true })).toBeVisible()
+    await expect(card).not.toContainText('原因：')
     await expect(card.getByText('已退回 1 堂', { exact: true })).toBeVisible()
     await expect(card.getByRole('button', { name: '取消預約', exact: true })).toHaveCount(0)
     await expect(card.getByRole('link', { name: /改期/ })).toHaveCount(0)
@@ -162,7 +168,7 @@ test.describe('1. 學員取消預約（取消原因對話框）', () => {
     await expectNoForbiddenTerms(page)
   })
 
-  test('選「其他」填補充說明後送出，卡片顯示自填的原因', async ({ page }) => {
+  test('選「其他」填補充說明後送出，原因存進資料庫，卡片只顯示「您取消」', async ({ page }) => {
     await login(page, ctx.customer.email)
     await page.goto('/my-bookings')
     const card = customerCard(page, SVC.custCancelOther)
@@ -177,7 +183,9 @@ test.describe('1. 學員取消預約（取消原因對話框）', () => {
     await expect(dialog).toBeHidden()
 
     await expect(card.getByText('已取消', { exact: true })).toBeVisible()
-    await expect(card.getByText('你取消 · 原因：家裡臨時有事', { exact: true })).toBeVisible()
+    // 卡片只寫「您取消」，自填的原因在明細頁的取消紀錄
+    await expect(card.getByText('您取消', { exact: true })).toBeVisible()
+    await expect(card).not.toContainText('家裡臨時有事')
     await expect(card.getByText('已退回 1 堂', { exact: true })).toBeVisible()
 
     const row = await readBooking(ctx.bookings.custCancelOther)
@@ -211,15 +219,16 @@ test.describe('2. 學員端預約明細頁', () => {
     const record = customerSection(page, '取消紀錄')
     await expect(fieldValue(record, '類別')).toHaveText('學員取消')
     await expect(fieldValue(record, '原因')).toHaveText(CUSTOMER_CANCELLED_REASON)
-    await expect(fieldValue(record, '取消人')).toHaveText('你')
+    await expect(fieldValue(record, '取消人')).toHaveText('您')
     await expect(fieldValue(record, '堂數')).toHaveText('已退回 1 堂')
 
+    // 第 2 階段起預約一送出就成立，沒有「預約已確認」那一列：只剩建立、取消兩列
     const history = customerSection(page, '歷程')
-    await expect(history.locator('li')).toHaveCount(3)
-    await expect(timelineItem(history, '建立預約，使用 1 堂')).toContainText('你')
-    await expect(timelineItem(history, '預約已確認')).toContainText('教練')
+    await expect(history.locator('li')).toHaveCount(2)
+    await expect(timelineItem(history, '建立預約，使用 1 堂')).toContainText('您')
+    await expect(timelineItem(history, '預約已確認')).toHaveCount(0)
     await expect(timelineItem(history, '取消預約，已退回 1 堂')).toContainText(
-      `你 · 原因：${CUSTOMER_CANCELLED_REASON}`,
+      `您 · 原因：${CUSTOMER_CANCELLED_REASON}`,
     )
     // 新的在上：第一列是取消
     await expect(history.locator('li').first()).toContainText('取消預約')
@@ -396,11 +405,12 @@ test.describe('3. 教練（Owner）確認／拒絕／取消', () => {
 })
 
 test.describe('4. 教練端預約管理與明細頁', () => {
-  test('預約管理的篩選列有「已出席」「未出席」', async ({ page }) => {
+  test('預約管理的篩選列有「請假申請」「已出席」「未出席」', async ({ page }) => {
     await login(page, ctx.owner.email)
     await page.goto('/bookings')
     await expect(page.getByRole('heading', { level: 1, name: '預約管理' })).toBeVisible()
-    for (const label of ['全部', '待確認', '已確認', '已出席', '未出席', '已取消']) {
+    // 篩選列依 src/app/(tenant)/bookings/page.tsx 的 filters（第 2 階段多了「請假申請」）
+    for (const label of ['全部', '待確認', '已確認', '請假申請', '已出席', '未出席', '已取消']) {
       await expect(page.getByRole('link', { name: label, exact: true })).toBeVisible()
     }
     await expect(page.getByRole('link', { name: '已出席', exact: true })).toHaveAttribute(
@@ -410,6 +420,10 @@ test.describe('4. 教練端預約管理與明細頁', () => {
     await expect(page.getByRole('link', { name: '未出席', exact: true })).toHaveAttribute(
       'href',
       '/bookings?status=no_show',
+    )
+    await expect(page.getByRole('link', { name: '請假申請', exact: true })).toHaveAttribute(
+      'href',
+      '/bookings?status=leave',
     )
     await expectNoForbiddenTerms(page)
   })
@@ -429,12 +443,13 @@ test.describe('4. 教練端預約管理與明細頁', () => {
     await expect(fieldValue(record, '取消人')).toHaveText(`${ctx.customer.name}（學員）`)
     await expect(fieldValue(record, '堂數')).toHaveText('已退回 1 堂')
 
+    // 第 2 階段起沒有「預約已確認」那一列：只剩建立、取消兩列
     const history = tenantSection(page, '歷程')
-    await expect(history.locator('li')).toHaveCount(3)
+    await expect(history.locator('li')).toHaveCount(2)
     await expect(timelineItem(history, '建立預約，使用 1 堂')).toContainText(
       `${ctx.customer.name}（學員）`,
     )
-    await expect(timelineItem(history, '預約已確認')).toContainText('Owner')
+    await expect(timelineItem(history, '預約已確認')).toHaveCount(0)
     await expect(timelineItem(history, '取消預約，已退回 1 堂')).toContainText(
       `原因：${CUSTOMER_CANCELLED_REASON}`,
     )
@@ -491,7 +506,15 @@ test.describe('6. 用語', () => {
 
   test('教練端（Owner）：預約管理（各篩選）、明細頁不出現舊用語', async ({ page }) => {
     await login(page, ctx.owner.email)
-    for (const status of ['', 'pending', 'confirmed', 'completed', 'no_show', 'cancelled']) {
+    for (const status of [
+      '',
+      'pending',
+      'confirmed',
+      'leave',
+      'completed',
+      'no_show',
+      'cancelled',
+    ]) {
       await page.goto(status ? `/bookings?status=${status}` : '/bookings')
       await expect(page.getByRole('heading', { level: 1, name: '預約管理' })).toBeVisible()
       await expectNoForbiddenTerms(page)

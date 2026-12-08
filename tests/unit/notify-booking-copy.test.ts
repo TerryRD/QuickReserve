@@ -424,7 +424,8 @@ describe.each(ZONES)('預約通知內文的上課時間（執行環境時區 $tz
     expect(new Date('2026-12-02T04:00:00Z').getTimezoneOffset()).toBe(offset)
   })
 
-  it('新預約申請通知教練：內文是台灣時間', async () => {
+  // 第 2 階段：「新預約申請」改為「新預約」（預約一送出就成立），內文改寫
+  it('新預約通知教練：內文是台灣時間', async () => {
     adminFactory.mockReturnValue(
       fakeAdmin({
         bookings: [
@@ -445,12 +446,25 @@ describe.each(ZONES)('預約通知內文的上課時間（執行環境時區 $tz
     )
     await notifyBookingChange('b-1', 'created', 'u-student')
     expect(push).toHaveBeenCalledTimes(1)
-    expect(push.mock.calls[0]![1].payload.body).toBe(`陳小明 申請 一對一基礎課 (${SLOT_LABEL})`)
+    expect(push.mock.calls[0]![1].payload.body).toBe(
+      `陳小明 預約了 一對一基礎課（${SLOT_LABEL}），已成立`,
+    )
   })
 
+  // 第 2 階段：notifyGroupAutoConfirm 轉給 notifySlotFormed，要先讀時段（成班時間、教練）
   it('團班開課通知學員：內文是台灣時間', async () => {
     adminFactory.mockReturnValue(
       fakeAdmin({
+        availability_slots: [
+          {
+            id: 's-1',
+            start_at: SLOT_START_AT,
+            formed_at: '2026-12-01T10:00:00Z',
+            services: { name: '團體班' },
+            tenants: { name: '羽球王教練' },
+            tenant_members: { user_id: 'u-coach' },
+          },
+        ],
         bookings: [
           {
             id: 'b-1',
@@ -466,8 +480,11 @@ describe.each(ZONES)('預約通知內文的上課時間（執行環境時區 $tz
       }) as any,
     )
     await notifyGroupAutoConfirm('s-1')
-    expect(push).toHaveBeenCalledTimes(1)
-    expect(push.mock.calls[0]![1].payload.body).toContain(`(${SLOT_LABEL})`)
+    // 學員一則＋該時段教練一則
+    expect(push).toHaveBeenCalledTimes(2)
+    for (const [, d] of push.mock.calls) {
+      expect(d.payload.body).toContain(`（${SLOT_LABEL}）`)
+    }
   })
 
   it('團班人數不足取消：學員與教練的內文都是台灣時間', async () => {

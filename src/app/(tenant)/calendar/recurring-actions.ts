@@ -14,8 +14,11 @@ import { publicSlotsTag } from '@/lib/cache-tags'
 import { fetchActiveTemplate, fetchUnavailableEvents } from '@/lib/availability-server'
 import { effectiveAvailability } from '@/lib/availability'
 import type { Database } from '@/lib/supabase/types'
+import { readAllPages } from '@/lib/supabase/read-all'
+import { assertServiceInTenant } from '@/lib/service-ownership'
 
 const MATERIALIZE_DAYS = 90
+const EXISTING_SLOTS_READ_FAILED_MESSAGE = '目前無法確認有沒有撞到既有時段，請稍後再試'
 
 const FreqEnum = z.enum(['daily', 'weekly', 'monthly', 'every_n_days'])
 const EndConditionEnum = z.enum(['count', 'until', 'none'])
@@ -97,14 +100,7 @@ async function computeRulePreview(
   input: ParsedRuleInput,
 ): Promise<PreviewBreakdown> {
   // 1. Verify the service belongs to this tenant
-  const { data: svc } = await supabase
-    .from('services')
-    .select('id, tenant_id')
-    .eq('id', input.serviceId)
-    .maybeSingle()
-  if (!svc || svc.tenant_id !== session.tenantId) {
-    throw new AppError('SERVICE_NOT_FOUND', '服務不存在')
-  }
+  await assertServiceInTenant(supabase, input.serviceId, session.tenantId)
 
   // 2. Compute occurrences in the 90-day materialization window
   const startDate = new Date(`${input.startDate}T00:00:00+08:00`)
@@ -133,21 +129,33 @@ async function computeRulePreview(
   }
 
   // 3. Existing non-cancelled slots overlapping our range
+  // 資料庫一次最多回 1000 筆、超過不報錯，所以分頁讀到底（排序最後用 id，分頁才穩定）。
+  // 讀取失敗就擋下來（丟錯），不可當成「沒有衝突」繼續批次新增。
   const firstStart = occurrences[0]!.startAt
   const lastEnd = occurrences[occurrences.length - 1]!.endAt
-  const { data: existing } = await supabase
-    .from('availability_slots')
-    .select('id, start_at, end_at, services(name)')
-    .eq('member_id', session.memberId)
-    .gte('end_at', firstStart)
-    .lte('start_at', lastEnd)
-    .neq('status', 'cancelled')
+  const existing = await readAllPages(
+    (from, to) =>
+      supabase
+        .from('availability_slots')
+        .select('id, start_at, end_at, services(name)')
+        .eq('member_id', session.memberId)
+        .gte('end_at', firstStart)
+        .lte('start_at', lastEnd)
+        .neq('status', 'cancelled')
+        .order('start_at')
+        .order('id')
+        .range(from, to),
+    (error) => {
+      console.error('[calendar] 重複規則讀取既有時段失敗', error)
+      return new AppError('SLOTS_READ_FAILED', EXISTING_SLOTS_READ_FAILED_MESSAGE)
+    },
+  )
 
   // 4. Split occurrences into conflicts vs to-insert
   const conflicts: ConflictSlot[] = []
   const toInsert: Occurrence[] = []
   for (const occ of occurrences) {
-    const hit = (existing ?? []).find((e) => e.start_at < occ.endAt && e.end_at > occ.startAt)
+    const hit = existing.find((e) => e.start_at < occ.endAt && e.end_at > occ.startAt)
     if (hit) {
       conflicts.push({
         id: hit.id,
