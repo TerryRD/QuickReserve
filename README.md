@@ -795,7 +795,7 @@ Production 環境的 error boundary 為了不洩漏 stack trace 給使用者，�
 |------|------|------|
 | Unit | 20 | errors, safe-action, recurrence, conflicts |
 | Integration（live Supabase） | 13 | RLS 隔離、EXCLUDE 約束、recurring rules、atomic booking、staff isolation |
-| 資料庫（PGlite 本機模擬，`npm run test:db`） | 7 檔 | 全部 migration 可執行與可重跑、活動報名、預約流程 v2 第 2 階段（見「資料庫測試」） |
+| 資料庫（PGlite 本機模擬，`npm run test:db`） | 23 檔 | 全部 migration 可執行與可重跑、活動報名、預約流程 v2 第 2 階段、堂數調整與標未出席（`apply_class_delta`、`mark_no_show_bookings`）等（見「資料庫測試」） |
 
 E2E（Playwright，`tests/e2e/`）：正式站部署後只跑 `.github/workflows/e2e.yml` 白名單裡的唯讀測試檔；會寫資料的檔不在白名單，要手動跑：
 - `tests/e2e/booking-flow-v2-p1.spec.ts`（第 1 階段）＋ `tests/e2e/bfv2-fixture.ts`（測試資料的建立與清除）。
