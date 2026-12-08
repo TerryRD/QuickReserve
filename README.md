@@ -501,7 +501,7 @@ pg_cron 所需的 Vault secrets：`app_base_url`（應用 base URL）、`cron_se
 
 教練在 `/settings/profile` 可以維護：
 - **Hero 大頭照**（`tenants.avatar_url`）— 公開頁 hero 顯示成圓形 inset
-- **完整 Bio**：TipTap 編輯器（粗體 / 斜體 / 標題 / 清單 / 連結），儲存前 server-side 用 `sanitize-html` 過濾白名單以外的標籤
+- **完整 Bio**：TipTap 編輯器（粗體 / 斜體 / 標題 / 清單 / 連結），儲存前 server-side 用 `sanitize-html` 過濾白名單以外的標籤，公開頁輸出前再過濾一次（不信任資料庫內容）
 - **介紹影片**：貼 YouTube / Vimeo URL，公開頁以 iframe 嵌入；解析只接受 youtube.com、youtu.be、vimeo.com 三個 host
 - **照片 gallery**：最多 10 張（JPEG/PNG/WebP，單檔 ≤ 5 MB），存 `coach-media` Storage bucket，公開頁 grid 呈現
 

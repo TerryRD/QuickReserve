@@ -976,6 +976,74 @@ await rec.run(async () => {
     )
   }
 
+  // ---------- 6b. 送出報名的頻率限制（2026-12-07 放寬：10 分鐘 30 筆、一天 120 筆；系統檢視 E3） ----------
+  {
+    const signupFrom = async (ev: string, src: string | null) =>
+      (
+        await svc(`select public.event_signup_create($1,'同一場地',$2,1,'{}'::jsonb,$3,false) t`, [
+          ev,
+          nextPhone(),
+          src,
+        ])
+      )[0].t as string
+    const fromSrc = async (ev: string, src: string) =>
+      (
+        await q(`select count(*)::int n from event_signups where event_id=$1 and source_hash=$2`, [
+          ev,
+          src,
+        ])
+      )[0].n as number
+    const rl = await mkEv({ title: '頻率限制', capacity: 500, max: 1 })
+    const toks: string[] = []
+    for (let i = 0; i < 30; i++) toks.push(await signupFrom(rl.id, 'wifi-1'))
+    ok(
+      '同一來源 10 分鐘內第 1～30 筆都成功',
+      toks.every((t) => typeof t === 'string' && t.length === 32),
+    )
+    await err(
+      '同一來源第 31 筆 → TOO_MANY_ATTEMPTS',
+      () => signupFrom(rl.id, 'wifi-1'),
+      'TOO_MANY_ATTEMPTS',
+    )
+    ok('被擋的那筆沒有寫入', (await fromSrc(rl.id, 'wifi-1')) === 30)
+    ok('不同來源不互相影響', typeof (await signupFrom(rl.id, 'wifi-2')) === 'string')
+    const noSrc: string[] = []
+    for (let i = 0; i < 31; i++) noSrc.push(await signupFrom(rl.id, null))
+    ok(
+      '沒有來源（拿不到連線位址）不限制：連續 31 筆都成功',
+      noSrc.every((t) => typeof t === 'string'),
+    )
+
+    // 一天 120 筆：把前面的紀錄推到 10 分鐘以前，再補到 120 筆，第 121 筆擋下
+    const age = () =>
+      q(
+        `update event_signups set created_at = created_at - interval '11 minutes' where event_id=$1 and source_hash='wifi-1'`,
+        [rl.id],
+      )
+    await age()
+    ok('10 分鐘後恢復：第 31 筆成功', typeof (await signupFrom(rl.id, 'wifi-1')) === 'string')
+    for (let i = 0; i < 29; i++) await signupFrom(rl.id, 'wifi-1')
+    await age()
+    for (let i = 0; i < 30; i++) await signupFrom(rl.id, 'wifi-1')
+    await age()
+    for (let i = 0; i < 29; i++) await signupFrom(rl.id, 'wifi-1')
+    ok(
+      '一天內第 120 筆成功',
+      (await fromSrc(rl.id, 'wifi-1')) === 119 &&
+        typeof (await signupFrom(rl.id, 'wifi-1')) === 'string',
+    )
+    await err(
+      '同一來源一天內第 121 筆 → TOO_MANY_ATTEMPTS',
+      () => signupFrom(rl.id, 'wifi-1'),
+      'TOO_MANY_ATTEMPTS',
+    )
+    await q(
+      `update event_signups set created_at = created_at - interval '1 day' where event_id=$1 and source_hash='wifi-1'`,
+      [rl.id],
+    )
+    ok('一天後恢復', typeof (await signupFrom(rl.id, 'wifi-1')) === 'string')
+  }
+
   // ---------- 7. 查詢我的報名 ----------
   const find = async (ev: string, phone: string, name: string, src: string | null = null) =>
     (await svc(`select public.event_signup_find($1,$2,$3,$4) t`, [ev, phone, name, src]))[0].t
@@ -1007,21 +1075,21 @@ await rec.run(async () => {
     const live = await signup(e.id, 1, false, '0933000001', '林一')
     ok('有有效的 → 回有效的那一筆', (await find(e.id, '0933000001', '林一')) === live)
 
-    // 次數限制
+    // 次數限制：10 分鐘 30 次（2026-12-07 從 5 放寬，系統檢視 E3）
     const r: unknown[] = []
-    for (let i = 0; i < 4; i++) r.push(await find(e.id, '0933000001', '林一', 'src-a'))
-    r.push(await find(e.id, '0999999999', '查不到', 'src-a')) // 第 5 次：查不到也計數
+    for (let i = 0; i < 29; i++) r.push(await find(e.id, '0933000001', '林一', 'src-a'))
+    r.push(await find(e.id, '0999999999', '查不到', 'src-a')) // 第 30 次：查不到也計數
     ok(
-      '同一來源第 1～5 次可查（第 5 次查不到回 null）',
-      r.slice(0, 4).every((t) => t === live) && r[4] === null,
+      '同一來源第 1～30 次可查（第 30 次查不到回 null）',
+      r.slice(0, 29).every((t) => t === live) && r[29] === null,
     )
-    ok('查不到也計數：紀錄 5 筆', (await lookups(e.id, 'src-a')) === 5)
+    ok('查不到也計數：紀錄 30 筆', (await lookups(e.id, 'src-a')) === 30)
     await err(
-      '同一來源第 6 次 → TOO_MANY_ATTEMPTS',
+      '同一來源第 31 次 → TOO_MANY_ATTEMPTS',
       () => find(e.id, '0933000001', '林一', 'src-a'),
       'TOO_MANY_ATTEMPTS',
     )
-    ok('被擋的那次不寫紀錄', (await lookups(e.id, 'src-a')) === 5)
+    ok('被擋的那次不寫紀錄', (await lookups(e.id, 'src-a')) === 30)
     ok('不同來源不互相影響', (await find(e.id, '0933000001', '林一', 'src-b')) === live)
     const e2 = await mkEv({ title: '查詢2' })
     ok(
@@ -1038,7 +1106,7 @@ await rec.run(async () => {
       '沒帶來源時不計數',
       (await find(e.id, '0933000001', '林一')) === live &&
         (await q(`select count(*)::int n from event_lookup_attempts where event_id=$1`, [e.id]))[0]
-          .n === 7,
+          .n === 32,
     )
     await err(
       '教練不能直接讀查詢紀錄',

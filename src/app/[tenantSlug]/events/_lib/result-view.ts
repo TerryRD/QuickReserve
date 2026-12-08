@@ -24,6 +24,31 @@ export type ResultHeadline =
   | 'expired'
   | 'cancelled'
 
+/**
+ * 逾期釋出（轉帳）的報名，目前還能不能靠補填末 5 碼恢復：
+ * available＝名額夠；full＝已額滿，補填也會被資料庫擋下；unknown＝查不到名額（當成不能轉帳，不冒險）。
+ * 資料庫要等報名者填了末 5 碼才檢查名額（event_signup_report_transfer 的 HOLD_EXPIRED_FULL），
+ * 所以畫面要先查，額滿或查不到時不顯示收款帳號，免得報名者轉了帳才知道恢復不了。
+ */
+export type ExpiredSeatState = 'available' | 'full' | 'unknown'
+
+/** 這筆要不要先查名額（只有轉帳、逾期釋出、活動沒取消時才要） */
+export function needsExpiredSeatCheck(r: SignupResult, now: Date): boolean {
+  return (
+    r.signup.payment_method === 'transfer' &&
+    r.event.status !== 'cancelled' &&
+    effectiveSignupStatus(r.signup, now) === 'expired'
+  )
+}
+
+/**
+ * 名額夠不夠恢復這一筆：已佔名額（不含這一筆，逾期釋出不佔名額）＋這筆的人數 ≤ 名額上限。
+ * 與資料庫 event_signup_report_transfer 的判斷相同（event_seats_taken + headcount > capacity → 額滿）。
+ */
+export function expiredSeatState(capacity: number, seatsTaken: number, headcount: number) {
+  return seatsTaken + headcount > capacity ? ('full' as const) : ('available' as const)
+}
+
 export type ResultView = {
   status: SignupStatus
   headline: ResultHeadline
@@ -49,6 +74,8 @@ export type ResultView = {
   showOnsiteAmount: boolean
   /** 轉帳待付款：保留期限 */
   showHoldDeadline: boolean
+  /** 逾期釋出（轉帳、活動沒取消）時的名額狀態；其他情況是 null */
+  expiredSeats: ExpiredSeatState | null
 }
 
 /** 台灣時間的月/日，例：12/18 */
@@ -68,20 +95,31 @@ function headlineOf(r: SignupResult, status: SignupStatus, started: boolean): Re
   }
 }
 
-export function resultView(r: SignupResult, now: Date): ResultView {
+/**
+ * expiredSeats：逾期釋出時查到的名額狀態（見 needsExpiredSeatCheck）。沒查、查不到一律當 unknown，
+ * 不顯示收款帳號與末 5 碼欄位（失敗時擋住，不讓報名者在不確定有沒有名額時轉帳）。
+ */
+export function resultView(
+  r: SignupResult,
+  now: Date,
+  expiredSeats: ExpiredSeatState = 'unknown',
+): ResultView {
   const status = effectiveSignupStatus(r.signup, now)
   const nowMs = now.getTime()
   const eventCancelled = r.event.status === 'cancelled'
   const started = new Date(r.event.start_at).getTime() <= nowMs
   const ended = new Date(r.event.end_at).getTime() <= nowMs
   const isTransfer = r.signup.payment_method === 'transfer'
-  // 還沒付款、需要轉帳的狀態
-  const needsTransfer = isTransfer && (status === 'awaiting_transfer' || status === 'expired')
   const active = !eventCancelled && status !== 'cancelled'
+  // 逾期釋出：只有確定還有名額時，才請報名者轉帳並補填末 5 碼
+  const expiredSeatsView = active && isTransfer && status === 'expired' ? expiredSeats : null
+  const canReclaim = expiredSeatsView === 'available'
+  // 還沒付款、需要轉帳的狀態
+  const needsTransfer = isTransfer && (status === 'awaiting_transfer' || canReclaim)
 
   let last5Mode: ResultView['last5Mode'] = null
   if (active && isTransfer) {
-    if (status === 'awaiting_transfer' || status === 'expired') last5Mode = 'first'
+    if (status === 'awaiting_transfer' || canReclaim) last5Mode = 'first'
     else if (status === 'transfer_reported') last5Mode = 'edit'
   }
 
@@ -116,5 +154,6 @@ export function resultView(r: SignupResult, now: Date): ResultView {
       status === 'cancelled' && r.signup.cancelled_by === 'tenant' ? r.signup.cancel_reason : null,
     showOnsiteAmount: active && status === 'registered' && r.signup.payment_method === 'onsite',
     showHoldDeadline: active && status === 'awaiting_transfer' && r.signup.hold_expires_at !== null,
+    expiredSeats: expiredSeatsView,
   }
 }
