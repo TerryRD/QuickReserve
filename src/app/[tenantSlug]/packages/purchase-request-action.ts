@@ -5,8 +5,9 @@ import { revalidatePath } from 'next/cache'
 import { actionClient } from '@/lib/safe-action'
 import { requireSession } from '@/lib/auth/get-session'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { AppError, NotFoundError } from '@/lib/errors'
+import { NotFoundError } from '@/lib/errors'
 import { notifyPurchaseRequested } from '@/lib/notify-booking'
+import { toPurchaseAppError } from '@/lib/purchase-guard-errors'
 
 const RequestSchema = z.object({
   packageId: z.string().uuid(),
@@ -58,7 +59,7 @@ export const requestPurchaseAction = actionClient
       .select('id')
       .single()
     if (error || !created) {
-      throw new AppError('REQUEST_FAILED', error?.message ?? '購買申請送出失敗')
+      throw toPurchaseAppError('request', error)
     }
 
     void notifyPurchaseRequested(created.id)

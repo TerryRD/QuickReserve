@@ -35,7 +35,8 @@
 --
 -- 已知的 1 筆不一致舊資料（司令 2026-12-07 用唯讀連線查到；本檔不改它）：
 --   customer_purchases 129bc2e9-98fd-4637-a741-5f372453d26e：待審、1 堂、0 已用，2026-06-05 建立，
---   掛的方案屬於別的團隊、服務也不同。執行本檔後，Owner 按「核准」會被擋下（PACKAGE_MISMATCH，畫面顯示核准失敗），
+--   掛的方案屬於別的團隊、服務也不同。執行本檔後，Owner 按「核准」會被擋下（資料庫回 PACKAGE_MISMATCH；畫面顯示
+--   「這筆申請的方案不屬於您的團隊，或和課程對不上，所以無法核准。請按「拒絕」，再請學員從方案頁重新申請。」），
 --   按「拒絕」照常可以。處理方式：請 Owner 拒絕這筆，學員要買再從方案頁重新送出。
 --   錯誤代碼都是 P0001；錯誤的 detail 只給程式記錄用，不顯示給使用者。
 --
@@ -43,7 +44,7 @@
 --   新程式（本 PR）在新增時段、建立／修改方案前，自己先檢查服務是不是本團隊的，用白話擋下；
 --   資料庫這一道擋的是「不經畫面直接寫資料庫」。正常操作不會碰到這三個錯誤代碼。
 --
--- 執行前先確認（唯讀；四個數字，對照下面寫的正式庫結果）：
+-- 執行前先確認（唯讀；五個數字，對照下面寫的正式庫結果）：
 --   select
 --     (select count(*) from public.customer_purchases cp join public.services s on s.id = cp.service_id
 --       where s.tenant_id <> cp.tenant_id) as purchase_mismatch,
@@ -52,8 +53,12 @@
 --     (select count(*) from public.availability_slots sl join public.services s on s.id = sl.service_id
 --       where s.tenant_id <> sl.tenant_id) as slot_mismatch,
 --     (select count(*) from public.recurring_rules r join public.services s on s.id = r.service_id
---       where s.tenant_id <> r.tenant_id) as rule_mismatch;
---   -- 2026-12-07 正式庫結果：0、1、0、0（purchase_package_mismatch 那 1 筆見上面「已知的 1 筆不一致舊資料」）。
+--       where s.tenant_id <> r.tenant_id) as rule_mismatch,
+--     (select count(*) from public.bookings b join public.services s on s.id = b.service_id
+--       where s.tenant_id <> b.tenant_id) as booking_mismatch;
+--   -- booking_mismatch：退回時 refund_class 用預約上的團隊與服務發補堂，這個是 0，⑤ 與取消退回就不會被本檔擋下。
+--   -- 2026-12-07 正式庫結果：前四個 0、1、0、0（purchase_package_mismatch 那 1 筆見上面「已知的 1 筆不一致舊資料」）；
+--   --   booking_mismatch 預期 0（12/8 補上這一句，請司令代跑）。
 --   -- 執行當天若數字比這多，先停下來回報，不要執行。
 --
 -- 執行後驗證（唯讀）：

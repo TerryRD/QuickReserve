@@ -688,8 +688,10 @@ select
   (select count(*) from public.availability_slots sl join public.services s on s.id = sl.service_id
     where s.tenant_id <> sl.tenant_id) as slot_mismatch,
   (select count(*) from public.recurring_rules r join public.services s on s.id = r.service_id
-    where s.tenant_id <> r.tenant_id) as rule_mismatch;
--- 預期：0、1、0、0（12/7 司令查的結果；那 1 筆見下面說明）。比這多就先停下來告訴司令
+    where s.tenant_id <> r.tenant_id) as rule_mismatch,
+  (select count(*) from public.bookings b join public.services s on s.id = b.service_id
+    where s.tenant_id <> b.tenant_id) as booking_mismatch;
+-- 預期：0、1、0、0、0（前四個是 12/7 司令查的結果，那 1 筆見下面說明；最後一個是退回發補堂會用到的預約）。比這多就先停下來告訴司令
 ```
 
 - [ ] 執行 `20261207100000_purchase_tenant_guard.sql`，沒有錯誤訊息
@@ -705,7 +707,7 @@ select to_regprocedure('public.customer_purchases_guard()') is not null,
 
 - [ ] 結果都符合
 
-> 那 1 筆舊資料（購買 129bc2e9…，待審、掛的方案屬於別的團隊）：執行後 Owner 按「核准」會失敗，按「拒絕」照常。請 Owner 拒絕這筆，學員要買再從方案頁重新送出。
+> 那 1 筆舊資料（購買 129bc2e9…，待審、掛的方案屬於別的團隊）：執行後 Owner 按「核准」會看到「這筆申請的方案不屬於您的團隊，或和課程對不上，所以無法核准。請按「拒絕」，再請學員從方案頁重新申請。」，按「拒絕」照常。請 Owner 拒絕這筆，學員要買再從方案頁重新送出。
 
 還原（程式不用退版；新程式自己會先檢查服務）：
 
