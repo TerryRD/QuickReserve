@@ -34,6 +34,38 @@ describe('safePath', () => {
     expect(safePath('/\\\\evil.com')).toBe('/')
   })
 
+  it('blocks tab / newline bypass (URL parser strips them → //evil.com)', () => {
+    expect(safePath('/\t/evil.com')).toBe('/')
+    expect(safePath('/\n/evil.com')).toBe('/')
+    expect(safePath('/\r\n/evil.com')).toBe('/')
+    expect(safePath('/\t\\evil.com')).toBe('/')
+    expect(safePath('/dashboard\t')).toBe('/')
+    expect(safePath('/foo\u0000bar')).toBe('/')
+    expect(safePath('/foo\u007fbar')).toBe('/')
+  })
+
+  it('blocks percent-encoded control characters', () => {
+    expect(safePath('/%09/evil.com')).toBe('/')
+    expect(safePath('/%0a/evil.com')).toBe('/')
+    expect(safePath('/%0D%0A/evil.com')).toBe('/')
+    expect(safePath('/foo?x=%00')).toBe('/')
+    expect(safePath('/foo%7f')).toBe('/')
+  })
+
+  it('blocks encoded slash / backslash right after the leading /', () => {
+    expect(safePath('/%2F/evil.com')).toBe('/')
+    expect(safePath('/%2fevil.com')).toBe('/')
+    expect(safePath('/%5Cevil.com')).toBe('/')
+    expect(safePath('/%5c/evil.com')).toBe('/')
+  })
+
+  it('still allows normal paths with ordinary encoded characters', () => {
+    expect(safePath('/foo?q=%2F')).toBe('/foo?q=%2F')
+    expect(safePath('/search?q=a%20b')).toBe('/search?q=a%20b')
+    expect(safePath('/coach/%E6%95%99%E7%B7%B4')).toBe('/coach/%E6%95%99%E7%B7%B4')
+    expect(safePath('/foo/%2Fbar')).toBe('/foo/%2Fbar')
+  })
+
   it('does NOT block paths that contain // mid-string', () => {
     // Only the prefix matters — /foo//bar is a valid internal path
     expect(safePath('/foo//bar')).toBe('/foo//bar')
