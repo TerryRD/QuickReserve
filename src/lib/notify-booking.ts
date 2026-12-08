@@ -1006,8 +1006,9 @@ export async function loadTenantMember(
  * 不發的情況：新時段沒有綁定帳號的教練、新舊時段是同一位教練、新時段的教練就是做這次改期的人。
  * 讀不到做改期的人（舊預約沒有 cancelled_by）時，只要新舊時段的教練不同就發。
  * 失敗只記錄、不往外丟（學員那則已經發了）。紀錄只記 id。
+ * 另由 notify-leave 的 notifyLeaveResolved（同意請假改期）呼叫。
  */
-async function notifyRescheduledNewCoach(
+export async function notifyRescheduledNewCoach(
   admin: Admin,
   input: {
     tenantId: string

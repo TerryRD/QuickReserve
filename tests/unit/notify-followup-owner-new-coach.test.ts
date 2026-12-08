@@ -479,3 +479,173 @@ describe('notifyRescheduled（教練代改期）：通知新時段的教練', ()
     for (const pii of [PHONE, '陳小明', '王教練']) expect(logged).not.toContain(pii)
   })
 })
+
+// ---------------------------------------------------------------------------
+// 3. 同意請假改期到別的教練的時段 → 新時段的教練（系統檢視資安報告第 12 條）
+// ---------------------------------------------------------------------------
+
+describe('notifyLeaveResolved（同意改期）：通知新時段的教練', () => {
+  const REQUEST = {
+    id: 'req-1',
+    tenant_id: 't-1',
+    booking_id: 'b-1',
+    customer_id: 'u-student',
+    reason: '家裡臨時有事',
+    status: 'approved_reschedule',
+    handle_note: null,
+    handled_by: 'u-owner',
+    handled_by_system: false,
+    customers: { display_name: '陳小明', phone: PHONE },
+    tenants: { name: '羽球王教練' },
+    requested_slot: { start_at: '2026-12-06T06:00:00Z' },
+    bookings: {
+      class_disposition: null,
+      services: { name: '一對一基礎課' },
+      availability_slots: {
+        start_at: '2026-12-03T11:00:00Z',
+        tenant_members: { user_id: 'u-coach-a' },
+      },
+    },
+  }
+  const newBooking = (newCoach: string | null = 'u-coach-b') => ({
+    id: 'b-new',
+    rescheduled_from_booking_id: 'b-1',
+    availability_slots: {
+      start_at: '2026-12-06T06:00:00Z',
+      tenant_members: { user_id: newCoach },
+    },
+  })
+  const MEMBERS = [
+    member('u-owner', 'owner', { display_name: '王教練' }),
+    member('u-coach-a', 'staff', { display_name: '林助教' }),
+  ]
+
+  it('Owner 同意改到 B 教練的時段 → 學員＋B 教練；沿用改期通知文字、不寫原因，連到教練端新預約', async () => {
+    useAdmin({ leave_requests: [REQUEST], bookings: [newBooking()], tenant_members: MEMBERS })
+    await notifyLeaveResolved('req-1')
+
+    expect(recipients()).toEqual(['u-student', 'u-coach-b'])
+    expect(callTo('u-coach-b')).toEqual({
+      userId: 'u-coach-b',
+      type: 'booking_rescheduled',
+      payload: {
+        title: '有預約改到您的時段',
+        body: `王教練 把 陳小明 的 一對一基礎課 從 ${TIME} 改到您 ${NEW_TIME} 的時段。`,
+        url: '/bookings/b-new',
+        tag: 'booking-b-new-new-coach',
+      },
+      relatedId: 'b-new',
+    })
+    // 學員那則不變：連到學員端的新預約
+    expect(callTo('u-student')!.payload.url).toBe('/my-bookings/b-new')
+  })
+
+  it('助教（原時段的教練）同意改到 B 教練的時段 → 學員、Owner、B 教練各一則', async () => {
+    useAdmin({
+      leave_requests: [{ ...REQUEST, handled_by: 'u-coach-a' }],
+      bookings: [newBooking()],
+      tenant_members: MEMBERS,
+    })
+    await notifyLeaveResolved('req-1')
+    expect(recipients()).toEqual(['u-student', 'u-owner', 'u-coach-b'])
+    expect(callTo('u-coach-b')!.payload.body.startsWith('林助教 把 陳小明')).toBe(true)
+  })
+
+  it('助教同意改到 Owner 的時段 → Owner 只收「助教同意了請假申請（改期）」一則，不另收改期通知', async () => {
+    useAdmin({
+      leave_requests: [{ ...REQUEST, handled_by: 'u-coach-a' }],
+      bookings: [newBooking('u-owner')],
+      tenant_members: MEMBERS,
+    })
+    await notifyLeaveResolved('req-1')
+    expect(recipients()).toEqual(['u-student', 'u-owner'])
+    expect(callTo('u-owner')!.payload).toMatchObject({
+      title: '助教同意了請假申請（改期）',
+      url: '/bookings/b-new',
+    })
+    for (const [, d] of push.mock.calls) expect(d.payload.title).not.toBe('有預約改到您的時段')
+  })
+
+  it('助教同意改到 Owner 的時段、但查不到成員資料（Owner 沒收到負責人那則）→ Owner 改收改期通知，仍只有一則', async () => {
+    useAdmin(
+      {
+        leave_requests: [{ ...REQUEST, handled_by: 'u-coach-a' }],
+        bookings: [newBooking('u-owner')],
+      },
+      ['tenant_members'],
+    )
+    await notifyLeaveResolved('req-1')
+    expect(recipients()).toEqual(['u-student', 'u-owner'])
+    expect(callTo('u-owner')!.payload.title).toBe('有預約改到您的時段')
+  })
+
+  it('Owner 同意改到另一位 Owner 的時段 → 那位 Owner 收到改期通知（Owner 處理不發負責人那則）', async () => {
+    useAdmin({
+      leave_requests: [REQUEST],
+      bookings: [newBooking('u-owner-2')],
+      tenant_members: [...MEMBERS, member('u-owner-2', 'owner')],
+    })
+    await notifyLeaveResolved('req-1')
+    expect(recipients()).toEqual(['u-student', 'u-owner-2'])
+    expect(callTo('u-owner-2')!.payload.title).toBe('有預約改到您的時段')
+  })
+
+  it('新時段的教練就是處理的人 → 不發給他', async () => {
+    useAdmin({
+      leave_requests: [REQUEST],
+      bookings: [newBooking('u-owner')],
+      tenant_members: MEMBERS,
+    })
+    await notifyLeaveResolved('req-1')
+    expect(recipients()).toEqual(['u-student'])
+  })
+
+  it('改到同一位教練的其他時段 → 不發', async () => {
+    useAdmin({
+      leave_requests: [REQUEST],
+      bookings: [newBooking('u-coach-a')],
+      tenant_members: MEMBERS,
+    })
+    await notifyLeaveResolved('req-1')
+    expect(recipients()).toEqual(['u-student'])
+  })
+
+  it('新時段沒有綁定帳號的教練 → 只發學員', async () => {
+    useAdmin({ leave_requests: [REQUEST], bookings: [newBooking(null)], tenant_members: MEMBERS })
+    await notifyLeaveResolved('req-1')
+    expect(recipients()).toEqual(['u-student'])
+  })
+
+  it('找不到新預約、讀新預約失敗 → 不發給新教練，學員照發（連原預約）', async () => {
+    useAdmin({ leave_requests: [REQUEST], tenant_members: MEMBERS })
+    await notifyLeaveResolved('req-1')
+    useAdmin({ leave_requests: [REQUEST], tenant_members: MEMBERS }, ['bookings'])
+    await notifyLeaveResolved('req-1')
+    expect(recipients()).toEqual(['u-student', 'u-student'])
+    expect(callTo('u-student')!.payload.url).toBe('/my-bookings/b-1')
+  })
+
+  it('同意退回、不同意 → 不發給新教練（即使查得到改期而來的預約）', async () => {
+    for (const status of ['approved_refund', 'rejected']) {
+      useAdmin({
+        leave_requests: [{ ...REQUEST, status, handle_note: '好的' }],
+        bookings: [newBooking()],
+        tenant_members: MEMBERS,
+      })
+      await notifyLeaveResolved('req-1')
+    }
+    expect(recipients()).not.toContain('u-coach-b')
+  })
+
+  it('推播給新時段教練丟錯 → 不往外丟；紀錄不含電話與姓名', async () => {
+    useAdmin({ leave_requests: [REQUEST], bookings: [newBooking()], tenant_members: MEMBERS })
+    push.mockImplementation(async (_admin, d) => {
+      if (d.userId === 'u-coach-b') throw new Error('push down')
+      return { sent: 1, failed: 0, removed: 0 }
+    })
+    await expect(notifyLeaveResolved('req-1')).resolves.toBeUndefined()
+    expect(console.error).toHaveBeenCalled()
+    const logged = JSON.stringify(vi.mocked(console.error).mock.calls)
+    for (const pii of [PHONE, '陳小明', '王教練']) expect(logged).not.toContain(pii)
+  })
+})
