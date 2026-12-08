@@ -6,6 +6,7 @@ import { actionClient } from '@/lib/safe-action'
 import { requireTenantOwner } from '@/lib/auth/get-session'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { AppError, NotFoundError } from '@/lib/errors'
+import { assertServiceInTenant } from '@/lib/service-ownership'
 
 const CreatePackageSchema = z.object({
   serviceId: z.string().uuid(),
@@ -20,6 +21,7 @@ export const createPackageAction = actionClient
   .action(async ({ parsedInput }) => {
     const session = await requireTenantOwner()
     const supabase = await createSupabaseServerClient()
+    await assertServiceInTenant(supabase, parsedInput.serviceId, session.tenantId)
     const { data, error } = await supabase
       .from('service_packages')
       .insert({
@@ -50,6 +52,7 @@ export const updatePackageAction = actionClient
       .eq('id', parsedInput.id)
       .maybeSingle()
     if (!existing || existing.tenant_id !== session.tenantId) throw new NotFoundError('N 堂課')
+    await assertServiceInTenant(supabase, parsedInput.serviceId, session.tenantId)
 
     const { error } = await supabase
       .from('service_packages')

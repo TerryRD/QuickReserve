@@ -15,6 +15,7 @@ import { fetchActiveTemplate, fetchUnavailableEvents } from '@/lib/availability-
 import { effectiveAvailability } from '@/lib/availability'
 import type { Database } from '@/lib/supabase/types'
 import { readAllPages } from '@/lib/supabase/read-all'
+import { assertServiceInTenant } from '@/lib/service-ownership'
 
 const MATERIALIZE_DAYS = 90
 const EXISTING_SLOTS_READ_FAILED_MESSAGE = '目前無法確認有沒有撞到既有時段，請稍後再試'
@@ -99,14 +100,7 @@ async function computeRulePreview(
   input: ParsedRuleInput,
 ): Promise<PreviewBreakdown> {
   // 1. Verify the service belongs to this tenant
-  const { data: svc } = await supabase
-    .from('services')
-    .select('id, tenant_id')
-    .eq('id', input.serviceId)
-    .maybeSingle()
-  if (!svc || svc.tenant_id !== session.tenantId) {
-    throw new AppError('SERVICE_NOT_FOUND', '服務不存在')
-  }
+  await assertServiceInTenant(supabase, input.serviceId, session.tenantId)
 
   // 2. Compute occurrences in the 90-day materialization window
   const startDate = new Date(`${input.startDate}T00:00:00+08:00`)
