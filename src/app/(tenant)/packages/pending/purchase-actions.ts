@@ -7,6 +7,7 @@ import { requireTenantMember } from '@/lib/auth/get-session'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { AppError, NotFoundError } from '@/lib/errors'
 import { notifyPurchaseDecision } from '@/lib/notify-booking'
+import { toPurchaseAppError } from '@/lib/purchase-guard-errors'
 
 const ApproveSchema = z.object({ id: z.string().uuid() })
 
@@ -44,7 +45,7 @@ export const approvePurchaseAction = actionClient
         expires_at: expiresAt,
       })
       .eq('id', parsedInput.id)
-    if (error) throw new AppError('APPROVE_FAILED', error.message)
+    if (error) throw toPurchaseAppError('approve', error)
 
     void notifyPurchaseDecision(parsedInput.id, 'approved', session.userId)
     revalidatePath('/packages/pending')
@@ -80,7 +81,7 @@ export const rejectPurchaseAction = actionClient
         rejected_reason: parsedInput.reason,
       })
       .eq('id', parsedInput.id)
-    if (error) throw new AppError('REJECT_FAILED', error.message)
+    if (error) throw toPurchaseAppError('reject', error)
 
     void notifyPurchaseDecision(parsedInput.id, 'rejected', session.userId)
     revalidatePath('/packages/pending')

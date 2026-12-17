@@ -2,6 +2,7 @@
 // 任務 11：權限（設計文件 §12）與讀取範圍（T11-1 ～ T11-12）
 // 對應 supabase/migrations/20261126100000_bfv2_p1_new_tables.sql（三張新表的 RLS 與權限）
 // 與 20261126100300_bfv2_p1_functions.sql（confirm／cancel／reschedule 的身分判斷、輔助函式權限）
+// 第 2 階段（20261203100200）之後：待確認預約改用 makePendingBooking 造資料；要改期成功的案例改用已確認的預約。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/types'
@@ -12,6 +13,7 @@ import {
   getBooking,
   ledgerRows,
   makeOwnerOfNewTenant,
+  makePendingBooking,
   makePurchase,
   makeSlot,
   setupBfv2,
@@ -42,16 +44,31 @@ async function slotOf(memberId: string, serviceId: string) {
   return makeSlot(ctx, { memberId, serviceId, startOffsetMin: uniqueOffset(WEEK_MIN) })
 }
 
-/** 學員在指定成員的團班時段報名（第一位 → 待確認） */
+/**
+ * 學員在指定成員的團班時段有一筆「待確認」預約。
+ * 第 2 階段起 book_with_purchase 一律直接已確認，待確認改用 makePendingBooking 以 service role 造資料（模擬第 3 階段）。
+ */
 async function pendingOn(memberId: string, who: 'customer' | 'otherCustomer' = 'customer') {
   const slotId = await slotOf(memberId, ctx.groupServiceId)
   const user = who === 'customer' ? ctx.customer : ctx.otherCustomer
-  const { bookingId, autoConfirmed } = await book(user.client, {
+  const bookingId = await makePendingBooking({
+    tenantId: ctx.tenantId,
     slotId,
     customerId: user.userId,
     purchaseId: who === 'customer' ? custGroupPurchase : otherGroupPurchase,
   })
-  expect(autoConfirmed).toBe(false)
+  return { slotId, bookingId }
+}
+
+/** 學員在指定成員的團班時段預約（第 2 階段：直接已確認；第一位不會成班） */
+async function confirmedOn(memberId: string) {
+  const slotId = await slotOf(memberId, ctx.groupServiceId)
+  const { bookingId, bookingStatus } = await book(ctx.customer.client, {
+    slotId,
+    customerId: ctx.customer.userId,
+    purchaseId: custGroupPurchase,
+  })
+  expect(bookingStatus).toBe('confirmed')
   return { slotId, bookingId }
 }
 
@@ -194,7 +211,8 @@ describe('bfv2 P1：權限與讀取範圍', () => {
     expect(forbidden?.message).toContain('FORBIDDEN')
     expect((await getBooking(onB)).status).toBe('pending')
 
-    const { bookingId: onA } = await pendingOn(ctx.staffA.memberId)
+    // 第 2 階段：待確認不可改期（PENDING_CANNOT_RESCHEDULE），成功的那一半改用已確認的預約
+    const { bookingId: onA } = await confirmedOn(ctx.staffA.memberId)
     const toB = await slotOf(ctx.staffB.memberId, ctx.groupServiceId)
     const { data, error } = await ctx.staffA.client.rpc('reschedule_booking', {
       p_old_booking_id: onA,
@@ -211,14 +229,15 @@ describe('bfv2 P1：權限與讀取範圍', () => {
   })
 
   it('T11-7 教練代改期未填原因 → REASON_REQUIRED；學員自己改期未填原因 → 成功', async () => {
-    const { bookingId } = await pendingOn(ctx.owner.memberId)
+    // 第 2 階段：待確認不可改期，改用已確認的預約
+    const { bookingId } = await confirmedOn(ctx.owner.memberId)
     const target = await slotOf(ctx.owner.memberId, ctx.groupServiceId)
     const { error: ownerErr } = await ctx.owner.client.rpc('reschedule_booking', {
       p_old_booking_id: bookingId,
       p_new_slot_id: target,
     })
     expect(ownerErr?.message).toContain('REASON_REQUIRED')
-    expect((await getBooking(bookingId)).status).toBe('pending')
+    expect((await getBooking(bookingId)).status).toBe('confirmed')
 
     const { error: custErr } = await ctx.customer.client.rpc('reschedule_booking', {
       p_old_booking_id: bookingId,
@@ -456,7 +475,8 @@ describe('bfv2 P1：權限與讀取範圍', () => {
 
     expect(await ledgerRows(custGroupPurchase)).toEqual(ledgerBefore)
     expect(await activityFor(bookingId)).toEqual(activityBefore)
-    expect((await getBooking(bookingId)).status).toBe('pending')
+    // 第 2 階段：book_with_purchase 直接已確認（原本第一位是待確認）
+    expect((await getBooking(bookingId)).status).toBe('confirmed')
   })
 
   it('T11-12 平台設定可讀：學員讀得到五個常用取消原因', async () => {

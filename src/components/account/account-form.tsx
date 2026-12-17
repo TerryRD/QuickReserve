@@ -87,7 +87,7 @@ export default function AccountForm({
         </p>
       </div>
 
-      <Section title="姓名" eng="NAME" hint="顯示在側欄/頂部，代表目前登入的你。">
+      <Section title="姓名" eng="NAME" hint="顯示在側欄/頂部，代表目前登入的您。">
         <form
           onSubmit={(e) => {
             e.preventDefault()

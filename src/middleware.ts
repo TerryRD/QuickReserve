@@ -38,6 +38,9 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith('/staff') ||
     pathname.startsWith('/customers') ||
     pathname.startsWith('/packages') ||
+    // 活動（教練端）：只比對 /events 本身與底下的路徑，不連帶擋 slug 以 events 開頭的教練公開頁
+    pathname === '/events' ||
+    pathname.startsWith('/events/') ||
     pathname.startsWith('/my-bookings') ||
     pathname.startsWith('/my-notifications') ||
     pathname.startsWith('/settings') ||

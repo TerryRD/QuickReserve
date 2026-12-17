@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { NotificationDispatch } from '@/lib/push'
 
 const webpushMock = vi.hoisted(() => ({
   setVapidDetails: vi.fn(),
@@ -12,6 +13,8 @@ type Call = {
   table: string
   op: Op
   values?: unknown
+  /** select 讀了哪些欄位 */
+  columns?: string
   filters: { kind: 'eq' | 'is'; col: string; val: unknown }[]
 }
 
@@ -21,6 +24,10 @@ type Options = {
   subs?: { id: string; endpoint: string; p256dh: string; auth: string }[]
   insertError?: boolean
   insertThrows?: boolean
+  /** 讀推播設定時回 error */
+  prefsError?: boolean
+  /** 讀推播設定時丟例外 */
+  prefsThrows?: boolean
 }
 
 /** 假的 Supabase client：記下每一次 from(...) 的操作與條件，依表名回傳設定好的結果 */
@@ -38,14 +45,19 @@ function fakeSupabase(opts: Options = {}) {
           if (opts.insertThrows) throw new Error('連線中斷')
           return { data: null, error: opts.insertError ? { message: '寫入失敗' } : null }
         }
-        if (table === 'notification_preferences') return { data: opts.prefs ?? null, error: null }
+        if (table === 'notification_preferences') {
+          if (opts.prefsThrows) throw new Error('連線中斷')
+          if (opts.prefsError) return { data: null, error: { message: '讀取失敗' } }
+          return { data: opts.prefs ?? null, error: null }
+        }
         if (table === 'push_subscriptions' && call.op === 'select') {
           return { data: opts.subs ?? [], error: null }
         }
         return { data: null, error: null }
       }
       const builder: Record<string, unknown> = {
-        select() {
+        select(columns?: string) {
+          call.columns = columns
           return builder
         },
         insert(values: unknown) {
@@ -71,7 +83,11 @@ function fakeSupabase(opts: Options = {}) {
           return builder
         },
         maybeSingle() {
-          return Promise.resolve(result())
+          try {
+            return Promise.resolve(result())
+          } catch (e) {
+            return Promise.reject(e)
+          }
         },
         then(resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) {
           try {
@@ -92,17 +108,34 @@ function fakeSupabase(opts: Options = {}) {
 
 const SUB = { id: 'sub-1', endpoint: 'https://push.example/1', p256dh: 'p', auth: 'a' }
 
+/** 勾選表全開、沒有勿擾時段 */
+const WEB_PUSH_ALL_ON = {
+  booking_created: true,
+  booking_confirmed: true,
+  booking_cancelled: true,
+  booking_rescheduled: true,
+  package_request: true,
+  package_approved: true,
+  weekly_summary: true,
+}
 const ALL_ON = {
+  channels: { web_push: WEB_PUSH_ALL_ON, in_app: WEB_PUSH_ALL_ON },
+  quiet_hours_start: null,
+  quiet_hours_end: null,
+}
+
+/** 停用前的四個舊開關全開（證明它們已不影響推播用） */
+const LEGACY_ALL_ON = {
   weekly_summary_enabled: true,
   daily_reminder_enabled: true,
   pre_event_enabled: true,
   booking_status_changes_enabled: true,
 }
 
-function dispatch(overrides: Record<string, unknown> = {}) {
+function dispatch(overrides: Partial<NotificationDispatch> = {}): NotificationDispatch {
   return {
     userId: 'user-1',
-    type: 'booking_status',
+    type: 'booking_confirmed',
     payload: { title: '預約已確認', body: '您的預約已確認', url: '/my-bookings/1' },
     relatedId: 'booking-1',
     ...overrides,
@@ -141,7 +174,7 @@ describe('pushToUser：一律留下站內紀錄', () => {
     expect(fake.logInserts()).toHaveLength(1)
     expect(fake.logInserts()[0]!.values).toMatchObject({
       user_id: 'user-1',
-      type: 'booking_status',
+      type: 'booking_confirmed',
       channel: 'web_push',
       status: 'skipped',
       title: '預約已確認',
@@ -151,19 +184,32 @@ describe('pushToUser：一律留下站內紀錄', () => {
     })
   })
 
-  it.each([
-    ['weekly_summary', 'weekly_summary_enabled'],
-    ['booking_status', 'booking_status_changes_enabled'],
-  ])('使用者關掉 %s → 不推播，仍寫入 skipped', async (type, flag) => {
+  it.each(['weekly_summary', 'booking_cancelled'] as const)(
+    '勾選表把 %s 的推播關掉 → 不推播，仍寫入 skipped',
+    async (type) => {
+      const { pushToUser } = await loadPush()
+      const fake = fakeSupabase({
+        prefs: { ...ALL_ON, channels: { web_push: { ...WEB_PUSH_ALL_ON, [type]: false } } },
+        subs: [SUB],
+      })
+
+      const res = await pushToUser(fake.client, dispatch({ type, relatedId: null }))
+
+      expect(res.sent).toBe(0)
+      expect(webpushMock.sendNotification).not.toHaveBeenCalled()
+      expect(fake.logInserts()).toHaveLength(1)
+      expect(fake.logInserts()[0]!.values).toMatchObject({ type, status: 'skipped' })
+    },
+  )
+
+  it('只讀勾選表與勿擾時段，不再讀舊開關', async () => {
     const { pushToUser } = await loadPush()
-    const fake = fakeSupabase({ prefs: { ...ALL_ON, [flag]: false }, subs: [SUB] })
+    const fake = fakeSupabase({ prefs: ALL_ON, subs: [] })
 
-    const res = await pushToUser(fake.client, dispatch({ type, relatedId: null }))
+    await pushToUser(fake.client, dispatch())
 
-    expect(res.sent).toBe(0)
-    expect(webpushMock.sendNotification).not.toHaveBeenCalled()
-    expect(fake.logInserts()).toHaveLength(1)
-    expect(fake.logInserts()[0]!.values).toMatchObject({ type, status: 'skipped' })
+    const read = fake.calls.find((c) => c.table === 'notification_preferences')
+    expect(read?.columns).toBe('channels, quiet_hours_start, quiet_hours_end')
   })
 
   it('沒有訂閱任何裝置 → 仍寫入 skipped', async () => {
@@ -247,15 +293,18 @@ describe('pushToUser：一律留下站內紀錄', () => {
     expect(fake.logInserts()).toHaveLength(1)
   })
 
-  it.each(['booking_confirmed', 'booking_status'])('%s 不會把舊的未讀標為已讀', async (type) => {
-    const { pushToUser } = await loadPush()
-    const fake = fakeSupabase({ prefs: ALL_ON, subs: [] })
+  it.each(['booking_confirmed', 'booking_cancelled'] as const)(
+    '%s 不會把舊的未讀標為已讀',
+    async (type) => {
+      const { pushToUser } = await loadPush()
+      const fake = fakeSupabase({ prefs: ALL_ON, subs: [] })
 
-    await pushToUser(fake.client, dispatch({ type }))
+      await pushToUser(fake.client, dispatch({ type }))
 
-    expect(fake.logUpdates()).toHaveLength(0)
-    expect(fake.logInserts()).toHaveLength(1)
-  })
+      expect(fake.logUpdates()).toHaveLength(0)
+      expect(fake.logInserts()).toHaveLength(1)
+    },
+  )
 
   it.each([
     ['https://x', null],
@@ -297,6 +346,93 @@ describe('pushToUser：一律留下站內紀錄', () => {
       failed: 0,
       removed: 0,
     })
+  })
+})
+
+// 原本的重現測試（教練端推播偏好怎麼勾都沒有作用）：①② 在整合前是紅的，③ 改寫成證明舊開關已停用
+describe('pushToUser：照推播偏好（勾選表＋勿擾時段）決定推不推', () => {
+  /** 學員取消預約時給教練的通知 */
+  const cancelDispatch = () =>
+    dispatch({
+      type: 'booking_cancelled',
+      payload: { title: '預約已取消', body: '學員取消了預約', url: '/bookings/1' },
+    })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('① 勾選表把「預約取消」的推播關掉（舊開關全開）→ 不推播，站內紀錄仍要寫', async () => {
+    const { pushToUser } = await loadPush()
+    const fake = fakeSupabase({
+      prefs: {
+        ...LEGACY_ALL_ON,
+        ...ALL_ON,
+        channels: { web_push: { ...WEB_PUSH_ALL_ON, booking_cancelled: false } },
+      },
+      subs: [SUB],
+    })
+
+    await pushToUser(fake.client, cancelDispatch())
+
+    expect(webpushMock.sendNotification).not.toHaveBeenCalled()
+    expect(fake.logInserts()).toHaveLength(1)
+    expect(fake.logInserts()[0]!.values).toMatchObject({
+      type: 'booking_cancelled',
+      status: 'skipped',
+    })
+  })
+
+  it('② 現在落在勿擾時段（台北 22:00～07:00，現在台北 23:30）→ 不推播，站內紀錄仍要寫', async () => {
+    vi.useFakeTimers()
+    // 台北 2026-12-01 23:30 ＝ UTC 2026-12-01 15:30（台北為 UTC+8，無日光節約）
+    vi.setSystemTime(new Date('2026-12-01T15:30:00.000Z'))
+    const { pushToUser } = await loadPush()
+    const fake = fakeSupabase({
+      prefs: {
+        ...LEGACY_ALL_ON,
+        ...ALL_ON,
+        quiet_hours_start: '22:00:00',
+        quiet_hours_end: '07:00:00',
+      },
+      subs: [SUB],
+    })
+
+    await pushToUser(fake.client, cancelDispatch())
+
+    expect(webpushMock.sendNotification).not.toHaveBeenCalled()
+    expect(fake.logInserts()).toHaveLength(1)
+    expect(fake.logInserts()[0]!.values).toMatchObject({ status: 'skipped' })
+  })
+
+  it('③ 舊開關「預約狀態變更」關掉、勾選表開著 → 照推（舊開關已停用）', async () => {
+    const { pushToUser } = await loadPush()
+    const fake = fakeSupabase({
+      prefs: { ...LEGACY_ALL_ON, booking_status_changes_enabled: false, ...ALL_ON },
+      subs: [SUB],
+    })
+
+    const res = await pushToUser(fake.client, cancelDispatch())
+
+    expect(res.sent).toBe(1)
+    expect(webpushMock.sendNotification).toHaveBeenCalledTimes(1)
+    expect(fake.logInserts()[0]!.values).toMatchObject({ status: 'sent' })
+  })
+
+  it.each([
+    ['回傳錯誤', { prefsError: true }],
+    ['丟出例外', { prefsThrows: true }],
+  ])('讀推播設定%s → 照常推播、站內紀錄照寫，並記錄錯誤', async (_label, opt) => {
+    const { pushToUser } = await loadPush()
+    const fake = fakeSupabase({ ...opt, subs: [SUB] })
+
+    const res = await pushToUser(fake.client, cancelDispatch())
+
+    expect(res).toEqual({ sent: 1, failed: 0, removed: 0 })
+    expect(webpushMock.sendNotification).toHaveBeenCalledTimes(1)
+    expect(fake.logInserts()).toHaveLength(1)
+    expect(fake.logInserts()[0]!.values).toMatchObject({ status: 'sent' })
+    expect(console.error).toHaveBeenCalled()
   })
 })
 

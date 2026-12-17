@@ -7,6 +7,7 @@ if (typeof globalThis.WebSocket === 'undefined') {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/types'
+import { readBookRow } from './helpers/bfv2-fixture'
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -147,16 +148,18 @@ describe('Booking lifecycle (book_with_purchase + cancel_booking)', () => {
     if (ctx.bobId) await admin.auth.admin.deleteUser(ctx.bobId)
   }, 30_000)
 
-  it('first booking auto-confirms (min_attendance=1) and consumes a class', async () => {
+  it('first booking is confirmed immediately (P2: booking_status=confirmed, slot_formed=false for 1-on-1) and consumes a class', async () => {
     const { data, error } = await admin.rpc('book_with_purchase', {
       p_slot_id: ctx.slotId!,
       p_customer_id: ctx.aliceId!,
     })
     expect(error).toBeNull()
     expect(data).toBeDefined()
-    const row = (data as Array<{ booking_id: string; auto_confirmed: boolean }>)[0]
-    expect(row?.auto_confirmed).toBe(true)
-    ctx.aliceBookingId = row!.booking_id
+    // 第 2 階段（20261203100200）回傳欄位由 auto_confirmed 改為 booking_status、slot_formed
+    const row = readBookRow(data)
+    expect(row.bookingStatus).toBe('confirmed')
+    expect(row.slotFormed).toBe(false)
+    ctx.aliceBookingId = row.bookingId
 
     const { data: slot } = await admin
       .from('availability_slots')
@@ -225,8 +228,7 @@ describe('Booking lifecycle (book_with_purchase + cancel_booking)', () => {
       p_customer_id: ctx.bobId!,
     })
     expect(error).toBeNull()
-    const row = (data as Array<{ booking_id: string; auto_confirmed: boolean }>)[0]
-    expect(row?.auto_confirmed).toBe(true)
+    expect(readBookRow(data).bookingStatus).toBe('confirmed')
 
     const { data: purchase } = await admin
       .from('customer_purchases')

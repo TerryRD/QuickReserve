@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { CancelRecord } from '@/components/bookings/cancel-record'
 
 describe('CancelRecord', () => {
-  it('學員端：學員自己取消時取消人寫「你」', () => {
+  it('學員端：學員自己取消時取消人寫「您」', () => {
     render(
       <CancelRecord
         viewer="customer"
@@ -14,7 +14,7 @@ describe('CancelRecord', () => {
         disposition="refunded"
       />,
     )
-    expect(screen.getByText('你')).toBeInTheDocument()
+    expect(screen.getByText('您')).toBeInTheDocument()
     expect(screen.getByText('工作')).toBeInTheDocument()
     expect(screen.getByText('2026/12/01（二）21:14')).toBeInTheDocument()
   })
@@ -61,7 +61,7 @@ describe('CancelRecord', () => {
       />,
     )
     expect(screen.getByText('學員')).toBeInTheDocument()
-    expect(container.textContent).not.toContain('你')
+    expect(container.textContent).not.toContain('您')
     unmount()
 
     render(
@@ -190,7 +190,38 @@ describe('CancelRecord', () => {
         actorName="王小明"
       />,
     )
-    expect(screen.getByText('你')).toBeInTheDocument()
+    expect(screen.getByText('您')).toBeInTheDocument()
     expect(screen.queryByText(/王小明/)).toBeNull()
+  })
+
+  // 2026-12-02：原堂數過期改發補堂時，「堂數」不可寫成「已退回 1 堂」
+  it('有給 classText（學員端補堂）時「堂數」用它，不寫已退回', () => {
+    const { container } = render(
+      <CancelRecord
+        viewer="customer"
+        category="coach_cancelled"
+        reason="場地整修"
+        actorRole="owner"
+        cancelledAt="2026-12-01T13:14:00Z"
+        disposition="refunded"
+        classText="已改發補堂 1 堂，請在 2027/01/10 前使用"
+      />,
+    )
+    expect(screen.getByText('已改發補堂 1 堂，請在 2027/01/10 前使用')).toBeInTheDocument()
+    expect(container.textContent).not.toContain('已退回')
+  })
+
+  it('沒給 classText（教練端）時照舊依堂數處理寫', () => {
+    render(
+      <CancelRecord
+        viewer="tenant"
+        category="coach_cancelled"
+        reason="場地整修"
+        actorRole="owner"
+        cancelledAt="2026-12-01T13:14:00Z"
+        disposition="refunded"
+      />,
+    )
+    expect(screen.getByText('已退回 1 堂')).toBeInTheDocument()
   })
 })

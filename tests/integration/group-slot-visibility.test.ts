@@ -215,7 +215,7 @@ describe('團班時段可見性：有人預約後其他學員與訪客看得到�
         expect(data ?? []).toHaveLength(0)
       })
 
-      it('甲查自己在這個時段的有效預約：1 筆（預約確認頁據此顯示「你已預約這個時段」）', async () => {
+      it('甲查自己在這個時段的有效預約：1 筆（預約確認頁據此顯示「您已預約這個時段」）', async () => {
         const rows = await ownActiveBookings(ctx.customer.client, slotId, ctx.customer.userId)
         expect(rows).toHaveLength(1)
       })

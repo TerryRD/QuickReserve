@@ -6,6 +6,7 @@ import {
   Bell,
   Calendar,
   CalendarClock,
+  CalendarHeart,
   ClipboardList,
   Contact,
   LayoutDashboard,
@@ -15,6 +16,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { UnreadBadge } from '@/components/notifications/unread-badge'
+import { EVENTS_ENABLED } from '@/lib/events/flags'
 
 type Item = { href: string; label: string; icon: LucideIcon; badge?: number | null }
 
@@ -34,6 +36,8 @@ export default function SidebarNav({
     { href: '/calendar', label: '行事曆', icon: Calendar },
     { href: '/calendar/availability', label: '可用時段', icon: CalendarClock },
     { href: '/bookings', label: '預約管理', icon: ClipboardList },
+    // 活動報名；上線開關沒開時不顯示（Owner 與助教都看得到）
+    ...(EVENTS_ENABLED ? [{ href: '/events', label: '活動', icon: CalendarHeart }] : []),
     { href: '/customers', label: '學員', icon: Contact },
     { href: '/services', label: '服務項目', icon: Package },
     { href: '/packages', label: '課堂管理', icon: Package },

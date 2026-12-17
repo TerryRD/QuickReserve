@@ -13,6 +13,7 @@ import {
 } from 'date-fns'
 import { cn } from '@/lib/utils'
 import { taipeiDateKey } from '@/lib/taipei-time'
+import { eventDateKeys, type CalendarEventDisplay } from './calendar-events'
 
 type SlotDisplay = {
   id: string
@@ -33,10 +34,13 @@ type SlotDisplay = {
 export default function MonthView({
   monthAnchor,
   slots,
+  events = [],
 }: {
   /** 要顯示的月份第一天（台灣日期 yyyy-MM-01）。 */
   monthAnchor: string
   slots: SlotDisplay[]
+  /** 這段期間的活動；跨天的每一天都標 */
+  events?: CalendarEventDisplay[]
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -57,6 +61,11 @@ export default function MonthView({
     const k = taipeiDateKey(s.startAt)
     countByDate.set(k, (countByDate.get(k) ?? 0) + 1)
     if (s.conflictReason) conflictDates.add(k)
+  }
+  // 每天有幾場活動（跨天的活動經過的每一天都算）
+  const eventCountByDate = new Map<string, number>()
+  for (const e of events) {
+    for (const k of eventDateKeys(e)) eventCountByDate.set(k, (eventCountByDate.get(k) ?? 0) + 1)
   }
 
   const todayKey = taipeiDateKey(new Date())
@@ -117,6 +126,9 @@ export default function MonthView({
           const isOther = !isSameMonth(d, mStart)
           const isToday = key === todayKey
           const hasConflict = conflictDates.has(key)
+          const eventCount = eventCountByDate.get(key) ?? 0
+          // 有時段或有活動的日子才能點
+          const clickable = count > 0 || eventCount > 0
           const dow = i % 7
           const row = Math.floor(i / 7)
           const isLastRow = row === 5
@@ -124,17 +136,17 @@ export default function MonthView({
             <button
               type="button"
               key={key + i}
-              onClick={() => !isOther && count > 0 && navigateToDay(key)}
-              disabled={isOther || count === 0}
+              onClick={() => !isOther && clickable && navigateToDay(key)}
+              disabled={isOther || !clickable}
               className={cn(
                 'group relative flex min-h-[88px] flex-col items-stretch gap-1.5 p-2 text-left transition',
                 dow < 6 && 'border-r border-border',
                 !isLastRow && 'border-b border-border',
                 isOther && 'bg-muted/40 opacity-50',
-                !isOther && count > 0 && 'cursor-pointer hover:bg-muted/40',
-                !isOther && count === 0 && 'cursor-default',
+                !isOther && clickable && 'cursor-pointer hover:bg-muted/40',
+                !isOther && !clickable && 'cursor-default',
               )}
-              aria-label={`${format(d, 'yyyy-MM-dd')} — ${count} 個時段`}
+              aria-label={`${format(d, 'yyyy-MM-dd')} — ${count} 個時段${eventCount > 0 ? `、${eventCount} 場活動` : ''}`}
             >
               {/* Date row */}
               <div className="flex items-center justify-between">
@@ -164,6 +176,17 @@ export default function MonthView({
                   </span>
                 )}
               </div>
+
+              {/* 有活動的那天：「活動」標記，有幾場寫幾場 */}
+              {!isOther && eventCount > 0 && (
+                <span
+                  data-testid="month-event-count"
+                  data-date={key}
+                  className="self-start rounded-sm border border-amber-800 bg-amber-50 px-1 text-[10px] font-medium text-amber-950"
+                >
+                  活動 {eventCount}
+                </span>
+              )}
 
               {/* Slot indicator bars (up to 3) */}
               {!isOther && count > 0 && (

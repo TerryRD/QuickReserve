@@ -2,14 +2,18 @@
 // 任務 12：歷程與堂數明細（T12-1 ～ T12-12）
 // 對應 supabase/migrations/20261126100300_bfv2_p1_functions.sql 六支改寫函式＋mark_no_show_bookings
 // 與 20261126100000_bfv2_p1_new_tables.sql（activity_log／class_ledger 只增不改）
+// 第 2 階段（20261203100200）之後：預約直接已確認（不再寫系統自動確認）、成班改寫 slot.formed、
+// 學員逾期取消被擋（不退回改由 Owner 登記學員臨時取消）；待確認預約改用 makePendingBooking 造資料。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   activityFor,
+  activityForSubject,
   admin,
   book,
   getBooking,
   ledgerRows,
   ledgerSum,
+  makePendingBooking,
   makePurchase,
   makeSlot,
   moveSlot,
@@ -50,12 +54,12 @@ async function soloSlot(memberId = ctx.owner.memberId) {
 
 async function bookSolo(memberId = ctx.owner.memberId) {
   const slotId = await soloSlot(memberId)
-  const { bookingId, autoConfirmed } = await book(ctx.customer.client, {
+  const { bookingId, bookingStatus } = await book(ctx.customer.client, {
     slotId,
     customerId: ctx.customer.userId,
     purchaseId: soloPurchase,
   })
-  expect(autoConfirmed).toBe(true)
+  expect(bookingStatus).toBe('confirmed')
   return { slotId, bookingId }
 }
 
@@ -99,11 +103,11 @@ describe('bfv2 P1：歷程與堂數明細', () => {
     await teardownBfv2(ctx)
   }, 120_000)
 
-  it('T12-1 建立一對一預約：created（學員）＋ confirmed（系統自動）、明細 −1 booking、期限＝開課 − 24 小時', async () => {
+  it('T12-1 建立一對一預約：只有 created（學員、detail.status＝confirmed，第 2 階段不再另寫系統自動確認）、明細 −1 booking、期限＝開課 − 24 小時', async () => {
     const { slotId, bookingId } = await bookSolo()
     const start = await slotStart(slotId)
     const log = await activityFor(bookingId)
-    expect(log.map((a) => a.event).sort()).toEqual(['booking.confirmed', 'booking.created'])
+    expect(log.map((a) => a.event)).toEqual(['booking.created'])
 
     const created = log.find((a) => a.event === 'booking.created')!
     expect(created.actor_role).toBe('customer')
@@ -111,15 +115,7 @@ describe('bfv2 P1：歷程與堂數明細', () => {
     expect(created.detail.cancel_deadline_at).toBeTruthy()
     expect(created.detail.slot_id).toBe(slotId)
     expect(created.detail.purchase_id).toBe(soloPurchase)
-
-    const confirmed = log.find((a) => a.event === 'booking.confirmed')!
-    expect(confirmed.actor_role).toBe('system')
-    expect(confirmed.actor_user_id).toBeNull()
-    expect(confirmed.detail.auto).toBe(true)
-    // 「依序」：建立不得晚於確認（同一交易內兩者 created_at 相同，見回報）
-    expect(new Date(created.created_at).getTime()).toBeLessThanOrEqual(
-      new Date(confirmed.created_at).getTime(),
-    )
+    expect(created.detail.status).toBe('confirmed')
 
     expect(await ledgerOfBooking(soloPurchase, bookingId)).toEqual([
       { delta: -1, reason_code: 'booking' },
@@ -128,18 +124,18 @@ describe('bfv2 P1：歷程與堂數明細', () => {
     expect(new Date(b.cancel_deadline_at!).getTime()).toBe(start.getTime() - DAY_MS)
   })
 
-  it('T12-2 教練手動確認（團班第一位）：confirmed、owner、沒有 auto', async () => {
+  it('T12-2 教練手動確認（待確認預約，以 service role 模擬第 3 階段的狀態）：confirmed、owner、沒有 auto', async () => {
     const slotId = await makeSlot(ctx, {
       memberId: ctx.owner.memberId,
       serviceId: ctx.groupServiceId,
       startOffsetMin: uniqueOffset(WEEK_MIN),
     })
-    const { bookingId, autoConfirmed } = await book(ctx.customer.client, {
+    const bookingId = await makePendingBooking({
+      tenantId: ctx.tenantId,
       slotId,
       customerId: ctx.customer.userId,
       purchaseId: groupPurchase,
     })
-    expect(autoConfirmed).toBe(false)
     const { error } = await ctx.owner.client.rpc('confirm_booking', { p_booking_id: bookingId })
     expect(error).toBeNull()
 
@@ -175,13 +171,21 @@ describe('bfv2 P1：歷程與堂數明細', () => {
     expect(cancelled[0]!.detail.cancel_deadline_at).toBeTruthy()
   })
 
-  it('T12-4 取消且不退回：明細沒有新增；歷程 disposition＝forfeited', async () => {
+  it('T12-4 取消且不退回（第 2 階段：學員逾期取消被擋，改由 Owner 登記學員臨時取消）：明細沒有新增；歷程 disposition＝forfeited', async () => {
     const { slotId, bookingId } = await bookSolo()
     const start = await moveSlot(slotId, nearOffset())
     await setBookingDeadline(bookingId, new Date(start.getTime() - DAY_MS))
-    const { error } = await ctx.customer.client.rpc('cancel_booking', {
+    const before = await counts(bookingId, soloPurchase)
+    const { error: custErr } = await ctx.customer.client.rpc('cancel_booking', {
       p_booking_id: bookingId,
       p_reason: '交通',
+    })
+    expect(custErr?.message).toContain('PAST_CANCEL_DEADLINE')
+    expect(await counts(bookingId, soloPurchase)).toEqual(before)
+
+    const { error } = await ctx.owner.client.rpc('late_cancel_booking', {
+      p_booking_id: bookingId,
+      p_reason: '學員當天說不來',
     })
     expect(error).toBeNull()
 
@@ -189,6 +193,7 @@ describe('bfv2 P1：歷程與堂數明細', () => {
       { delta: -1, reason_code: 'booking' },
     ])
     const cancelled = (await activityFor(bookingId)).find((a) => a.event === 'booking.cancelled')!
+    expect(cancelled.detail.category).toBe('late_cancel')
     expect(cancelled.detail.disposition).toBe('forfeited')
     expect(cancelled.detail.class_returned).toBe(false)
   })
@@ -386,7 +391,7 @@ describe('bfv2 P1：歷程與堂數明細', () => {
     expect(await counts(bookingId, soloPurchase)).toEqual(before)
   })
 
-  it('T12-12 團班成班自動確認：兩筆預約各一筆 confirmed（system、auto），不重複', async () => {
+  it('T12-12 團班成班（第 2 階段改驗 slot.formed）：兩筆預約都直接已確認、沒有 booking.confirmed；時段一筆 slot.formed（system）', async () => {
     const slotId = await makeSlot(ctx, {
       memberId: ctx.owner.memberId,
       serviceId: ctx.groupServiceId,
@@ -397,22 +402,26 @@ describe('bfv2 P1：歷程與堂數明細', () => {
       customerId: ctx.customer.userId,
       purchaseId: groupPurchase,
     })
-    expect(first.autoConfirmed).toBe(false)
+    expect(first).toMatchObject({ bookingStatus: 'confirmed', slotFormed: false })
     const second = await book(ctx.otherCustomer.client, {
       slotId,
       customerId: ctx.otherCustomer.userId,
       purchaseId: otherGroupPurchase,
     })
-    expect(second.autoConfirmed).toBe(true)
+    expect(second).toMatchObject({ bookingStatus: 'confirmed', slotFormed: true })
 
     for (const id of [first.bookingId, second.bookingId]) {
       const confirmed = (await activityFor(id)).filter((a) => a.event === 'booking.confirmed')
-      expect(confirmed).toHaveLength(1)
-      expect(confirmed[0]!.actor_role).toBe('system')
-      expect(confirmed[0]!.actor_user_id).toBeNull()
-      expect(confirmed[0]!.detail.auto).toBe(true)
+      expect(confirmed).toHaveLength(0)
       expect((await getBooking(id)).status).toBe('confirmed')
     }
+    const formed = (await activityForSubject('slot', slotId)).filter(
+      (a) => a.event === 'slot.formed',
+    )
+    expect(formed).toHaveLength(1)
+    expect(formed[0]!.actor_role).toBe('system')
+    expect(formed[0]!.actor_user_id).toBeNull()
+    expect(formed[0]!.detail).toMatchObject({ active_count: 2, min_attendance: 2 })
   })
 
   // 放在最後：前面所有案例跑完後檢查

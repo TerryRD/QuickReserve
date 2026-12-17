@@ -19,6 +19,11 @@ export type CancelRecordProps = {
   disposition: ClassDisposition | null
   /** 取消人名稱（只有教練端會顯示，格式「名稱（身分）」；學員端一律不顯示） */
   actorName?: string | null
+  /**
+   * 「堂數」那一列改用這一句（學員端：原堂數過期改發補堂時，寫「已改發補堂 1 堂…」而不是「已退回 1 堂」）。
+   * 沒給時照 disposition 寫；教練端不傳。
+   */
+  classText?: string | null
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -31,7 +36,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * 學員端：自己取消寫「你」，其餘沿用 actorRoleLabel（不區分 Owner／助教），不顯示名稱。
+ * 學員端：自己取消寫「您」，其餘沿用 actorRoleLabel（不區分 Owner／助教），不顯示名稱。
  * 教練端：有名稱時寫「名稱（身分）」，沒有名稱或系統取消時只寫身分。
  */
 function cancelActorLabel(
@@ -40,7 +45,7 @@ function cancelActorLabel(
   actorName: string | null | undefined,
 ): string {
   if (viewer === 'customer') {
-    return actorRole === 'customer' ? '你' : actorRoleLabel(actorRole, 'customer')
+    return actorRole === 'customer' ? '您' : actorRoleLabel(actorRole, 'customer')
   }
   const role = actorRoleLabel(actorRole, 'tenant')
   const name = actorName?.trim()
@@ -60,6 +65,7 @@ export function CancelRecord({
   cancelledAt,
   disposition,
   actorName,
+  classText,
 }: CancelRecordProps) {
   const isLegacy = category === 'legacy'
 
@@ -81,7 +87,11 @@ export function CancelRecord({
         <Row label="取消人">{actorRole ? cancelActorLabel(actorRole, viewer, actorName) : '—'}</Row>
       )}
       <Row label="時間">{time}</Row>
-      {!isLegacy && <Row label="堂數">{disposition ? classDispositionText(disposition) : '—'}</Row>}
+      {!isLegacy && (
+        <Row label="堂數">
+          {classText ? classText : disposition ? classDispositionText(disposition) : '—'}
+        </Row>
+      )}
     </dl>
   )
 }

@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ForbiddenError } from '@/lib/errors'
 
+// 第一次載入整個頁面模組比較慢；電腦同時在跑別的測試時會超過預設的 5 秒，所以放寬
+vi.setConfig({ testTimeout: 20_000 })
+
 /**
  * 平台管理頁用最高權限連線查資料（會略過資料庫的列級權限），
  * 所以每一頁都必須「自己先驗身分」再建立連線——不能只靠外層版面。

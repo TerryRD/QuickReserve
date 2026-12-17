@@ -44,10 +44,8 @@ test('教練完整操作教學', async ({ page }) => {
   await go(page, '/calendar?view=list')
   await pace(page)
   await go(page, '/calendar?view=week')
-  const slot = page
-    .locator('.grid button')
-    .filter({ hasText: /\d{2}:\d{2}/ })
-    .first()
+  // 時段方塊（週檢視重做後用 data-testid 找，避免點到不可預約事件的方塊；week-grid.tsx）
+  const slot = page.getByTestId('week-slot').first()
   if (await slot.count()) {
     await narrate(page, '步驟 3-1：時段詳情', '點擊時段查看負責成員與狀態')
     await slot.click()
@@ -82,11 +80,12 @@ test('教練完整操作教學', async ({ page }) => {
   await expect(page.locator('input[name="q"]')).toBeVisible()
 
   // ── 8. 預約管理：確認待確認預約（實際操作）──
+  // 第 2 階段起用堂數預約一送出就成立；示範資料（scripts/seed-test-data.mjs）刻意保留一筆待確認，示範「確認」
   await go(page, '/bookings')
-  await narrate(page, '步驟 8：確認預約', '確認學員送出的待確認預約')
-  const confirmBtn = page.getByRole('button', { name: '確認' }).first()
+  await narrate(page, '步驟 8：預約管理', '新預約會直接成立；少數待確認的預約按「確認」')
+  const confirmBtn = page.getByRole('button', { name: '確認', exact: true }).first()
   if (await confirmBtn.count()) {
-    await highlight(page, 'button:has-text("確認")')
+    await highlight(page, 'button:text-is("確認")')
     await confirmBtn.click()
     // 若有確認對話框，按下確認；toast「已確認」應出現
     await expect(page.getByText('已確認'))
@@ -94,7 +93,7 @@ test('教練完整操作教學', async ({ page }) => {
       .catch(() => {})
     await pace(page, 1500)
   } else {
-    await narrate(page, '（目前無待確認預約）', '學員送出預約後會顯示於此')
+    await narrate(page, '（目前沒有待確認的預約）', '學員的預約都會列在這裡')
   }
 
   // ── 9. 助教管理 + 真實邀請流程 ──

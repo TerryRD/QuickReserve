@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { ACCOUNTS, login, TEST_PASSWORD } from './helpers'
 
 /**
@@ -6,6 +6,21 @@ import { ACCOUNTS, login, TEST_PASSWORD } from './helpers'
  * submitting forms that would dirty production data — assertions stop right
  * before the final "create booking" / "create user" mutation.
  */
+
+/**
+ * 公開頁的時段清單是畫面出來後才另外查的：等它查完（出現時段按鈕、「當天沒有可預約時段」或載入失敗其中之一）再數，
+ * 避免還在載入就數到 0。文字依 src/app/[tenantSlug]/slot-picker.tsx。
+ */
+async function waitForSlotPicker(page: Page) {
+  await expect(
+    page
+      .locator('button[aria-pressed]')
+      .filter({ hasText: /\d{2}:\d{2}/ })
+      .or(page.getByText('當天沒有可預約時段'))
+      .or(page.getByText(/載入時段失敗/))
+      .first(),
+  ).toBeVisible({ timeout: 15_000 })
+}
 
 test.describe('signup form flow (no submit)', () => {
   test('signup → form populated → invite mode banner', async ({ page }) => {
@@ -51,15 +66,12 @@ test.describe('public booking flow (王教練, no submit)', () => {
     // We don't know which slot is open right now in prod — just try the public page
     // and walk to a slot. If no slot is open, this test is a no-op (acceptable).
     await page.goto(`/${ACCOUNTS.coachWang.slug}`)
+    await waitForSlotPicker(page)
     // Look for any time chip; if there's at least one open slot, the chip should be visible
     const chips = page.locator('button:has-text(":")')
     const count = await chips.count()
-    if (count === 0) {
-      test
-        .info()
-        .annotations.push({ type: 'skip-reason', description: 'no open slots in prod right now' })
-      return
-    }
+    // 公開頁當天沒有可預約時段時標成「略過」，不算通過（司令 2026-12-02 決定 D-3）
+    test.skip(count === 0, '王教練公開頁當天沒有可預約的時段，沒有測到時段按鈕')
     // Don't actually click — slot picker click navigates to /book. Just verify chips render.
     expect(count).toBeGreaterThan(0)
   })
@@ -67,14 +79,15 @@ test.describe('public booking flow (王教練, no submit)', () => {
   test('customer reaches /book confirm page from slot picker (no-submit)', async ({ page }) => {
     await login(page, ACCOUNTS.studentMing.email)
     await page.goto(`/${ACCOUNTS.coachWang.slug}`)
+    await waitForSlotPicker(page)
 
     // Find TimeChip buttons (rendered as buttons with aria-pressed; time format HH:mm)
     const chips = page.locator('button[aria-pressed]').filter({ hasText: /^\d{2}:\d{2}$/ })
-    const count = await chips.count()
-    if (count === 0) {
-      test.info().annotations.push({ type: 'skip-reason', description: 'no open slots in prod' })
-      return
-    }
+    // 公開頁當天沒有一對一的可預約時段時標成「略過」，不算通過（司令 2026-12-02 決定 D-3）
+    test.skip(
+      (await chips.count()) === 0,
+      '王教練公開頁當天沒有可預約的一對一時段，沒有測到進入預約確認頁',
+    )
 
     // Click first chip → selected recap bar with /book/<id> CTA link appears
     await chips.first().click()
@@ -99,13 +112,14 @@ test.describe('reschedule flow (no submit)', () => {
     await page.goto('/my-bookings')
 
     // Look for any reschedule link (only present on active bookings)
+    // 先等清單畫出來（KPI 的「本週」一定在），再數改期連結；count() 不會自己等
+    await expect(page.locator('section').first().getByText('本週', { exact: true })).toBeVisible()
     const rescheduleLinks = page.getByRole('link', { name: /改期/ })
-    const count = await rescheduleLinks.count()
-    if (count === 0) {
-      // No active bookings — test still valid as the my-bookings page itself rendered
-      await expect(page.getByText('本週')).toBeVisible()
-      return
-    }
+    // 示範學員沒有可以自己改期的預約時標成「略過」，不算通過（司令 2026-12-02 決定 D-3）
+    test.skip(
+      (await rescheduleLinks.count()) === 0,
+      '示範學員沒有可以自己改期的預約，沒有測到改期模式',
+    )
     // Click first reschedule link → should land on /<slug>?reschedule=<id>
     await rescheduleLinks.first().click()
     await page.waitForURL((url) => url.searchParams.has('reschedule'), { timeout: 10_000 })

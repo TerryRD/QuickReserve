@@ -30,6 +30,10 @@ export type DrawerPackage = {
   remaining: number
   total: number
   expiresLabel: string
+  /** 補堂才有：服務名稱（顯示在到期日前面） */
+  serviceName?: string | null
+  /** 補堂才有：「來源：11/20 19:00 的退回」 */
+  sourceLabel?: string | null
 }
 
 export type CustomerDrawerData = {
@@ -159,8 +163,14 @@ export default function CustomerRow({
                       </span>
                     </div>
                     <div className="font-mono mt-1 text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+                      {p.serviceName && <span className="font-cjk">{p.serviceName} · </span>}
                       EXP · {p.expiresLabel}
                     </div>
+                    {p.sourceLabel && (
+                      <div className="font-cjk mt-0.5 text-[11px] text-muted-foreground">
+                        {p.sourceLabel}
+                      </div>
+                    )}
                     <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
                       <div className="h-full bg-foreground" style={{ width: `${pct}%` }} />
                     </div>

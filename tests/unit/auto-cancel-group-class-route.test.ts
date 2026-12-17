@@ -3,10 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeAdmin, fakeBuilder, type FakeBuilder } from './helpers/fake-supabase'
 
 /**
- * 團體課人數不足自動取消的排程路由：
- *   - 數不出人數時不可以當成 0 人把課取消
- *   - 總時限：到了就不再開始下一個時段；已經取消的一定通知
+ * 團體課人數不足自動取消的排程路由（預約流程 v2 第 2 階段起）：
+ *   - 挑時段與取消都由資料庫函式 auto_cancel_unformed_slots() 做完，路由只依回傳的名單發通知
+ *   - 函式失敗 → 500 並記錄；不發任何通知
+ *   - 已經取消的一定通知（函式那句與通知都不套時限）
  *   - 同一台主機上一輪還在跑就跳過
+ * 第 1 階段「路由自己數人數」的案例（數不出人數不可當 0 人、時限到了不數下一個時段）已不適用：
+ * 路由不再數人數，人數判斷在資料庫函式裡（以成班時間為準）。
  */
 const { createSupabaseAdminClient, notifyGroupAutoCancel } = vi.hoisted(() => ({
   createSupabaseAdminClient: vi.fn(),
@@ -23,49 +26,22 @@ import { GET } from '@/app/api/cron/auto-cancel-group-class/route'
 
 const NOW = new Date('2026-12-02T10:00:00Z')
 const IN_2H = '2026-12-02T12:00:00Z'
-const IN_40H = '2026-12-04T02:00:00Z'
 
-function slot(id: string, startAt: string, minAttendance = 3, deadlineHours = 24) {
-  return {
-    id,
-    service_id: 'svc-1',
-    start_at: startAt,
-    status: 'pending',
-    services: { min_attendance: minAttendance, cancel_deadline_hours: deadlineHours },
-  }
-}
-
-const affectedRow = (customerId: string) => ({
+const affectedRow = (slotId: string, customerId: string) => ({
+  slot_id: slotId,
   affected_customer_id: customerId,
   affected_member_user_id: 'coach-1',
   service_name: '團體課',
   slot_start_at: IN_2H,
 })
 
-function setup(slots: unknown, counts: Array<() => FakeBuilder>, cancel?: () => FakeBuilder) {
-  let i = 0
-  const admin = fakeAdmin(
-    {
-      availability_slots: () => fakeBuilder(slots),
-      bookings: () => {
-        const make = counts[i++]
-        if (!make) throw new Error('測試沒有準備這麼多次數人數')
-        return make()
-      },
-    },
-    {
-      auto_cancel_group_slot:
-        cancel ?? (() => fakeBuilder({ data: [affectedRow('stu-1')], error: null })),
-    },
-  )
+function setup(cancel: () => FakeBuilder) {
+  const admin = fakeAdmin({}, { auto_cancel_unformed_slots: cancel })
   createSupabaseAdminClient.mockReturnValue(admin)
   return admin
 }
 
-const count =
-  (n: number | null, error: { message: string } | null = null) =>
-  () =>
-    fakeBuilder({ count: n, error })
+const rows = (data: unknown[]) => () => fakeBuilder({ data, error: null })
 
 const req = () =>
   new Request('http://localhost/api/cron/auto-cancel-group-class', {
@@ -89,104 +65,127 @@ describe('團體課自動取消排程路由', () => {
     vi.restoreAllMocks()
   })
 
-  it('過了取消期限、人數不足 → 取消並通知', async () => {
-    const admin = setup({ data: [slot('s1', IN_2H)], error: null }, [count(2)])
+  it('呼叫 auto_cancel_unformed_slots，依回傳的每一列通知學員與教練', async () => {
+    const admin = setup(
+      rows([affectedRow('s1', 'stu-1'), affectedRow('s1', 'stu-2'), affectedRow('s2', 'stu-3')]),
+    )
 
     const res = await GET(req())
     const body = await res.json()
 
     expect(res.status).toBe(200)
-    expect(admin.rpc).toHaveBeenCalledWith('auto_cancel_group_slot', { p_slot_id: 's1' })
-    expect(notifyGroupAutoCancel).toHaveBeenCalledWith('stu-1', 'coach-1', '團體課', IN_2H)
-    expect(body).toMatchObject({ evaluated: 1, cancelled: 1, countFailed: 0, timedOut: false })
-  })
-
-  it('人數足夠 → 不取消', async () => {
-    const admin = setup({ data: [slot('s1', IN_2H)], error: null }, [count(3)])
-
-    const body = await (await GET(req())).json()
-
-    expect(admin.rpc).not.toHaveBeenCalled()
-    expect(body).toMatchObject({ cancelled: 0 })
-  })
-
-  it('還沒到取消期限、一對一 → 連人數都不數', async () => {
-    const admin = setup(
-      { data: [slot('s1', IN_40H, 3, 24), slot('s2', IN_2H, 1, 24)], error: null },
-      [],
-    )
-
-    const body = await (await GET(req())).json()
-
-    expect(admin.from).toHaveBeenCalledTimes(1) // 只有掃時段那一句
-    expect(admin.rpc).not.toHaveBeenCalled()
-    expect(body).toMatchObject({ evaluated: 1, cancelled: 0 })
-  })
-
-  it('數人數的查詢回錯誤 → 不取消這堂課，下一個時段照常處理', async () => {
-    const admin = setup({ data: [slot('s1', IN_2H), slot('s2', IN_2H)], error: null }, [
-      count(null, { message: 'timeout' }),
-      count(1),
-    ])
-
-    const body = await (await GET(req())).json()
-
     expect(admin.rpc).toHaveBeenCalledTimes(1)
-    expect(admin.rpc).toHaveBeenCalledWith('auto_cancel_group_slot', { p_slot_id: 's2' })
-    expect(body).toMatchObject({ cancelled: 1, countFailed: 1 })
+    expect(admin.rpc).toHaveBeenCalledWith('auto_cancel_unformed_slots')
+    expect(notifyGroupAutoCancel).toHaveBeenCalledTimes(3)
+    expect(notifyGroupAutoCancel).toHaveBeenCalledWith('stu-1', 'coach-1', '團體課', IN_2H)
+    expect(notifyGroupAutoCancel).toHaveBeenCalledWith('stu-3', 'coach-1', '團體課', IN_2H)
+    expect(body).toMatchObject({ cancelledSlots: 2, affectedBookings: 3, overBudget: false })
   })
 
-  it('數人數沒有回數字（也沒有錯誤）→ 一樣不取消', async () => {
-    const admin = setup({ data: [slot('s1', IN_2H)], error: null }, [count(null)])
+  it('時段沒有綁定帳號的教練（教練 id 為空）→ 學員照常通知', async () => {
+    setup(rows([{ ...affectedRow('s1', 'stu-1'), affected_member_user_id: null }]))
+
+    const res = await GET(req())
+
+    expect(res.status).toBe(200)
+    expect(notifyGroupAutoCancel).toHaveBeenCalledWith('stu-1', null, '團體課', IN_2H)
+  })
+
+  it('密鑰不對 → 401，不呼叫資料庫函式', async () => {
+    const admin = setup(rows([]))
+    const res = await GET(
+      new Request('http://localhost/api/cron/auto-cancel-group-class', {
+        headers: { authorization: 'Bearer wrong' },
+      }),
+    )
+    expect(res.status).toBe(401)
+    expect(admin.rpc).not.toHaveBeenCalled()
+  })
+
+  it('路由不再自己掃時段、數人數（不查任何資料表）', async () => {
+    const admin = setup(rows([]))
 
     const body = await (await GET(req())).json()
 
-    expect(admin.rpc).not.toHaveBeenCalled()
-    expect(body).toMatchObject({ cancelled: 0, countFailed: 1 })
+    expect(admin.from).not.toHaveBeenCalled()
+    expect(notifyGroupAutoCancel).not.toHaveBeenCalled()
+    expect(body).toMatchObject({ cancelledSlots: 0, affectedBookings: 0 })
   })
 
-  it('掃時段失敗 → 500', async () => {
-    setup({ data: null, error: { message: 'db down' } }, [])
-    expect((await GET(req())).status).toBe(500)
+  it('函式回錯誤 → 500、記錄、不發通知', async () => {
+    setup(() => fakeBuilder({ data: null, error: { message: 'SETTING_MISSING' } }))
+
+    const res = await GET(req())
+
+    expect(res.status).toBe(500)
+    expect(notifyGroupAutoCancel).not.toHaveBeenCalled()
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining('auto_cancel_unformed_slots'),
+      'SETTING_MISSING',
+    )
   })
 
-  it('超過總時限 → 不再開始下一個時段；已經取消的那堂照樣通知；回 503', async () => {
-    const slowCount = () =>
-      fakeBuilder(
-        () =>
-          new Promise((resolve) => setTimeout(() => resolve({ count: 1, error: null }), 50_000)),
-      )
-    const admin = setup({ data: [slot('s1', IN_2H), slot('s2', IN_2H)], error: null }, [slowCount])
-
-    const pending = GET(req())
-    await vi.advanceTimersByTimeAsync(50_000)
-    const res = await pending
-    const body = await res.json()
-
-    expect(res.status).toBe(503)
-    expect(admin.rpc).toHaveBeenCalledTimes(1) // s1 已數完、人數不足 → 取消
-    expect(notifyGroupAutoCancel).toHaveBeenCalledTimes(1)
-    expect(body).toMatchObject({ cancelled: 1, timedOut: true })
-    // s2 沒有被數人數：bookings 只查過一次
-    expect(admin.from.mock.calls.filter(([t]) => t === 'bookings')).toHaveLength(1)
-  })
-
-  it('取消課的那一句不帶時限（中途放棄會拿不到要通知的名單）', async () => {
-    const cancelBuilder = fakeBuilder({ data: [affectedRow('stu-1')], error: null })
-    setup({ data: [slot('s1', IN_2H)], error: null }, [count(0)], () => cancelBuilder)
+  it('取消的那一句不帶時限（中途放棄會拿不到要通知的名單）', async () => {
+    const cancelBuilder = fakeBuilder({ data: [affectedRow('s1', 'stu-1')], error: null })
+    setup(() => cancelBuilder)
 
     await GET(req())
 
     expect(cancelBuilder.abortSignal).not.toHaveBeenCalled()
   })
 
-  it('同一台主機上一輪還在跑 → 這一輪直接跳過；上一輪結束後恢復正常', async () => {
-    const slowCount = () =>
+  it('取消跑超過總時限 → 已經取消的照樣全部通知；回應標明超過時限', async () => {
+    setup(() =>
       fakeBuilder(
         () =>
-          new Promise((resolve) => setTimeout(() => resolve({ count: 5, error: null }), 10_000)),
-      )
-    setup({ data: [slot('s1', IN_2H)], error: null }, [slowCount])
+          new Promise((resolve) =>
+            setTimeout(
+              () =>
+                resolve({
+                  data: [affectedRow('s1', 'stu-1'), affectedRow('s1', 'stu-2')],
+                  error: null,
+                }),
+              55_000,
+            ),
+          ),
+      ),
+    )
+
+    const pending = GET(req())
+    await vi.advanceTimersByTimeAsync(55_000)
+    const res = await pending
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(notifyGroupAutoCancel).toHaveBeenCalledTimes(2)
+    expect(body).toMatchObject({ affectedBookings: 2, overBudget: true })
+  })
+
+  it('通知很慢也等它送完（不套時限）', async () => {
+    setup(rows([affectedRow('s1', 'stu-1')]))
+    notifyGroupAutoCancel.mockReturnValue(
+      new Promise<void>((resolve) => setTimeout(resolve, 70_000)),
+    )
+
+    let settled = false
+    const pending = GET(req()).then((r) => {
+      settled = true
+      return r
+    })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect((await pending).status).toBe(200)
+  })
+
+  it('同一台主機上一輪還在跑 → 這一輪直接跳過；上一輪結束後恢復正常', async () => {
+    setup(
+      () =>
+        fakeBuilder(
+          () =>
+            new Promise((resolve) => setTimeout(() => resolve({ data: [], error: null }), 10_000)),
+        ) as FakeBuilder,
+    )
 
     const first = GET(req())
     await vi.advanceTimersByTimeAsync(1_000)
@@ -198,7 +197,17 @@ describe('團體課自動取消排程路由', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect((await first).status).toBe(200)
 
-    setup({ data: [], error: null }, [])
+    setup(rows([]))
+    expect((await GET(req())).status).toBe(200)
+  })
+
+  it('上一輪出錯結束 → 記號有清掉，下一輪照常跑', async () => {
+    createSupabaseAdminClient.mockImplementationOnce(() => {
+      throw new Error('boom')
+    })
+    await expect(GET(req())).rejects.toThrow('boom')
+
+    setup(rows([]))
     expect((await GET(req())).status).toBe(200)
   })
 })

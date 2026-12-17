@@ -259,7 +259,7 @@ export function sanitizeBioHtml(input: string): string {
 }
 ```
 
-`updateProfileAction` 在儲存前 sanitize；public page render 直接信任 DB 內容（已 sanitized）。
+`updateProfileAction` 在儲存前 sanitize；public page render 前**再 sanitize 一次**，不信任 DB 內容（2026-12-07 修正：Owner 可以繞過設定頁直接寫入 `tenants.bio_html`，原本直接輸出會造成儲存型 XSS）。
 
 ### 4.5 TipTap editor wrapper
 

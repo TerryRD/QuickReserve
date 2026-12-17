@@ -1,10 +1,13 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import MonthView from '@/app/(tenant)/calendar/month-view'
-import { SLOTS, ZONES } from './fixtures'
+import { EVENT_LONG, EVENT_SHORT, SLOTS, ZONES } from './fixtures'
+
+// 點某一天跳到列表時用來檢查網址
+const push = vi.hoisted(() => vi.fn())
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), push, refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }))
 
@@ -43,5 +46,44 @@ describe.each(ZONES)('行事曆月檢視（執行環境時區 $tz）', ({ tz, of
     const nextCell = screen.getByRole('button', { name: /^2026-12-03 / })
     expect(todayCell.querySelector('.bg-accent')).not.toBeNull()
     expect(nextCell.querySelector('.bg-accent')).toBeNull()
+  })
+
+  // ---------- 活動（E2） ----------
+
+  const eventMark = (dateKey: string) =>
+    document.querySelector(`[data-testid="month-event-count"][data-date="${dateKey}"]`)
+
+  it('有活動的那一天（台灣日期）多一個「活動」標記，有幾場寫幾場', () => {
+    const second = { ...EVENT_SHORT, id: 'event-2' }
+    render(<MonthView monthAnchor="2026-12-01" slots={SLOTS} events={[EVENT_SHORT, second]} />)
+    expect(eventMark('2026-12-02')!.textContent).toBe('活動 2')
+    expect(eventMark('2026-12-01')).toBeNull()
+    expect(eventMark('2026-12-03')).toBeNull()
+    expect(
+      screen.getByRole('button', { name: '2026-12-02 — 2 個時段、2 場活動' }),
+    ).toBeInTheDocument()
+  })
+
+  it('跨天的活動：經過的每一天都標', () => {
+    render(<MonthView monthAnchor="2026-12-01" slots={[]} events={[EVENT_LONG]} />)
+    expect(eventMark('2026-12-02')!.textContent).toBe('活動 1')
+    expect(eventMark('2026-12-03')!.textContent).toBe('活動 1')
+    expect(eventMark('2026-12-04')).toBeNull()
+  })
+
+  it('只有活動、沒有時段的日子也能點，點了跳到那一週的列表', () => {
+    push.mockClear()
+    render(<MonthView monthAnchor="2026-12-01" slots={[]} events={[EVENT_SHORT]} />)
+    const cell = screen.getByRole('button', { name: '2026-12-02 — 0 個時段、1 場活動' })
+    expect(cell).not.toBeDisabled()
+    fireEvent.click(cell)
+    expect(push).toHaveBeenCalledWith('/calendar?view=list&week=2026-12-02')
+    // 沒有時段也沒有活動的日子照舊不能點
+    expect(screen.getByRole('button', { name: '2026-12-03 — 0 個時段' })).toBeDisabled()
+  })
+
+  it('沒傳活動時跟原本一樣，沒有「活動」標記', () => {
+    render(<MonthView monthAnchor="2026-12-01" slots={SLOTS} />)
+    expect(document.querySelector('[data-testid="month-event-count"]')).toBeNull()
   })
 })

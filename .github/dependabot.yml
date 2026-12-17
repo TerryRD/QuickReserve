@@ -15,6 +15,11 @@ updates:
           - 'react-dom'
           - '@types/react'
           - '@types/react-dom'
+      # vitest 與 @vitest/*（coverage-v8 等）要求彼此版本完全相同，拆開升會讓 npm ci 失敗（#121），所以一起升
+      vitest:
+        patterns:
+          - 'vitest'
+          - '@vitest/*'
     # 框架核心 / 編譯器：忽略 major bump，需要手動評估升級
     ignore:
       - dependency-name: next

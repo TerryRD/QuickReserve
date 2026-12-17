@@ -9,9 +9,13 @@ import { requireSession } from '@/lib/auth/get-session'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { AppError } from '@/lib/errors'
 import { toBookingAppError } from '@/lib/booking-rpc-errors'
-import { notifyBookingChange, notifyGroupAutoConfirm } from '@/lib/notify-booking'
+import { notifyBookingChange, notifyRescheduled, notifySlotFormed } from '@/lib/notify-booking'
 import { notifyCheckinDone } from '@/lib/notify-checkin'
 import { publicSlotsTag } from '@/lib/cache-tags'
+import {
+  customerCancelOutcome,
+  type CancelOutcomeEvent,
+} from '@/app/(customer)/my-bookings/cancel-outcome'
 
 const CreateBookingSchema = z.object({
   slotId: z.string().uuid(),
@@ -42,8 +46,8 @@ export const createBookingAction = actionClient
       })
       if (error) throw toBookingAppError(error)
       const newBooking = data as { id: string }
-      void notifyBookingChange(parsedInput.rescheduleFrom, 'cancelled', session.userId)
-      void notifyBookingChange(newBooking.id, 'created', session.userId)
+      // 改期只發一則（給原時段與新時段的教練），不再拆成「取消＋新預約」兩則
+      void notifyRescheduled(newBooking.id, 'customer')
       revalidatePath('/my-bookings', 'layout')
       if (tenantId) revalidateTag(publicSlotsTag(tenantId))
       redirect(`/my-bookings?rescheduled=${newBooking.id}`)
@@ -56,14 +60,16 @@ export const createBookingAction = actionClient
       p_purchase_id: parsedInput.purchaseId ?? undefined,
     })
     if (error) throw toBookingAppError(error)
-    const result = (data as Array<{ booking_id: string; auto_confirmed: boolean }>)[0]
+    // 第 2 階段（20261203100200）回傳：booking_id、booking_status、slot_formed
+    const result = data?.[0]
     if (!result) {
       console.error('[book_with_purchase] empty result', { slotId: parsedInput.slotId })
       throw new AppError('BOOKING_FAILED', '操作失敗，請稍後再試')
     }
     const booking = { id: result.booking_id }
-    if (result.auto_confirmed) {
-      void notifyGroupAutoConfirm(parsedInput.slotId)
+    // 這次預約剛好讓團班成班：通知這堂課的所有學員與該時段的教練（只判一次，之後不會再是 true）
+    if (result.slot_formed === true) {
+      void notifySlotFormed(parsedInput.slotId)
     }
     void notifyBookingChange(booking.id, 'created', session.userId)
     revalidatePath('/my-bookings', 'layout')
@@ -98,8 +104,22 @@ export const cancelMyBookingAction = actionClient
     void notifyBookingChange(parsedInput.bookingId, 'cancelled', session.userId)
     revalidatePath('/my-bookings', 'layout')
     if (tenantId) revalidateTag(publicSlotsTag(tenantId))
-    // 以資料庫實際寫入的堂數處理為準，畫面上的提示可能因停留太久而過期
-    return { ok: true, classDisposition: data?.class_disposition ?? null }
+
+    // 以資料庫實際寫入的堂數處理為準（畫面上的提示可能因停留太久而過期）。
+    // 「退不了」只看得出在歷程（booking.refund_failed、refund_result = 'none'），所以要讀這筆預約的歷程；
+    // 讀不到時結果是 unknown（提示只寫「已取消預約」），不當成已退回。
+    const classDisposition = data?.class_disposition ?? null
+    const { data: events, error: eventsError } = await supabase
+      .from('activity_log')
+      .select('event, detail')
+      .eq('booking_id', parsedInput.bookingId)
+      .in('event', ['booking.cancelled', 'booking.refund_failed'])
+    if (eventsError) console.error('[cancel] 讀取取消歷程失敗', eventsError)
+    const outcome = customerCancelOutcome(
+      { category: data?.cancel_category ?? null, disposition: classDisposition },
+      eventsError || !events ? 'error' : (events as CancelOutcomeEvent[]),
+    )
+    return { ok: true, classDisposition, outcome }
   })
 
 const CheckinBookingSchema = z.object({ bookingId: z.string().uuid() })

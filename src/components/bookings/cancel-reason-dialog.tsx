@@ -34,7 +34,7 @@ export type CancelReasonDialogProps = {
   presetReasons?: string[]
   /** 原因欄位名稱，預設「取消原因」（教練端拒絕時可傳「拒絕原因」） */
   reasonLabel?: string
-  /** 欄位下方的小字說明，例如「教練會看到你選的原因。」 */
+  /** 欄位下方的小字說明，例如「教練會看到您選的原因。」 */
   footnote?: ReactNode
   confirmLabel: string
   isPending: boolean

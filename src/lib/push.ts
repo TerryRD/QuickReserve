@@ -1,7 +1,12 @@
 import webpush from 'web-push'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/types'
-import { isLatestUnreadOnly, toInAppUrl } from '@/lib/notification-events'
+import {
+  isLatestUnreadOnly,
+  toInAppUrl,
+  type NotificationEventKey,
+} from '@/lib/notification-events'
+import { decidePush, toPushPrefs, type PushPrefs } from '@/lib/push-prefs'
 
 let configured = false
 
@@ -31,7 +36,7 @@ export type PushPayload = {
 
 export type NotificationDispatch = {
   userId: string
-  type: string
+  type: NotificationEventKey
   payload: PushPayload
   relatedId?: string | null
   scheduledFor?: string | null
@@ -76,20 +81,34 @@ async function writeNotificationLog(
   }
 }
 
-/** 使用者是否關掉了這一類推播（沿用既有兩個開關） */
-function isTypeDisabled(
-  type: string,
-  prefs: Database['public']['Tables']['notification_preferences']['Row'] | null,
-): boolean {
-  if (!prefs) return false
-  if (type === 'weekly_summary' && !prefs.weekly_summary_enabled) return true
-  if (type === 'booking_status' && !prefs.booking_status_changes_enabled) return true
-  return false
+/**
+ * 讀使用者的推播設定（勾選表＋勿擾時段）。
+ * 讀取失敗（回 error 或丟例外）時記錄錯誤並回 null＝照常推播，不可因為讀設定失敗讓通知消失。
+ */
+async function loadPushPrefs(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<PushPrefs | null> {
+  try {
+    const { data, error } = await supabase
+      .from('notification_preferences')
+      .select('channels, quiet_hours_start, quiet_hours_end')
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (error) {
+      console.error('[push] 讀取推播設定失敗，照常推播', error)
+      return null
+    }
+    return toPushPrefs(data)
+  } catch (err) {
+    console.error('[push] 讀取推播設定失敗，照常推播', err)
+    return null
+  }
 }
 
 /**
  * 對使用者的所有裝置發送推播，並一定留下一筆站內紀錄。
- * 推播金鑰沒設定、使用者關掉這一類、沒有訂閱任何裝置時只是不推播（紀錄狀態為 skipped）。
+ * 推播金鑰沒設定、使用者關掉這一類、在勿擾時段內、沒有訂閱任何裝置時只是不推播（紀錄狀態為 skipped）。
  * 同一事件已發過（去重命中）則什麼都不做。
  * 回傳 { sent, failed, removed }；過期訂閱（410/404）會自動移除。
  */
@@ -119,13 +138,9 @@ export async function pushToUser(
   const canPush = await (async () => {
     if (!ensureConfigured()) return false
 
-    // Check user's preferences (skip push if disabled for this type)
-    const { data: prefs } = await supabase
-      .from('notification_preferences')
-      .select('*')
-      .eq('user_id', dispatch.userId)
-      .maybeSingle()
-    return !isTypeDisabled(dispatch.type, prefs)
+    // 依推播設定（勾選表＋勿擾時段）決定要不要推播到裝置
+    const prefs = await loadPushPrefs(supabase, dispatch.userId)
+    return decidePush(prefs, dispatch.type, new Date()).push
   })()
 
   if (canPush) {

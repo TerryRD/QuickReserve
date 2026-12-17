@@ -126,8 +126,10 @@ async function main() {
   log(`  ✓ Service created: ${service.name} ($${service.price})`)
 
   log('\n─── Step 6: Coach creates availability slot ───')
-  const slotStart = new Date(Date.now() + 24 * 3600 * 1000).toISOString()
-  const slotEnd = new Date(Date.now() + 25 * 3600 * 1000).toISOString()
+  // 開課時間放在 48 小時後：服務的取消期限預設 24 小時，第 2 階段（20261203100200）起學員過了期限
+  // 自己取消會被擋下（PAST_CANCEL_DEADLINE），放在 24 小時後的話 Step 11 一定會失敗。
+  const slotStart = new Date(Date.now() + 48 * 3600 * 1000).toISOString()
+  const slotEnd = new Date(Date.now() + 49 * 3600 * 1000).toISOString()
   const { data: slot, error: slotErr } = await admin
     .from('availability_slots')
     .insert({
@@ -142,30 +144,49 @@ async function main() {
   if (slotErr) fail(`Slot: ${slotErr.message}`)
   log(`  ✓ Slot created: ${slot.id}`)
 
-  log('\n─── Step 7: Customer signs up and books via atomic RPC ───')
+  log('\n─── Step 7: Customer signs up and books via book_with_purchase ───')
+  // 原本呼叫的 book_slot_atomic 早已失效：bookings.purchase_id 改成必填（S4）後，它寫入的預約沒有購買，
+  // 一定被 not null 擋下（見 supabase/migrations/20260529100100_revoke_book_slot_atomic.sql），
+  // 這支腳本從那時起就停在這一步。改成與畫面相同的 book_with_purchase：
+  // 先替學員建一筆已核准的購買，再以 service role 代學員預約（函式允許 service role）。
   const { data: student } = await admin.auth.admin.createUser({
     email: `e2e-student-${ts}@example.com`,
     password: 'TestPass123!',
     email_confirm: true,
   })
   await admin.from('customers').upsert({ id: student.user.id, display_name: 'E2E Student' })
+  const { error: purchaseErr } = await admin.from('customer_purchases').insert({
+    tenant_id: tenant.id,
+    customer_id: student.user.id,
+    service_id: service.id,
+    classes_total: 1,
+    classes_used: 0,
+    approval_status: 'confirmed',
+    approved_at: new Date().toISOString(),
+    payment_self_reported: 'claimed_paid',
+  })
+  if (purchaseErr) fail(`Purchase: ${purchaseErr.message}`)
 
-  const { data: booking, error: bookErr } = await admin.rpc('book_slot_atomic', {
+  const { data: bookRows, error: bookErr } = await admin.rpc('book_with_purchase', {
     p_slot_id: slot.id,
     p_customer_id: student.user.id,
     p_customer_notes: 'E2E test booking',
   })
   if (bookErr) fail(`Book: ${bookErr.message}`)
-  log(`  ✓ Booking created via book_slot_atomic: ${booking.id}`)
+  const booking = { id: bookRows?.[0]?.booking_id, status: bookRows?.[0]?.booking_status }
+  if (!booking.id) fail('Book: book_with_purchase 沒有回傳預約')
+  // 第 2 階段（20261203100200）起用堂數預約直接成立
+  if (booking.status !== 'confirmed') fail(`Expected booking confirmed, got ${booking.status}`)
+  log(`  ✓ Booking created via book_with_purchase: ${booking.id} (confirmed)`)
 
-  log('\n─── Step 8: Verify slot locked to pending ───')
+  log('\n─── Step 8: Verify slot is full (one-on-one → booked) ───')
   const { data: s1 } = await admin
     .from('availability_slots')
     .select('status')
     .eq('id', slot.id)
     .single()
-  if (s1.status !== 'pending') fail(`Expected pending, got ${s1.status}`)
-  log(`  ✓ Slot status = pending`)
+  if (s1.status !== 'booked') fail(`Expected booked, got ${s1.status}`)
+  log(`  ✓ Slot status = booked`)
 
   log('\n─── Step 9: Verify second customer CANNOT book same slot ───')
   const { data: student2 } = await admin.auth.admin.createUser({
@@ -174,7 +195,8 @@ async function main() {
     email_confirm: true,
   })
   await admin.from('customers').upsert({ id: student2.user.id, display_name: 'E2E Student 2' })
-  const { error: doubleBookErr } = await admin.rpc('book_slot_atomic', {
+  // 時段已額滿：book_with_purchase 先看時段狀態，不是 available／pending 就回 SLOT_UNAVAILABLE（不必先有購買）
+  const { error: doubleBookErr } = await admin.rpc('book_with_purchase', {
     p_slot_id: slot.id,
     p_customer_id: student2.user.id,
   })
@@ -182,10 +204,10 @@ async function main() {
     fail(`Expected SLOT_UNAVAILABLE, got ${doubleBookErr?.message ?? 'no error'}`)
   log(`  ✓ Second customer rejected with SLOT_UNAVAILABLE`)
 
-  log('\n─── Step 10: Coach confirms booking (via direct UPDATE for service_role) ───')
-  await admin.from('bookings').update({ status: 'confirmed' }).eq('id', booking.id)
-  await admin.from('availability_slots').update({ status: 'booked' }).eq('id', slot.id)
-  log(`  ✓ Booking confirmed, slot → booked`)
+  log('\n─── Step 10: Booking already confirmed (no coach confirmation needed) ───')
+  // 原本這一步用 service role 直接把預約與時段改成已確認／已額滿；第 2 階段起預約一送出就成立，
+  // 時段狀態也由資料庫函式算好（Step 8 已驗證），不需要再改
+  log(`  ✓ Skipped: booking was confirmed on creation`)
 
   log('\n─── Step 11: Customer cancels (via RPC) ───')
   // Use customer's JWT context for cancel_booking, which checks auth.uid()

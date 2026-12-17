@@ -15,7 +15,7 @@ import { loginAction } from './actions'
 
 const SIDE_LINES = [
   '登入後可購買堂數、預約時段、改期或取消預約。',
-  '教練核准後會以推播通知你。',
+  '教練核准後會以推播通知您。',
   '資料安全：密碼以 bcrypt 雜湊儲存、session 採 httpOnly cookie。',
 ]
 

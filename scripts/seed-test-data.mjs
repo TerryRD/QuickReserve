@@ -4,7 +4,10 @@
  * Creates:
  * - 3 coaches (王/陳/林教練) with services + materialized slots
  * - 1 staff under 林教練
- * - 3 students with various bookings (pending / confirmed / cancelled)
+ * - 3 students with various bookings
+ *   預約流程 v2 第 2 階段起，用堂數預約一送出就成立（已確認），所以示範預約一律寫成已確認；
+ *   只保留一筆待確認（小明 → 王教練第一個時段），給教學影片示範教練按「確認」
+ *   （tests/tutorials/coach.tutorial.spec.ts 步驟 8；司令 2026-12-02 決定 D-6）。
  *
  * Idempotent: deletes any prior test tenants by slug prefix first.
  *
@@ -93,7 +96,14 @@ async function createCoach({ slug, name, email }) {
   await admin.from('customers').upsert({ id: user.user.id, display_name: name })
   const { data: member } = await admin
     .from('tenant_members')
-    .insert({ tenant_id: tenant.id, user_id: user.user.id, role: 'owner', status: 'active' })
+    // display_name：行事曆的成員篩選、助教看預約管理的「某某的時段」都讀這一欄，沒寫會變成「Owner」「Staff」
+    .insert({
+      tenant_id: tenant.id,
+      user_id: user.user.id,
+      role: 'owner',
+      status: 'active',
+      display_name: name,
+    })
     .select()
     .single()
   return { tenant, user: user.user, member }
@@ -109,7 +119,13 @@ async function createStaff({ tenantId, name, email }) {
   await admin.from('customers').upsert({ id: user.user.id, display_name: name })
   const { data: member } = await admin
     .from('tenant_members')
-    .insert({ tenant_id: tenantId, user_id: user.user.id, role: 'staff', status: 'active' })
+    .insert({
+      tenant_id: tenantId,
+      user_id: user.user.id,
+      role: 'staff',
+      status: 'active',
+      display_name: name,
+    })
     .select()
     .single()
   return { user: user.user, member }
@@ -157,7 +173,7 @@ async function createSlots({ tenantId, memberId, serviceId, schedule, ruleId }) 
   return data
 }
 
-async function bookSlot({ slotId, customerId, notes, status = 'pending' }) {
+async function bookSlot({ slotId, customerId, notes, status = 'confirmed' }) {
   const { data: slot } = await admin
     .from('availability_slots')
     .select('tenant_id, service_id')
@@ -200,8 +216,19 @@ async function bookSlot({ slotId, customerId, notes, status = 'pending' }) {
     })
     .select()
     .single()
-  const slotStatus =
-    status === 'pending' ? 'pending' : status === 'confirmed' ? 'booked' : 'available'
+  // 時段狀態照資料庫 refresh_slot_status 的算法（20261203100200）：看已佔名額、不看預約狀態——
+  // 0 → available、未滿 → pending、滿 → booked。預約改成已確認後，團班 2/4 仍要是 pending，公開頁才看得到。
+  const [{ data: svc, error: svcErr }, { count: taken, error: takenErr }] = await Promise.all([
+    admin.from('services').select('max_capacity').eq('id', slot.service_id).single(),
+    admin
+      .from('bookings')
+      .select('id', { count: 'exact', head: true })
+      .eq('slot_id', slotId)
+      .neq('status', 'cancelled'),
+  ])
+  if (svcErr || takenErr || taken === null)
+    fail(`slot status ${slotId}: ${svcErr?.message ?? takenErr?.message ?? '讀不到已佔名額'}`)
+  const slotStatus = taken >= svc.max_capacity ? 'booked' : taken > 0 ? 'pending' : 'available'
   await admin.from('availability_slots').update({ status: slotStatus }).eq('id', slotId)
   return booking
 }
@@ -475,6 +502,7 @@ async function main() {
 
   log('\n─── Creating bookings ───')
   // 小明預約王教練第一個 slot (pending)
+  // 刻意保留的唯一一筆待確認：第 2 階段起新預約不會再是待確認，這筆留給教練教學影片示範「確認」（D-6）
   await bookSlot({
     slotId: wangSlots[0].id,
     customerId: minming.id,
@@ -492,14 +520,14 @@ async function main() {
   })
   log(`  ✓ 小華 → 王教練 (confirmed, 第三個時段)`)
 
-  // 小美預約陳教練第一個 slot (pending)
+  // 小美預約陳教練第一個 slot (confirmed：第 2 階段起預約直接成立)
   await bookSlot({
     slotId: chenSlots[0].id,
     customerId: minmei.id,
     notes: '完全新手',
-    status: 'pending',
+    status: 'confirmed',
   })
-  log(`  ✓ 小美 → 陳教練 (pending)`)
+  log(`  ✓ 小美 → 陳教練 (confirmed)`)
 
   // 小明預約林教練 slot (confirmed)
   await bookSlot({
@@ -633,22 +661,30 @@ async function main() {
   log(`  ✓ 林教練 packages: 單堂 1200 / 30天 + 10 堂套裝 10000 / 180天`)
 
   // 王教練 + 陳教練 also get a 單堂 package each so their bookings can work
-  await admin.from('service_packages').insert({
-    tenant_id: wang.tenant.id,
-    service_id: wangSvc1.id,
-    name: '單堂',
-    class_count: 1,
-    price: 1500,
-    expires_in_days: 60,
-  })
-  await admin.from('service_packages').insert({
-    tenant_id: chen.tenant.id,
-    service_id: chenSvc.id,
-    name: '單堂',
-    class_count: 2,
-    price: 2000,
-    expires_in_days: 60,
-  })
+  const { data: wangSinglePkg } = await admin
+    .from('service_packages')
+    .insert({
+      tenant_id: wang.tenant.id,
+      service_id: wangSvc1.id,
+      name: '單堂',
+      class_count: 1,
+      price: 1500,
+      expires_in_days: 60,
+    })
+    .select('id')
+    .single()
+  const { data: chenSinglePkg } = await admin
+    .from('service_packages')
+    .insert({
+      tenant_id: chen.tenant.id,
+      service_id: chenSvc.id,
+      name: '單堂',
+      class_count: 2,
+      price: 2000,
+      expires_in_days: 60,
+    })
+    .select('id')
+    .single()
   log(`  ✓ 王教練 / 陳教練 各 1 個單堂 package`)
 
   log('\n─── Creating purchases (S4) ───')
@@ -679,6 +715,56 @@ async function main() {
     approval_status: 'pending_review',
   })
   log(`  ✓ 小華 pending request: 王教練單堂 (未付款)`)
+
+  // 使用者指南「試試看」要用的可用堂數（docs/user-guides/04-customer.md）：
+  // 小明到陳教練預約高爾夫初學；小華、小美同時搶王教練同一個時段（衝突偵測）。
+  // 預約頁沒有可用堂數會直接要學員先購買，所以這三筆都要是已核准、還有剩餘堂數。
+  const demoPurchase = ({ tenantId, customerId, serviceId, packageId, classes }) => ({
+    tenant_id: tenantId,
+    customer_id: customerId,
+    service_id: serviceId,
+    package_id: packageId,
+    classes_total: classes,
+    classes_used: 0,
+    expires_at: new Date(Date.now() + 60 * 24 * 3600 * 1000).toISOString(),
+    payment_self_reported: 'claimed_paid',
+    approval_status: 'confirmed',
+    approved_at: new Date().toISOString(),
+  })
+  // 跟 bookSlot 一樣先掛上學員名單（小明原本不是陳教練的學員、小美原本不是王教練的學員）
+  const { error: tryItTcErr } = await admin.from('tenant_customers').upsert(
+    [
+      { tenant_id: chen.tenant.id, customer_id: minming.id },
+      { tenant_id: wang.tenant.id, customer_id: minmei.id },
+    ],
+    { onConflict: 'tenant_id,customer_id' },
+  )
+  if (tryItTcErr) fail(`try-it tenant_customers: ${tryItTcErr.message}`)
+  const { error: tryItErr } = await admin.from('customer_purchases').insert([
+    demoPurchase({
+      tenantId: chen.tenant.id,
+      customerId: minming.id,
+      serviceId: chenSvc.id,
+      packageId: chenSinglePkg.id,
+      classes: 2,
+    }),
+    demoPurchase({
+      tenantId: wang.tenant.id,
+      customerId: minghua.id,
+      serviceId: wangSvc1.id,
+      packageId: wangSinglePkg.id,
+      classes: 1,
+    }),
+    demoPurchase({
+      tenantId: wang.tenant.id,
+      customerId: minmei.id,
+      serviceId: wangSvc1.id,
+      packageId: wangSinglePkg.id,
+      classes: 1,
+    }),
+  ])
+  if (tryItErr) fail(`try-it purchases: ${tryItErr.message}`)
+  log(`  ✓ 小明 陳教練高爾夫 2 堂、小華／小美 王教練單堂各 1 堂（使用者指南試試看用）`)
 
   log('\n─── Creating group class demo (S4) ───')
 
@@ -725,8 +811,9 @@ async function main() {
   log(`  ✓ 林教練 group slot: ${groupDate} 15:00-16:30 網球團體班 (4/3, 24h deadline)`)
 
   // 小明 + 小華 book this group slot (only 2/3, will trigger auto-cancel cron if no third before deadline)
-  await bookSlot({ slotId: groupSlot.id, customerId: minming.id, status: 'pending' })
-  await bookSlot({ slotId: groupSlot.id, customerId: minghua.id, status: 'pending' })
+  // 第 2 階段起預約直接成立（已確認）；尚未成班（2/3），時段狀態是「有人預約、未額滿」
+  await bookSlot({ slotId: groupSlot.id, customerId: minming.id, status: 'confirmed' })
+  await bookSlot({ slotId: groupSlot.id, customerId: minghua.id, status: 'confirmed' })
   log(`  ✓ 小明 + 小華 已預約團體班 slot (2/3 未達 min — 24h 內若無第三人 cron 會 auto-cancel)`)
 
   log('\n=== ✅ Seed complete ===\n')
