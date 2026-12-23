@@ -103,7 +103,7 @@ export default async function MyBookingDetailPage({
   const { data, error } = await supabase
     .from('bookings')
     .select(
-      'id, status, customer_notes, service_id, slot_id, cancel_deadline_at, cancel_category, cancel_reason, cancel_actor_role, class_disposition, cancelled_at, rescheduled_from_booking_id, tenants(name, slug, contact_line_id, contact_phone, contact_email, contact_note), services(name, duration_minutes, cancel_deadline_hours, min_attendance), availability_slots(start_at, end_at), customer_purchases(classes_total)',
+      'id, status, customer_notes, service_id, slot_id, cancel_deadline_at, cancel_category, cancel_reason, cancel_actor_role, class_disposition, cancelled_at, rescheduled_from_booking_id, tenants(name, slug, contact_line_id, contact_phone, contact_email, contact_note), services(name, duration_minutes, cancel_deadline_hours, min_attendance), availability_slots(start_at, end_at), customer_purchases!bookings_purchase_id_fkey(classes_total)',
     )
     .eq('id', bookingId)
     .eq('customer_id', session.userId)
