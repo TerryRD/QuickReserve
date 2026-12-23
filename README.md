@@ -524,10 +524,12 @@ Storage RLS（policies on `storage.objects`）：
 ## Auth flow — `?redirect=` 處理（S5）
 
 - `/login` 與 `/signup` 都接受 `?redirect=<path>` 參數
-- **open-redirect 防護**：兩個 server action 內各自有 `safePath()` helper，只放行：
+- **open-redirect 防護**：login／signup 兩個 server action 與 OAuth callback 共用 `src/lib/safe-path.ts` 的 `safePath()`，只放行：
   - 必須以 `/` 開頭
   - 不可以 `//` 開頭（protocol-relative bypass）
   - 不可以 `/\\` 開頭（WHATWG URL 反斜線 bypass —— 部分瀏覽器會把 `\` 正規化成 `/`，導致 `/\evil.com` 被解析為 `//evil.com`）
+  - 任何位置都不可含控制字元（Tab、換行等 `\x00`–`\x1F`、`\x7F`），也不可含編碼後的控制字元（`%00`–`%1F`、`%7F`）—— 瀏覽器解析網址前會刪掉 Tab／換行，`/<Tab>/evil.com` 會變成 `//evil.com`
+  - 開頭的 `/` 後面不可緊接 `%2F` 或 `%5C`（編碼過的 `/`、`\`）
 - 未通過 safePath 的值會被 fallback 到 `/`
 - 學員未登入點 slot → /book/X 被 layout 擋下 → redirect 到 `/login?redirect=/book/X`
 - /signup 註冊成功後：
@@ -795,7 +797,7 @@ Production 環境的 error boundary 為了不洩漏 stack trace 給使用者，�
 |------|------|------|
 | Unit | 20 | errors, safe-action, recurrence, conflicts |
 | Integration（live Supabase） | 13 | RLS 隔離、EXCLUDE 約束、recurring rules、atomic booking、staff isolation |
-| 資料庫（PGlite 本機模擬，`npm run test:db`） | 7 檔 | 全部 migration 可執行與可重跑、活動報名、預約流程 v2 第 2 階段（見「資料庫測試」） |
+| 資料庫（PGlite 本機模擬，`npm run test:db`） | 23 檔 | 全部 migration 可執行與可重跑、活動報名、預約流程 v2 第 2 階段、堂數調整與標未出席（`apply_class_delta`、`mark_no_show_bookings`）等（見「資料庫測試」） |
 
 E2E（Playwright，`tests/e2e/`）：正式站部署後只跑 `.github/workflows/e2e.yml` 白名單裡的唯讀測試檔；會寫資料的檔不在白名單，要手動跑：
 - `tests/e2e/booking-flow-v2-p1.spec.ts`（第 1 階段）＋ `tests/e2e/bfv2-fixture.ts`（測試資料的建立與清除）。
