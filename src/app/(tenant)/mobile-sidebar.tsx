@@ -6,6 +6,7 @@ import { Calendar, LogOut, Menu } from 'lucide-react'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { AccountChip } from '@/components/shell/account-chip'
+import { LogoutForm } from '@/components/shell/logout-form'
 import { hasUnread } from '@/components/notifications/unread-badge'
 import SidebarNav from './sidebar-nav'
 
@@ -89,7 +90,7 @@ export default function MobileSidebar({
             >
               🔗 公開預約頁 /{tenantSlug}
             </Link>
-            <form action="/api/logout" method="post">
+            <LogoutForm>
               <button
                 type="submit"
                 className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent/40 hover:text-sidebar-foreground"
@@ -97,7 +98,7 @@ export default function MobileSidebar({
                 <LogOut className="h-4 w-4" />
                 登出
               </button>
-            </form>
+            </LogoutForm>
           </div>
         </SheetContent>
       </Sheet>
