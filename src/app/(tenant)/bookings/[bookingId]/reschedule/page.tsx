@@ -46,7 +46,7 @@ export default async function TenantRescheduleBookingPage({
   const { data: booking, error } = await supabase
     .from('bookings')
     .select(
-      'id, status, customer_id, service_id, cancel_deadline_at, customers(display_name), services(name, duration_minutes, max_capacity, cancel_deadline_hours), availability_slots(id, start_at, end_at, member_id), customer_purchases(expires_at)',
+      'id, status, customer_id, service_id, cancel_deadline_at, customers(display_name), services(name, duration_minutes, max_capacity, cancel_deadline_hours), availability_slots(id, start_at, end_at, member_id), customer_purchases!bookings_purchase_id_fkey(expires_at)',
     )
     .eq('id', bookingId)
     .eq('tenant_id', session.tenantId)
