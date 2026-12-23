@@ -524,10 +524,12 @@ Storage RLS（policies on `storage.objects`）：
 ## Auth flow — `?redirect=` 處理（S5）
 
 - `/login` 與 `/signup` 都接受 `?redirect=<path>` 參數
-- **open-redirect 防護**：兩個 server action 內各自有 `safePath()` helper，只放行：
+- **open-redirect 防護**：login／signup 兩個 server action 與 OAuth callback 共用 `src/lib/safe-path.ts` 的 `safePath()`，只放行：
   - 必須以 `/` 開頭
   - 不可以 `//` 開頭（protocol-relative bypass）
   - 不可以 `/\\` 開頭（WHATWG URL 反斜線 bypass —— 部分瀏覽器會把 `\` 正規化成 `/`，導致 `/\evil.com` 被解析為 `//evil.com`）
+  - 任何位置都不可含控制字元（Tab、換行等 `\x00`–`\x1F`、`\x7F`），也不可含編碼後的控制字元（`%00`–`%1F`、`%7F`）—— 瀏覽器解析網址前會刪掉 Tab／換行，`/<Tab>/evil.com` 會變成 `//evil.com`
+  - 開頭的 `/` 後面不可緊接 `%2F` 或 `%5C`（編碼過的 `/`、`\`）
 - 未通過 safePath 的值會被 fallback 到 `/`
 - 學員未登入點 slot → /book/X 被 layout 擋下 → redirect 到 `/login?redirect=/book/X`
 - /signup 註冊成功後：

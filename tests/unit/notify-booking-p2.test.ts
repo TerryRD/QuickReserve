@@ -13,6 +13,7 @@ import {
   calendarWeekUrl,
   makeupSentence,
   notifyBookingChange,
+  notifyPurchaseDecision,
   notifyRescheduled,
   notifySlotClosed,
   notifySlotFormed,
@@ -579,5 +580,44 @@ describe('notifySlotClosed', () => {
     await notifySlotClosed('s-1', ['b-missing', 'b-2'])
     expect(recipients()).toEqual(['u-b', 'u-owner'])
     expect(push.mock.calls[1]![1].payload.body).toContain('取消了 1 筆預約')
+  })
+})
+
+describe('notifyPurchaseDecision：通知連結', () => {
+  const purchase = {
+    id: 'p-1',
+    customer_id: 'cust-user',
+    classes_total: 10,
+    rejected_reason: null,
+    services: { name: '一對一基礎課' },
+    service_packages: { name: '十堂方案' },
+    tenants: { name: '羽球王教練', slug: 'badminton-king' },
+  }
+
+  /** 這一則通知的內容（推播與站內通知共用） */
+  const onlyDispatch = () => {
+    expect(push).toHaveBeenCalledTimes(1)
+    return push.mock.calls.map(([, d]) => d)[0]!
+  }
+
+  it('核准：連到該教練的購課紀錄，不連「我的預約」（推播與站內通知共用這個網址）', async () => {
+    useAdmin({ customer_purchases: [purchase] })
+    await notifyPurchaseDecision('p-1', 'approved', 'owner-user')
+    const d = onlyDispatch()
+    expect(d.userId).toBe('cust-user')
+    expect(d.type).toBe('package_approved')
+    expect(d.payload.url).toBe('/badminton-king/purchases')
+  })
+
+  it('拒絕：同樣連到該教練的購課紀錄', async () => {
+    useAdmin({ customer_purchases: [{ ...purchase, rejected_reason: '金額不符' }] })
+    await notifyPurchaseDecision('p-1', 'rejected', 'owner-user')
+    expect(onlyDispatch().payload.url).toBe('/badminton-king/purchases')
+  })
+
+  it('查不到教練網址代號時退回「我的預約」', async () => {
+    useAdmin({ customer_purchases: [{ ...purchase, tenants: null }] })
+    await notifyPurchaseDecision('p-1', 'approved', 'owner-user')
+    expect(onlyDispatch().payload.url).toBe('/my-bookings')
   })
 })

@@ -676,12 +676,9 @@ export async function notifyPurchaseDecision(
       payload: {
         title,
         body,
-        url:
-          decision === 'approved'
-            ? '/my-bookings'
-            : tenant?.slug
-              ? `/${tenant.slug}/purchases`
-              : '/my-bookings',
+        // 核准與拒絕都連到該教練底下的「購課紀錄」，學員看得到這筆購買與剩餘堂數。
+        // 不連「我的預約」：剛買堂數的新學員還沒有預約，那頁是空的。
+        url: tenant?.slug ? `/${tenant.slug}/purchases` : '/my-bookings',
         tag: `purchase-${purchaseId}`,
       },
       relatedId: purchaseId,
