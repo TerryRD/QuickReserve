@@ -95,7 +95,7 @@ API
   /api/cron/weekly-summary           每週日 20:00 UTC+8
   /api/cron/auto-cancel-group-class  每 5 分鐘（由 Supabase pg_cron 驅動；團班人數不足 auto cancel + 退回堂數；沒有要處理的時段時不呼叫）
   /api/cron/checkin-reminder         每分鐘（由 Supabase pg_cron 驅動；沒有要處理的預約時不呼叫）
-  /api/push/subscribe                Web Push 訂閱
+  /api/push/subscribe                Web Push 訂閱（POST 訂閱、GET 查這台裝置是否屬於目前登入者、DELETE 取消）
 ```
 
 ---
@@ -395,7 +395,7 @@ Cron 排程：auto-cancel 由 **Supabase pg_cron 每 5 分鐘**觸發（`2026112
 - **補堂**：退回時原購買已過期，改發 1 堂補堂（有到期日，`makeup_grace_days` 平台設定）。
 - **學員卡片**：已取消卡片只寫「取消類別・誰決定的」（例：請假・教練同意、教練取消・關閉時段、臨時取消・教練登記、人數不足・系統自動取消），不顯示原因；堂數結果「已退回 1 堂／不退回／已改期／已改發補堂 1 堂」。「我的預約」上方 KPI 的「待回覆」仍保留（P2 新預約不會再是待確認）。
 - **儀表板**：仍有「本週待確認」KPI 與「待確認預約」區塊，另多「待處理的請假申請」區塊（Owner 看全部，助教只看自己時段的）。
-- **通知**（`src/lib/notify-booking.ts`、`src/lib/notify-leave.ts`）：「新預約申請」改為「新預約」（已成立）；新增「已成班，確定開課」（學員與該時段教練）、「教練幫您改期了」（學員）、「有預約改到您的時段」（新時段的教練）、「預約已取消（不退回）」（學員臨時取消，給學員）、「助教關閉了時段」（給 Owner）、請假相關（教練收「請假申請」「請假申請尚未處理」；學員收「請假申請已同意（改期）／（退回）」「請假申請未獲同意」；助教處理時 Owner 收「助教同意了請假申請…」「助教不同意請假申請」）。推播設定頁學員端與教練端都多一列「請假申請」（`leave_request`）。
+- **通知**（`src/lib/notify-booking.ts`、`src/lib/notify-leave.ts`）：「新預約申請」改為「新預約」（已成立）；新增「已成班，確定開課」（學員與該時段教練）、「教練幫您改期了」（學員）、「有預約改到您的時段」（新時段的教練；教練代改期或同意請假改期到別的教練的時段時；助教同意請假改到 Owner 的時段時，Owner 只收「助教同意了請假申請（改期）」那一則）、「預約已取消（不退回）」（學員臨時取消，給學員）、「助教關閉了時段」（給 Owner）、請假相關（教練收「請假申請」「請假申請尚未處理」；學員收「請假申請已同意（改期）／（退回）」「請假申請未獲同意」；助教處理時 Owner 收「助教同意了請假申請…」「助教不同意請假申請」）。推播設定頁學員端與教練端都多一列「請假申請」（`leave_request`）。
 
 ## 學員簽到機制（Student Check-in）
 
@@ -449,6 +449,13 @@ pg_cron 所需的 Vault secrets：`app_base_url`（應用 base URL）、`cron_se
 ## 站內通知
 
 每一則通知不論有沒有推播出去（沒開推播、關掉那一類、沒設定推播金鑰），都會在 `notification_log` 留一筆，使用者可以在站內看到。
+
+### 推播訂閱與共用裝置
+
+- 一台裝置（一個 endpoint）同時只屬於一個帳號。
+- 登出：`<LogoutForm>` 把這台裝置的 endpoint 帶給 `/api/logout`，伺服器在登出前刪掉目前登入者的那筆訂閱，瀏覽器端同時 unsubscribe；櫃檯等共用電腦換人登入後，不會再收到前一個人的推播。
+- 換人啟用：`POST /api/push/subscribe` 遇到同一個 endpoint 還掛在別的帳號（前一人沒登出），先拿掉那一筆（RLS 只准動自己的列，這一步用最高權限連線，只限同 endpoint、非自己），再掛到目前登入者。
+- 「推播通知已啟用」以伺服器端這台裝置是否屬於目前登入者為準（`GET /api/push/subscribe?endpoint=`），不是只看瀏覽器有沒有訂閱。
 
 ### 入口
 
@@ -524,10 +531,12 @@ Storage RLS（policies on `storage.objects`）：
 ## Auth flow — `?redirect=` 處理（S5）
 
 - `/login` 與 `/signup` 都接受 `?redirect=<path>` 參數
-- **open-redirect 防護**：兩個 server action 內各自有 `safePath()` helper，只放行：
+- **open-redirect 防護**：login／signup 兩個 server action 與 OAuth callback 共用 `src/lib/safe-path.ts` 的 `safePath()`，只放行：
   - 必須以 `/` 開頭
   - 不可以 `//` 開頭（protocol-relative bypass）
   - 不可以 `/\\` 開頭（WHATWG URL 反斜線 bypass —— 部分瀏覽器會把 `\` 正規化成 `/`，導致 `/\evil.com` 被解析為 `//evil.com`）
+  - 任何位置都不可含控制字元（Tab、換行等 `\x00`–`\x1F`、`\x7F`），也不可含編碼後的控制字元（`%00`–`%1F`、`%7F`）—— 瀏覽器解析網址前會刪掉 Tab／換行，`/<Tab>/evil.com` 會變成 `//evil.com`
+  - 開頭的 `/` 後面不可緊接 `%2F` 或 `%5C`（編碼過的 `/`、`\`）
 - 未通過 safePath 的值會被 fallback 到 `/`
 - 學員未登入點 slot → /book/X 被 layout 擋下 → redirect 到 `/login?redirect=/book/X`
 - /signup 註冊成功後：
@@ -572,6 +581,7 @@ Storage RLS（policies on `storage.objects`）：
 - `<QRMark>` — 自訂 logo SVG（鮮黃扇形 + 白圈）
 - `<ThemeToggle>` — 三態 pill toggle
 - `<Switch checked onCheckedChange>`（`src/components/ui/switch.tsx`）— 滑動開關（開＝黑底、關＝灰底），`role="switch"`；推播設定頁使用（2026-12-01）
+- `<LogoutForm>`（`src/components/shell/logout-form.tsx`）— 各版面「登出」按鈕外層的表單，按鈕外觀由 children 決定；送出前解除這台裝置的推播訂閱（2026-12-08）
 
 字型 className（globals.css 定義）：
 - `font-display` 大標 Anton + CJK fallback
@@ -795,7 +805,7 @@ Production 環境的 error boundary 為了不洩漏 stack trace 給使用者，�
 |------|------|------|
 | Unit | 20 | errors, safe-action, recurrence, conflicts |
 | Integration（live Supabase） | 13 | RLS 隔離、EXCLUDE 約束、recurring rules、atomic booking、staff isolation |
-| 資料庫（PGlite 本機模擬，`npm run test:db`） | 7 檔 | 全部 migration 可執行與可重跑、活動報名、預約流程 v2 第 2 階段（見「資料庫測試」） |
+| 資料庫（PGlite 本機模擬，`npm run test:db`） | 23 檔 | 全部 migration 可執行與可重跑、活動報名、預約流程 v2 第 2 階段、堂數調整與標未出席（`apply_class_delta`、`mark_no_show_bookings`）等（見「資料庫測試」） |
 
 E2E（Playwright，`tests/e2e/`）：正式站部署後只跑 `.github/workflows/e2e.yml` 白名單裡的唯讀測試檔；會寫資料的檔不在白名單，要手動跑：
 - `tests/e2e/booking-flow-v2-p1.spec.ts`（第 1 階段）＋ `tests/e2e/bfv2-fixture.ts`（測試資料的建立與清除）。
