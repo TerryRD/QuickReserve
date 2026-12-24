@@ -5,6 +5,7 @@ import { getSession, requirePlatformAdmin } from '@/lib/auth/get-session'
 import { QRMark } from '@/components/brand/qr-mark'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { AccountChip } from '@/components/shell/account-chip'
+import { LogoutForm } from '@/components/shell/logout-form'
 import PlatformSidebarNav from './platform-sidebar-nav'
 
 export default async function PlatformLayout({ children }: { children: React.ReactNode }) {
@@ -50,7 +51,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
           <div className="px-1">
             <ThemeToggle className="w-full justify-center" />
           </div>
-          <form action="/api/logout" method="post">
+          <LogoutForm>
             <button
               type="submit"
               className="flex w-full items-center gap-3 rounded-xl px-3 py-2 font-cjk text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
@@ -58,7 +59,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
               <LogOut className="size-4" />
               登出
             </button>
-          </form>
+          </LogoutForm>
         </div>
       </aside>
       <main className="bg-background">

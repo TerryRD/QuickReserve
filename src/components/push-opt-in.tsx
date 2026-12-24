@@ -35,7 +35,17 @@ export default function PushOptIn() {
       try {
         const reg = await navigator.serviceWorker.ready
         const existing = await reg.pushManager.getSubscription()
-        setStatus(existing ? 'subscribed' : 'available')
+        if (!existing) {
+          setStatus('available')
+          return
+        }
+        // 瀏覽器有訂閱不代表目前登入者收得到（共用裝置可能是前一個人訂的），以伺服器為準。
+        // 查不到結果時顯示「啟用通知」：按下去會把這台裝置掛到目前登入者，不會誤顯示已啟用。
+        const res = await fetch(
+          `/api/push/subscribe?endpoint=${encodeURIComponent(existing.endpoint)}`,
+        )
+        const body = res.ok ? ((await res.json()) as { subscribed?: boolean }) : null
+        setStatus(body?.subscribed === true ? 'subscribed' : 'available')
       } catch {
         setStatus('available')
       }
